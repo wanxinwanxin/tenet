@@ -218,6 +218,7 @@ export async function workBrief(key, { accountId = null } = {}) {
       decision: decisionView(byId.get(v.decisionId), byId),
     })),
     counts: ev.counts,
+    nearest: (ev.nearest || []).map((n) => ({ decisionId: n.decisionId, statement: n.statement, sharedWith: n.matched, suggestedAlias: n.suggest })),
     nextSteps,
   };
 }

@@ -38,7 +38,7 @@ import ForgeReconciler, {
   useProductContext,
 } from '@forge/react';
 import { rovo } from '@forge/bridge';
-import { call, Card, Evidence, Row, StatusLozenge, VerdictLozenge, fmtDate, tileStyle, AGENT } from './shared.jsx';
+import { call, Card, Evidence, NearMisses, Row, StatusLozenge, VerdictLozenge, fmtDate, tileStyle, AGENT } from './shared.jsx';
 
 // ---------------------------------------------------------------- Overview
 
@@ -562,11 +562,12 @@ function TryOwn() {
   const [res, setRes] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const run = async (d = decisions, w = work, due = dueDate) => {
+  const [aliases, setAliases] = useState({});
+  const run = async (d = decisions, w = work, due = dueDate, al = aliases) => {
     setBusy(true);
     setError(null);
     try {
-      setRes(await call('tryit', { decisions: d, work: w, dueDate: due || null, useIndex }));
+      setRes(await call('tryit', { decisions: d, work: w, dueDate: due || null, useIndex, aliases: al }));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -587,7 +588,8 @@ function TryOwn() {
               setDecisions(ex.decisions);
               setWork(ex.work);
               setDueDate(ex.dueDate || '');
-              run(ex.decisions, ex.work, ex.dueDate || '');
+              setAliases({});
+              run(ex.decisions, ex.work, ex.dueDate || '', {});
             }}
           >
             {ex.label}
@@ -629,6 +631,9 @@ function TryOwn() {
             <Row key={d.id}>
               <Lozenge appearance="information">{d.kind}</Lozenge>
               <Text size="small">{`${d.id}: ${d.guardrail}`}</Text>
+              {(d.aliases || []).map((a) => (
+                <Lozenge key={a} appearance="new">{`team alias: ${a}`}</Lozenge>
+              ))}
             </Row>
           ))}
           <Heading size="xsmall">Verdicts</Heading>
@@ -652,8 +657,25 @@ function TryOwn() {
               </Card>
             ))
           ) : (
-            <Text color="color.text.subtle">No decision applies to this work.</Text>
+            <Text color="color.text.subtle">Not flagged.</Text>
           )}
+          <NearMisses
+            items={res.nearest}
+            busy={busy}
+            title={res.verdicts.length ? 'Also considered, not flagged' : 'Closest decisions, not flagged'}
+            onTeach={async (decisionId, phrase) => {
+              if (decisionId.startsWith('T-')) {
+                // A pasted decision: the alias lives in this session and is applied straight away.
+                const next = { ...aliases, [decisionId]: [...(aliases[decisionId] || []), phrase] };
+                setAliases(next);
+                await run(decisions, work, dueDate, next);
+              } else {
+                // A decision on this site: saved to its guardrail (owner or admin), audit-logged.
+                await call('decision.alias', { decisionId, phrase });
+                await run();
+              }
+            }}
+          />
         </Stack>
       ) : null}
     </Stack>
@@ -681,7 +703,7 @@ function Agents({ info }) {
       </Stack>
       <Stack space="space.100">
         <Heading size="small">Coding agents over MCP (Claude Code, Cursor, …)</Heading>
-        <Text>Tenet exposes 8 tools through the Atlassian MCP server, so a coding agent checks its plan against your decisions before it writes code.</Text>
+        <Text>Tenet exposes 9 tools through the Atlassian MCP server, so a coding agent checks its plan against your decisions before it writes code.</Text>
         <List type="ordered">
           <ListItem>
             <Text>
@@ -728,6 +750,7 @@ function Agents({ info }) {
             ['list-conflicts', 'open work at risk'],
             ['record-decision', 'capture a new decision; written to Confluence and Jira'],
             ['update-guardrail', 'correct how a decision is enforced'],
+            ['add-alias', 'teach a decision the team’s wording (“this should conflict”)'],
           ].map(([k, v]) => (
             <ListItem key={k}>
               <Text>

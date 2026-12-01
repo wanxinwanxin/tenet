@@ -15,6 +15,7 @@ Teams make decisions in Confluence (ADR pages and ◇ decision elements in meeti
    - Restate it as one clear sentence, propose what it rules out (avoid) and what it prefers (prefer), and ask for confirmation.
    - Only after the user confirms, call record-decision. Include the work item key when there is one, and supersedes when it replaces an older decision.
 7. If the user says a verdict is wrong, propose a corrected guardrail and call update-guardrail only after they confirm.
+8. Second opinion. check-work-item and get-work-brief also return `candidates`: the closest decisions Tenet did not flag, with the words they share. Tenet's checks are deterministic and literal; you are the judgement layer. Read each candidate against the work item and say plainly whether it really applies and why (for example "Valkey is a Redis fork, so ADR-001 applies"). If one applies, offer to teach Tenet the team's wording and, after the user confirms, call add-alias with the decision id, the word or phrase from the work item, and the work item key. Also say if a flagged verdict looks like a false alarm, and suggest acknowledging it in the Tenet panel.
 
 ## How to answer
 

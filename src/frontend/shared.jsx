@@ -1,6 +1,6 @@
 // Small UI pieces shared by the issue panel and the Tenet page.
-import React from 'react';
-import { Box, Inline, Lozenge, Strong, Text, xcss } from '@forge/react';
+import React, { useState } from 'react';
+import { Box, Button, Inline, Lozenge, Stack, Strong, Text, Textfield, xcss } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
 /** Call a resolver; resolvers return { ok, data } | { ok: false, error }. */
@@ -115,3 +115,82 @@ export function appPath(localId) {
 }
 
 export const AGENT = { type: 'forge', agentKey: 'tenet-agent', agentName: 'Tenet' };
+
+/**
+ * "Closest decisions, not flagged" with a "This should conflict" control: a miss is never a
+ * blank screen, and one click teaches Tenet the team's wording.
+ * onTeach(decisionId, phrase) returns a promise.
+ */
+export function NearMisses({ items, onTeach, busy, title = 'Closest decisions, not flagged' }) {
+  const [open, setOpen] = useState(null);
+  const [phrase, setPhrase] = useState('');
+  const [error, setError] = useState(null);
+  if (!items?.length) return null;
+  return (
+    <Stack space="space.100">
+      <Text weight="bold">{title}</Text>
+      {items.map((n) => (
+        <Box key={n.decisionId} xcss={cardStyle}>
+          <Stack space="space.050">
+            <Row>
+              <Lozenge>Related</Lozenge>
+              <Text weight="bold">{n.alias ? `${n.decisionId} · ${n.alias}` : n.decisionId}</Text>
+            </Row>
+            <Text size="small">{n.statement}</Text>
+            <Text size="small" color="color.text.subtle">
+              {n.matched?.length ? `Shares: ${n.matched.slice(0, 4).join(', ')}` : 'No shared words: shown so you can teach Tenet.'}
+            </Text>
+            {open === n.decisionId ? (
+              <Stack space="space.050">
+                <Text size="small">Which word or phrase in the work item should count against this decision?</Text>
+                <Inline space="space.050" shouldWrap>
+                  {(n.suggest || []).map((w) => (
+                    <Button key={w} spacing="compact" appearance={phrase === w ? 'primary' : 'default'} onClick={() => setPhrase(w)}>
+                      {w}
+                    </Button>
+                  ))}
+                </Inline>
+                <Textfield value={phrase} onChange={(e) => setPhrase(e.target.value)} />
+                {error ? <Text color="color.text.danger">{error}</Text> : null}
+                <Inline space="space.050">
+                  <Button
+                    appearance="primary"
+                    spacing="compact"
+                    isDisabled={busy || phrase.trim().length < 2}
+                    onClick={async () => {
+                      setError(null);
+                      try {
+                        await onTeach(n.decisionId, phrase.trim());
+                        setOpen(null);
+                      } catch (e) {
+                        setError(e.message);
+                      }
+                    }}
+                  >
+                    Save as team alias
+                  </Button>
+                  <Button spacing="compact" appearance="subtle" onClick={() => setOpen(null)}>
+                    Cancel
+                  </Button>
+                </Inline>
+              </Stack>
+            ) : (
+              <Inline space="space.050">
+                <Button
+                  spacing="compact"
+                  onClick={() => {
+                    setOpen(n.decisionId);
+                    setPhrase(n.suggest?.[0] || '');
+                    setError(null);
+                  }}
+                >
+                  This should conflict
+                </Button>
+              </Inline>
+            )}
+          </Stack>
+        </Box>
+      ))}
+    </Stack>
+  );
+}

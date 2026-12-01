@@ -105,7 +105,9 @@ export const checkWorkItem = wrap('check-work-item', async (p, w) => {
     workItem: { key: brief.workItem.key, summary: brief.workItem.summary, status: brief.workItem.status },
     counts: brief.counts,
     verdicts: brief.verdicts.filter((v) => !v.dismissed).map(slimVerdict),
+    candidates: brief.nearest,
     nextSteps: brief.nextSteps,
+    note: 'candidates are the closest decisions Tenet did NOT flag. Use your judgement: if one applies, say so and offer to add the work item wording as an alias with add-alias (after the user confirms).',
   };
 });
 
@@ -148,6 +150,7 @@ export const getWorkBrief = wrap('get-work-brief', async (p, w) => {
       why: v.decision?.rationale?.slice(0, 600) || null,
       guardrail: v.decision?.guardrail || null,
     })),
+    candidates: brief.nearest,
     nextSteps: brief.nextSteps,
     instructions:
       'Treat conflicts as blocking: follow the preferred alternative or ask the team to supersede the decision. ' +
@@ -233,4 +236,10 @@ export const updateGuardrail = wrap('update-guardrail', async (p, w) => {
   );
   await store.setMeta('decisionsChangedAt', new Date().toISOString());
   return { updated: view.id, guardrail: view.guardrail, status: view.status };
+});
+
+export const addAlias = wrap('add-alias', async (p, w) => {
+  const issueKey = issueKeyFrom(p.issueKey, w.issueKey);
+  const view = await service.addAlias(p.decisionId, p.phrase, { accountId: w.accountId, via: w.via === 'Rovo' ? 'Rovo' : 'MCP', issueKey });
+  return { learned: p.phrase, decision: view.id, guardrail: view.guardrail, loggedOn: issueKey || null };
 });

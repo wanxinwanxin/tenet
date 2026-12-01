@@ -34,8 +34,10 @@ works where the work is: on the ticket, at the moment a human or an agent picks 
 | **Rovo** | The *Tenet* agent: "What did we decide about EU data?", "Check this work item", "Record the decision we just made". Its tools are also a reusable `rovo:skill` (`decision-check`) other agents can use. |
 | **Work handed to an agent** | Assign a work item to an agent account (or label it `agent-ready`) and Tenet writes the binding decisions into a *Tenet · rules for this work item* block at the top of the description and posts a brief, so any agent (Rovo Dev, Copilot, a remote agent) reads them even without MCP. Every agent check through Tenet's tools is logged on the work item as an **agent receipt** ("Claude Code · plan v1: 1 conflict → plan v2: passed"). |
 | **Review gate** | The `Tenet: no open conflicts` workflow validator blocks *In Review* / *Done* while a conflict is open. People acknowledge a conflict in the panel (log an exception with a reason, or mark it not relevant), which leaves an audit comment on the work item. |
+| **No dead ends** | When nothing is flagged, the panel and *Try your own* still show the three closest decisions and what they share with the work ("Valkey ≈ Redis (caches)"). **This should conflict** saves the team's wording as an alias on that decision, logged on the decision and the work item, so a miss teaches Tenet the team's vocabulary. |
+| **Second opinion in Rovo** | One click opens the Tenet agent on the work item. Rovo's model weighs the flagged decisions and the near misses Tenet returns, explains which really apply, and offers to add an alias. Uses the site's Rovo; no Forge LLM cost. |
 | **Try your own** | A tab on the Tenet page: paste decisions and a ticket or plan, see how Tenet reads each decision, the verdict, the evidence and the rule that fired. Nothing is saved. |
-| **Claude Code, Cursor, any MCP client** | 8 MCP tools through the Atlassian MCP server (`rovo:mcp`): `get-work-brief`, `check-plan`, `check-work-item`, `search-decisions`, `get-decision`, `list-conflicts`, `record-decision`, `update-guardrail`, plus an open-source [`SKILL.md`](agent-skills/tenet/SKILL.md) that tells the agent when to call them. |
+| **Claude Code, Cursor, any MCP client** | 9 MCP tools through the Atlassian MCP server (`rovo:mcp`): `get-work-brief`, `check-plan`, `check-work-item`, `search-decisions`, `get-decision`, `list-conflicts`, `record-decision`, `update-guardrail`, `add-alias`, plus an open-source [`SKILL.md`](agent-skills/tenet/SKILL.md) that tells the agent when to call them. |
 
 Verdicts:
 
@@ -79,6 +81,8 @@ flowchart LR
   simple English patterns ("we will not…", "never log…", "use X instead of Y", "X is allowed for Y only", "all new X
   must Y", "change freeze from … to …"). Anything they miss can be set explicitly in an ADR's *Guardrail* section, in
   the register, or by an agent through `update-guardrail`.
+- **Deterministic first, judgement on request.** Tenet's checks are literal and explainable; Rovo (or your coding
+  agent) is the judgement layer for the near misses, and every miss can become a team alias.
 - **AI does the understanding once; Tenet enforces it everywhere.** When Rovo or Claude records a decision it supplies
   the guardrail. From then on every ticket, every plan and every agent is checked against it, with no LLM call and no
   cost per check. Tenet makes no Forge LLM calls; reasoning happens in Rovo or in your own agent.

@@ -28,7 +28,7 @@ import ForgeReconciler, {
   useProductContext,
 } from '@forge/react';
 import { rovo, router } from '@forge/bridge';
-import { call, Card, Evidence, Row, VerdictLozenge, fmtDate, appPath, AGENT } from './shared.jsx';
+import { call, Card, Evidence, NearMisses, Row, VerdictLozenge, fmtDate, appPath, AGENT } from './shared.jsx';
 
 function Summary({ counts, total }) {
   if (!counts) return null;
@@ -291,8 +291,25 @@ const App = () => {
     }
   };
 
+  // Second opinion: Rovo's model weighs the flagged decisions and the near misses Tenet returns.
   const askRovo = () =>
-    rovo.open({ ...AGENT, prompt: `Check ${issueKey} against our team decisions and tell me what to change before I start.` }).catch((e) => setError(e.message));
+    rovo
+      .open({
+        ...AGENT,
+        prompt: `Give me a second opinion on ${issueKey}: call check-work-item, then weigh the decisions Tenet flagged and the candidate decisions it did not flag. Tell me which really apply and why, and what to change before I start.`,
+      })
+      .catch((e) => setError(e.message));
+
+  const teach = async (decisionId, phrase) => {
+    setBusy(true);
+    try {
+      const res = await call('decision.alias', { decisionId, phrase, issueKey });
+      setData(res.panel);
+      setNotice(`Learned “${phrase}” for ${decisionId}. Logged on this work item.`);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const openRegister = () => {
     const p = appPath(ctx?.localId);
@@ -361,6 +378,8 @@ const App = () => {
         <VerdictCard key={`d-${v.decisionId}`} v={v} onAck={setAcking} onRestore={onRestore} busy={busy} />
       ))}
 
+      <NearMisses items={data?.nearest} onTeach={teach} busy={busy} title={live.length ? 'Also considered, not flagged' : 'Closest decisions, not flagged'} />
+
       <Receipts receipts={data?.receipts} />
       {data?.brief ? (
         <Text size="small" color="color.text.subtle">{`Agent brief in the description, updated ${fmtDate(data.brief.at)}.`}</Text>
@@ -377,7 +396,7 @@ const App = () => {
           Send brief to agent
         </Button>
         <Button appearance="primary" onClick={askRovo}>
-          Ask Tenet in Rovo
+          Second opinion (Rovo)
         </Button>
         <Button appearance="subtle" onClick={openRegister}>
           All decisions

@@ -101,6 +101,7 @@ modules:
         - list-conflicts
         - get-decision
         - update-guardrail
+        - add-alias
       skills:
         - decision-check
 
@@ -127,6 +128,7 @@ modules:
         - list-conflicts
         - get-decision
         - update-guardrail
+        - add-alias
 
   action:
     - key: search-decisions
@@ -318,6 +320,28 @@ modules:
           required: false
           description: One of active, superseded, retired.
 
+    - key: add-alias
+      name: Teach a decision the team's wording
+      function: act-add-alias
+      actionVerb: UPDATE
+      description: 'Add a word or phrase the team uses (e.g. "Valkey", "Mongo Atlas") to a decision, so work that mentions it is flagged from now on. Use when a candidate decision applies but was not flagged. Only after the user confirms.'
+      inputs:
+        decisionId:
+          title: Decision id
+          type: string
+          required: true
+          description: Decision id such as DEC-3, or an ADR id such as ADR-004.
+        phrase:
+          title: Word or phrase
+          type: string
+          required: true
+          description: The team's wording from the work item that should count against the decision, 1-4 words.
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The work item where the miss happened; the change is logged there.
+
   # ---------------------------------------------------------------- Functions
   function:
     - key: resolver
@@ -346,6 +370,8 @@ modules:
       handler: index.getDecision
     - key: act-update-guardrail
       handler: index.updateGuardrail
+    - key: act-add-alias
+      handler: index.addAlias
     - key: selftest
       handler: index.selftest
 

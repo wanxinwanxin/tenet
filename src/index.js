@@ -10,5 +10,6 @@ export {
   listConflicts,
   getDecision,
   updateGuardrail,
+  addAlias,
 } from './actions.js';
 export { selftest } from './selftest.js';
