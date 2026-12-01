@@ -17,6 +17,8 @@ export const site = {
   me: 'acc-judge',
   confluence: true,
   denyUser: false, // simulate an external MCP client without user consent
+  userIsAdmin: true,
+  hidden: new Set(), // issue keys the user cannot browse
   projects: new Map(),
   issues: new Map(),
   spaces: new Map(),
@@ -37,6 +39,8 @@ export function resetSite() {
   site.calls = [];
   site.confluence = true;
   site.denyUser = false;
+  site.userIsAdmin = true;
+  site.hidden = new Set();
   site.budget.start = Infinity;
   site.budget.perCall = 0;
   site.budget.used = 0;
@@ -79,13 +83,15 @@ function jira(method, path, body, as) {
   if (as === 'user' && site.denyUser) return json(401, { message: 'no consent' });
   if (p === '/rest/api/3/serverInfo') return json(200, { baseUrl: site.baseUrl });
   if (p === '/rest/api/3/myself') return json(200, { accountId: site.me });
+  if (p === '/rest/api/3/mypermissions') return json(200, { permissions: { ADMINISTER: { havePermission: as === 'user' && site.userIsAdmin } } });
   if (p === '/rest/api/3/search/jql' && method === 'POST') {
-    const all = [...site.issues.values()].filter((i) => matchJql(body.jql, i)).reverse();
+    const all = [...site.issues.values()].filter((i) => matchJql(body.jql, i) && !(as === 'user' && site.hidden.has(i.key))).reverse();
     return json(200, { issues: all.slice(0, body.maxResults || 50).map((i) => issueView(i)), isLast: true });
   }
   if (p === '/rest/api/3/permissions/check') {
     const ids = body.projectPermissions[0].issues;
-    return json(200, { projectPermissions: [{ permission: 'BROWSE_PROJECTS', issues: body.accountId === site.me ? ids : [] }] });
+    const visible = ids.filter((id) => body.accountId === site.me && ![...site.hidden].some((k) => site.issues.get(k)?.id === String(id)));
+    return json(200, { projectPermissions: [{ permission: 'BROWSE_PROJECTS', issues: visible }] });
   }
   if ((m = p.match(/^\/rest\/api\/3\/project\/search$/))) return json(200, { values: [...site.projects.values()] });
   if ((m = p.match(/^\/rest\/api\/3\/project\/([^/]+)$/))) {
@@ -127,17 +133,20 @@ function jira(method, path, body, as) {
   }
   if ((m = p.match(/^\/rest\/api\/3\/issue\/([^/]+)\/comment$/))) {
     const i = site.issues.get(decodeURIComponent(m[1]));
-    if (!i) return json(404, {});
+    if (!i || (as === 'user' && site.hidden.has(i.key))) return json(404, {});
     if (method === 'POST') {
       const c = { id: String(++site.seq.comment), body: body.body, created: new Date().toISOString(), author: { accountId: as === 'app' ? 'app-user' : site.me } };
       i.comments.push(c);
       return json(201, c);
     }
-    return json(200, { comments: [...i.comments].reverse() });
+    const startAt = Number(url.searchParams.get('startAt') || 0);
+    const max = Number(url.searchParams.get('maxResults') || 50);
+    const all = url.searchParams.get('orderBy') === '-created' ? [...i.comments].reverse() : [...i.comments];
+    return json(200, { comments: all.slice(startAt, startAt + max), total: all.length, startAt, maxResults: max });
   }
   if ((m = p.match(/^\/rest\/api\/3\/issue\/([^/]+)$/))) {
     const i = site.issues.get(decodeURIComponent(m[1]));
-    if (!i) return json(404, { errorMessages: ['Issue does not exist'] });
+    if (!i || (as === 'user' && site.hidden.has(i.key))) return json(404, { errorMessages: ['Issue does not exist'] });
     if (method === 'PUT') {
       Object.assign(i.fields, body.fields);
       return json(204);
@@ -145,6 +154,12 @@ function jira(method, path, body, as) {
     return json(200, issueView(i));
   }
   return json(404, { errorMessages: [`fake jira: no route ${method} ${p}`] });
+}
+
+function hasEmptyText(node) {
+  if (!node || typeof node !== 'object') return false;
+  if (node.type === 'text' && !node.text) return true;
+  return (node.content || []).some(hasEmptyText);
 }
 
 function confluence(method, path, body) {
@@ -165,6 +180,12 @@ function confluence(method, path, body) {
     site.spaces.set(id, s);
     return json(200, s);
   }
+  if ((m = p.match(/^\/wiki\/api\/v2\/spaces\/([^/]+)\/pages$/))) {
+    const title = url.searchParams.get('title');
+    const list = [...site.pages.values()].filter((pg) => pg.spaceId === m[1] && (!title || pg.title === title));
+    return json(200, { results: list.map((pg) => ({ id: pg.id, title: pg.title, _links: pg._links })) });
+  }
+  if (body?.body?.value && hasEmptyText(JSON.parse(body.body.value))) return json(400, { message: 'INVALID_ADF: empty text node' });
   if (p === '/wiki/api/v2/pages' && method === 'POST') {
     const id = String(++site.seq.page);
     const page = { id, title: body.title, spaceId: body.spaceId, parentId: body.parentId, version: { number: 1 }, createdAt: new Date().toISOString(), body: { atlas_doc_format: { value: body.body.value } }, labels: [], _links: { webui: `/spaces/X/pages/${id}` } };

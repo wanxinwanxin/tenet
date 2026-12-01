@@ -34,8 +34,10 @@ export const kvs = {
   async get(key) {
     return store.has(key) ? structuredClone(store.get(key)) : undefined;
   },
-  async set(key, value) {
+  async set(key, value, options = {}) {
     if (!/^(?!\s+$)[a-zA-Z0-9:._\s\-#]+$/.test(key)) throw new Error(`invalid key ${key}`);
+    if (value === null || value === undefined) throw new Error(`null value for ${key}`);
+    if (options.keyPolicy === 'FAIL_IF_EXISTS' && store.has(key)) throw new Error(`key exists: ${key}`);
     if (JSON.stringify(value).length > 240 * 1024) throw new Error(`value too large for ${key}`);
     store.set(key, structuredClone(value));
   },

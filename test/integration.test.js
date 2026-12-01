@@ -134,7 +134,7 @@ test('editing a Confluence decision changes verdicts after the sweep', async () 
   const doc = JSON.parse(notes.body.atlas_doc_format.value);
   doc.content = doc.content.filter((n) => !(n.type === 'decisionList' && JSON.stringify(n).includes('Moment.js')));
   notes.body.atlas_doc_format.value = JSON.stringify(doc);
-  await storeMod.setMeta('lastConfluenceSync', null);
+  await storeMod.setMeta('lastConfluenceSync', undefined);
   await sweep();
   const moment = (await storeMod.listDecisions({ fresh: true })).find((d) => /Moment\.js/.test(d.statement));
   assert.equal(moment.status, 'retired');
@@ -176,4 +176,108 @@ test('seeding resumes across short invocations (function time limit)', async () 
   assert.equal(c.out.results.length, 12);
   assert.equal(c.out.results.find((r) => r.key === 'KPAY-1').top, 'conflict');
   assert.equal((await storeMod.listDecisions({ fresh: true })).length, 10);
+});
+
+// ---- Regression tests for the review findings ------------------------------------------
+
+test('editing only "applies to" keeps conditions, requirements and freezes', async () => {
+  await seedAll();
+  const verdict = async (key) => (await service.evaluateIssue(key)).verdicts.find((v) => !v.dismissed)?.verdict;
+  await service.updateGuardrail('ADR-004', { appliesTo: 'KPAY' }, { accountId: site.me });
+  assert.equal(await verdict('KPAY-11'), 'aligned', 'GraphQL for the mobile BFF stays allowed');
+  await service.updateGuardrail('ADR-003', { avoid: 'API keys', replace: true }, { accountId: site.me });
+  assert.equal((await storeMod.getDecision('ADR-003')).guard.requires.must.includes('oauth'), true);
+  const freeze = (await storeMod.listDecisions()).find((d) => d.guard.kind === 'freeze');
+  await service.updateGuardrail(freeze.id, { avoid: '', prefer: '', replace: true }, { accountId: site.me });
+  assert.equal(await verdict('KPAY-3'), 'conflict', 'freeze still applies');
+});
+
+test('update-guardrail keeps the ADR page guardrail (Avoid: Memcached)', async () => {
+  await seedAll();
+  await service.updateGuardrail('ADR-001', { prefer: 'Postgres advisory locks' }, { accountId: site.me });
+  const g = (await storeMod.getDecision('ADR-001')).guard;
+  assert.ok(g.avoid.some((t) => t.anchors.includes('memcached')));
+});
+
+test('recorded decisions keep their guardrail and scope after the log page is re-synced', async () => {
+  await seedAll();
+  const ctx = { context: { accountId: site.me } };
+  const rec = await actions.recordDecision({ statement: 'Use SQS for async jobs.', avoid: 'Kafka', prefer: 'SQS', appliesTo: 'KPAY', ...ctx });
+  await sync.syncConfluence({ full: true });
+  const d = await storeMod.getDecision(rec.recorded);
+  assert.equal(d.guard.kind, 'prohibition');
+  assert.ok(d.guard.avoid.some((t) => t.anchors.includes('kafka')));
+  assert.deepEqual(d.scope.projects, ['KPAY']);
+  const logPage = [...site.pages.values()].find((p) => p.title === 'Decision log');
+  assert.match(logPage.body.atlas_doc_format.value, /Use SQS for async jobs/, 'write-back without issue/rationale must be valid ADF');
+});
+
+test('supersedes "DEC-2" links to DEC-2', async () => {
+  await seedAll();
+  const target = (await storeMod.listDecisions()).find((d) => /cardholder/.test(d.statement));
+  const rec = await service.recordDecision({ statement: 'Card data may be logged only in the PCI vault audit stream.', supersedes: target.id.replace('DEC-', 'DEC-00') }, { accountId: site.me });
+  assert.deepEqual(rec.decision.supersedes.map((x) => x.id), [target.id]);
+  assert.equal((await storeMod.getDecision(target.id)).status, 'superseded');
+});
+
+test('alias lookups find the right decision', async () => {
+  await seedAll();
+  const a = await storeMod.getDecision('ADR-004');
+  assert.equal(a.alias, 'ADR-004');
+  assert.equal((await storeMod.getDecision('adr 4')).id, a.id);
+  const dec4 = await storeMod.getDecision('DEC-4');
+  assert.equal(dec4.id, 'DEC-4');
+});
+
+test('users only see work items they can browse', async () => {
+  await seedAll();
+  site.hidden.add('KPAY-1');
+  const mine = await service.conflicts({ accountId: site.me });
+  assert.ok(!mine.some((r) => r.key === 'KPAY-1'));
+  site.denyUser = true; // external MCP client: app search filtered by permission check
+  const viaApp = await service.conflicts({ accountId: site.me });
+  assert.ok(!viaApp.some((r) => r.key === 'KPAY-1'));
+  assert.ok(viaApp.length > 0);
+  const stranger = await service.conflicts({ accountId: 'someone-else' });
+  assert.equal(stranger.length, 0);
+  const detail = await service.decisionDetail('ADR-001', { accountId: 'someone-else' });
+  assert.equal(detail.impacted.length, 0);
+});
+
+test('only owners or admins change guardrails; comments need access to the work item', async () => {
+  await seedAll();
+  site.userIsAdmin = false;
+  await assert.rejects(service.updateGuardrail('ADR-001', { avoid: 'nothing', replace: true }, { accountId: 'someone-else' }), /owner/);
+  site.hidden.add('KPAY-2');
+  const before = site.issues.get('KPAY-2').comments.length;
+  await service.recordDecision({ statement: 'We will retry gateway calls at most twice.', issueKey: 'KPAY-2' }, { accountId: 'someone-else' });
+  assert.equal(site.issues.get('KPAY-2').comments.length, before);
+});
+
+test('a lazy sync that finds new decisions tells the sweep to re-check open work', async () => {
+  await seedAll();
+  await storeMod.setMeta('decisionsChangedAt', undefined);
+  await jiraMod.addComment('KPAY-8', adf.doc([adf.p('Decision: Refund logic stays in the payments service until Q3.')]), 'user');
+  await sync.syncJiraIssueComments('KPAY-8');
+  assert.ok(await storeMod.getMeta('decisionsChangedAt'));
+});
+
+test('older decision comments are not retired on busy work items', async () => {
+  await seedAll();
+  const key = 'KPAY-12';
+  for (let i = 0; i < 60; i++) await jiraMod.addComment(key, adf.doc([adf.p(`status update ${i}`)]), 'user');
+  await sync.syncJiraIssueComments(key);
+  const retry = (await storeMod.listDecisions({ fresh: true })).find((d) => /exponential backoff/.test(d.statement));
+  assert.equal(retry.status, 'active');
+});
+
+test('re-seeding after storage was wiped reuses the existing sample space', async () => {
+  await seedAll();
+  kv.clear();
+  storeMod.invalidate();
+  const pagesBefore = site.pages.size;
+  const a = await seed.stepDecisions();
+  assert.equal(a.mode, 'confluence');
+  assert.equal(site.pages.size, pagesBefore);
+  assert.equal((await storeMod.listDecisions({ fresh: true })).length, 9);
 });
