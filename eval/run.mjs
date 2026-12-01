@@ -1,0 +1,70 @@
+// Held-out evaluation: node eval/run.mjs [eval/heldout.json] > eval/results.md
+// Scores every (work item, decision) pair of the same team. Gold labels come from the dataset;
+// unlisted pairs are "none". Predicted "related" counts as "none".
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { deriveGuard } from '../src/engine/extract.js';
+import { evaluate } from '../src/engine/match.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const file = process.argv[2] || path.join(here, 'heldout.json');
+const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+const today = data.today || new Date().toISOString().slice(0, 10);
+const V = ['conflict', 'check', 'aligned', 'none'];
+
+const decisionsByTeam = new Map();
+for (const d of data.decisions) {
+  const rec = { id: d.id, statement: d.statement, title: d.statement, status: 'active', guard: deriveGuard(d.statement, { refDate: today }) };
+  if (!decisionsByTeam.has(d.team)) decisionsByTeam.set(d.team, []);
+  decisionsByTeam.get(d.team).push(rec);
+}
+
+const confusion = Object.fromEntries(V.map((g) => [g, Object.fromEntries(V.map((p) => [p, 0]))]));
+const errors = [];
+for (const w of data.workItems) {
+  const decisions = decisionsByTeam.get(w.team) || [];
+  const res = evaluate({ summary: w.summary, description: w.description || '', dueDate: w.dueDate || null }, decisions, { today, relatedLimit: 0 });
+  const pred = new Map(res.verdicts.filter((v) => v.verdict !== 'related').map((v) => [v.decisionId, v]));
+  const gold = new Map((w.labels || []).map((l) => [l.decision, l.verdict]));
+  for (const d of decisions) {
+    const g = gold.get(d.id) || 'none';
+    const pv = pred.get(d.id);
+    const p = pv ? pv.verdict : 'none';
+    confusion[g][p] += 1;
+    if (g !== p) errors.push({ item: w, decision: d, gold: g, pred: p, reason: pv?.reasons?.[0] || '' });
+  }
+}
+
+const pr = (isPos) => {
+  let tp = 0, fp = 0, fn = 0;
+  for (const g of V) for (const p of V) {
+    const n = confusion[g][p];
+    if (isPos(p) && isPos(g)) tp += n;
+    else if (isPos(p) && !isPos(g)) fp += n;
+    else if (!isPos(p) && isPos(g)) fn += n;
+  }
+  const precision = tp + fp ? tp / (tp + fp) : 1;
+  const recall = tp + fn ? tp / (tp + fn) : 1;
+  return { tp, fp, fn, precision, recall, f1: precision + recall ? (2 * precision * recall) / (precision + recall) : 0 };
+};
+const pct = (x) => `${(x * 100).toFixed(0)}%`;
+const row = (name, m) => `| ${name} | ${pct(m.precision)} | ${pct(m.recall)} | ${pct(m.f1)} | ${m.tp} | ${m.fp} | ${m.fn} |`;
+
+const conflict = pr((v) => v === 'conflict');
+const flagged = pr((v) => v === 'conflict' || v === 'check');
+const aligned = pr((v) => v === 'aligned');
+const pairs = V.reduce((n, g) => n + V.reduce((m, p) => m + confusion[g][p], 0), 0);
+
+const out = [];
+out.push(`# Held-out evaluation`, '');
+out.push(`Dataset: \`${path.basename(file)}\` — ${data.decisions.length} decisions, ${data.workItems.length} work items, ${pairs} (work item, decision) pairs. ${data.description || ''}`, '');
+out.push('| Verdict | Precision | Recall | F1 | TP | FP | FN |', '|---|---|---|---|---|---|---|');
+out.push(row('Conflict', conflict), row('Flagged (conflict or check)', flagged), row('Aligned', aligned), '');
+out.push('Confusion matrix (rows: gold, columns: predicted):', '', `| gold \\ pred | ${V.join(' | ')} |`, `|---|${V.map(() => '---').join('|')}|`);
+for (const g of V) out.push(`| ${g} | ${V.map((p) => confusion[g][p]).join(' | ')} |`);
+out.push('', '## Errors (all)', '');
+for (const e of errors) {
+  out.push(`- **${e.item.id}** “${e.item.summary}” × **${e.decision.id}** “${e.decision.statement}” — gold *${e.gold}*, predicted *${e.pred}*${e.reason ? ` (${e.reason})` : ''}`);
+}
+console.log(out.join('\n'));
