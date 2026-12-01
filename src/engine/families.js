@@ -50,3 +50,16 @@ export function alternativesFor(anchors) {
   }
   return out;
 }
+
+/** Families shared by two token sets: [{ family, a (decision side), b (work side) }]. */
+export function sharedFamilies(decisionTokens, workTokens) {
+  const has = (set, member) => member.split(' ').every((t) => set.has(t));
+  const out = [];
+  for (const f of CANON) {
+    const a = f.members.find((m) => has(decisionTokens, m));
+    if (!a) continue;
+    const b = f.members.find((m) => m !== a && has(workTokens, m));
+    if (b) out.push({ family: f.name, a, b });
+  }
+  return out;
+}

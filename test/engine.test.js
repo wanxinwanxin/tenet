@@ -252,3 +252,15 @@ test('try your own: pasted decisions against a pasted ticket', () => {
   const none = tryOwn({ decisions: 'Never log patient names.', work: 'Fix the login button colour' });
   assert.equal(none.verdicts.length, 0);
 });
+
+import { nearest, suggestAlias } from '../src/engine/match.js';
+
+test('no dead ends: nearest decisions and alias suggestions', () => {
+  const ds = [D('N-1', 'We standardise on Postgres for all new services.'), D('N-2', 'Never log patient names.'), D('N-3', 'Use SQS for async jobs.')];
+  const item = { summary: 'Persist driver GPS pings in Firebase Realtime Database for the new services dashboard' };
+  const near = nearest(item, ds);
+  assert.equal(near[0].decisionId, 'N-1');
+  assert.ok(near[0].matched.length >= 1);
+  const words = suggestAlias(item, ds[0]);
+  assert.ok(words.includes('Firebase'), words.join(','));
+});

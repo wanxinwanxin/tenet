@@ -12,6 +12,7 @@
 import { tokenizeWithOffsets, contentTokens, sentences, snippet, verbKey, uniq } from './text.js';
 import { inWindow, addDays } from './dates.js';
 import { describeGuard } from './extract.js';
+import { sharedFamilies } from './families.js';
 
 // Words that, shortly before a forbidden thing, mean the work is removing it.
 const REMOVAL_BASES =
@@ -407,4 +408,65 @@ export function search(query, decisions, opts = {}) {
     .filter((r) => r.score > 0)
     .sort((a, b) => b.score - a.score);
   return out.slice(0, opts.limit || 10);
+}
+
+// ---------- No dead ends ----------------------------------------------------------------
+
+/**
+ * The decisions closest to a work item that were NOT flagged, with the words they share, so a
+ * miss is never a blank screen: the person can see what Tenet considered and teach it.
+ * @returns {{ decisionId, statement, score, matched: string[] }[]}
+ */
+export function nearest(item, decisions, { exclude = [], limit = 3, today = null } = {}) {
+  const skip = new Set(exclude);
+  const active = decisions.filter((d) => !skip.has(d.id) && isActive(d, today || new Date().toISOString().slice(0, 10)));
+  if (!active.length) return [];
+  const text = fieldsOf(item).map((f) => f.text).join(' ');
+  const workTokens = new Set(tokenizeWithOffsets(text).map((t) => t.token));
+  const index = buildIndex(active);
+  const scores = bm25(index, contentTokens(text));
+  const ranked = active.map((d) => {
+    const s = scores.get(d.id) || { score: 0, matched: [] };
+    // Same kind of thing counts as close: "Valkey" ~ "Redis" (caches), "DOB" ~ "PHI".
+    const decTokens = new Set([...contentTokens(d.statement), ...(d.guard?.avoid || []).flatMap((t) => t.anchors), ...(d.guard?.prefer || []).flatMap((t) => t.anchors)]);
+    const fam = sharedFamilies(decTokens, workTokens);
+    const cls = (d.guard?.avoid || []).filter((t) => t.alts?.some((alt) => alt.every((a) => workTokens.has(a)))).map((t) => t.className || t.label);
+    return {
+      d,
+      score: s.score + 1.5 * fam.length + 1.5 * cls.length,
+      matched: uniq([...s.matched, ...fam.map((f) => `${f.b} ≈ ${f.a} (${f.family})`), ...cls.map((c) => `${c}`)]),
+    };
+  });
+  ranked.sort((a, b) => b.score - a.score);
+  // Never empty: fill with the remaining decisions so a person can still say "this should conflict".
+  return ranked.slice(0, limit).map(({ d, score, matched }) => ({
+    decisionId: d.id,
+    statement: d.statement,
+    alias: d.alias || null,
+    score: Math.round(score * 100) / 100,
+    matched,
+  }));
+}
+
+/**
+ * Words from the work item that could become a team alias on a decision ("this should conflict"):
+ * distinctive words of the summary that the decision does not already use, names first.
+ */
+export function suggestAlias(item, decision, limit = 3) {
+  const own = new Set(contentTokens(`${decision?.statement || ''} ${(decision?.guard?.avoid || []).map((t) => t.label).join(' ')}`));
+  const src = String(item.summary || item.description || '');
+  const words = src.match(/[A-Za-z][A-Za-z0-9.+#-]*[A-Za-z0-9+#]|[A-Za-z]/g) || [];
+  const seen = new Set();
+  const out = [];
+  for (const w of words) {
+    const toks = contentTokens(w);
+    if (!toks.length || toks.every((t) => own.has(t) || WEAK.has(t))) continue;
+    const k = w.toLowerCase();
+    if (seen.has(k) || k.length < 3) continue;
+    seen.add(k);
+    const nameLike = /^[A-Z]/.test(w) && w !== src.split(/\s+/)[0] ? 2 : 0;
+    const techLike = /[0-9.+#-]/.test(w) || /[A-Z].*[A-Z]/.test(w) ? 2 : 0;
+    out.push({ word: w, score: nameLike + techLike + Math.min(w.length, 10) / 10 });
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, limit).map((x) => x.word);
 }

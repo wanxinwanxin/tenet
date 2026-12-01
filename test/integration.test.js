@@ -348,3 +348,29 @@ test('agent checks are logged as receipts on the work item', async () => {
   await actions.checkPlan({ plan: 'Add a Redis cache for FX rates.', issueKey: 'KPAY-2', context: { accountId: 'someone-else' } });
   assert.equal((await storeMod.getReceipts('KPAY-2')).length, 0);
 });
+
+test('no dead ends: nearest decisions, and "this should conflict" teaches an alias', async () => {
+  await seedAll();
+  const created = await jiraMod.createIssue({ projectKey: 'KPAY', issueTypeId: '10001', summary: 'Persist settlement batches in Firebase for the reporting service', description: adf.doc([adf.p('Quick win for the dashboard.')]), labels: [] }, 'user');
+  let ev = await service.evaluateIssue(created.key);
+  assert.equal(ev.counts.conflict, 0);
+  assert.ok(ev.nearest.length >= 1, 'closest decisions are shown');
+  const target = (await storeMod.listDecisions()).find((d) => d.alias === 'ADR-001');
+  await service.addAlias(target.id, 'Firebase', { accountId: site.me, issueKey: created.key });
+  ev = await service.evaluateIssue(created.key);
+  assert.equal(ev.verdicts.find((v) => v.decisionId === target.id)?.verdict, 'conflict');
+  assert.match(commentsText(created.key), /Tenet learned a team alias/);
+  assert.equal((await storeMod.getDecision(target.id)).aliasLog.at(-1).phrase, 'Firebase');
+  site.userIsAdmin = false;
+  await assert.rejects(service.addAlias(target.id, 'Mongo', { accountId: 'someone-else' }), /owner/);
+});
+
+test('try your own: a miss shows the closest decisions and aliases fix it', async () => {
+  const { tryOwn } = await import('../src/lib/tryit.js');
+  const miss = tryOwn({ decisions: 'We will not add new Redis clusters.', work: 'Use Valkey for the session cache' });
+  assert.equal(miss.counts.conflict, 0);
+  assert.equal(miss.nearest[0].decisionId, 'T-1');
+  assert.ok(miss.nearest[0].suggest.includes('Valkey'));
+  const fixed = tryOwn({ decisions: 'We will not add new Redis clusters.', work: 'Use Valkey for the session cache', aliases: { 'T-1': ['Valkey'] } });
+  assert.equal(fixed.counts.conflict, 1);
+});

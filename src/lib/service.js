@@ -5,7 +5,7 @@ import * as store from './store.js';
 import * as jira from './jira.js';
 import * as confluence from './confluence.js';
 import * as sync from './sync.js';
-import { evaluate, search as searchDecisions, isActive } from '../engine/match.js';
+import { evaluate, search as searchDecisions, isActive, nearest, suggestAlias } from '../engine/match.js';
 import { describeGuard, deriveGuard } from '../engine/extract.js';
 import { toRecord, scopeFrom, mergeExplicit } from '../engine/records.js';
 import { adf, normaliseRef } from '../engine/adf.js';
@@ -135,6 +135,12 @@ export async function evaluateIssue(key, { issue = null, accountId = null, persi
     if (dismissed[v.decisionId]) v.dismissed = dismissed[v.decisionId];
   }
   const summary = propertySummary(result);
+  // No dead ends: the closest decisions that were not flagged, and words that could teach Tenet.
+  const flagged = result.verdicts.filter((v) => v.verdict !== 'related').map((v) => v.decisionId);
+  const near = nearest(item, decisions, { exclude: flagged, limit: 3, today: today() }).map((n) => ({
+    ...n,
+    suggest: suggestAlias(item, byId.get(n.decisionId)),
+  }));
   if (persist && !samePropertyCounts(item.property, summary)) {
     try {
       await jira.setIssueProperty(item.key, summary, 'app');
@@ -156,6 +162,7 @@ export async function evaluateIssue(key, { issue = null, accountId = null, persi
     verdicts: result.verdicts,
     counts: { conflict: summary.conflictCount, check: summary.checkCount, aligned: summary.alignedCount, related: result.counts.related },
     decisionCount: decisions.filter((d) => isActive(d, today())).length,
+    nearest: near,
   };
 }
 
@@ -473,6 +480,47 @@ async function refreshBriefIfPresent(key, ev) {
   } catch (e) {
     console.log(`brief refresh ${key}: ${e.message}`);
   }
+}
+
+/**
+ * "This should conflict": teach a decision the team's own wording. The phrase becomes part of the
+ * decision's guardrail (it inherits the decision's context, e.g. "in logs"), and the change is
+ * audit-logged on the decision, in the activity feed and on the work item.
+ */
+export async function addAlias(decisionId, phrase, { accountId = null, via = 'Tenet', issueKey = null } = {}) {
+  const words = String(phrase || '').trim().replace(/\s+/g, ' ');
+  if (words.length < 2 || words.length > 60) throw new Error('An alias is a word or short phrase (2–60 characters).');
+  const d = await store.getDecision(decisionId);
+  if (!d) throw new Error(`No decision ${decisionId}.`);
+  if (!(await canManage(d, accountId))) throw new Error(`Only the owner of ${d.id} or a Jira admin can teach it new words.`);
+  const mg = { ...(d.manualGuard || {}) };
+  const current = mg.avoid || [];
+  if (!current.some((a) => a.toLowerCase() === words.toLowerCase())) mg.avoid = [...current, words];
+  d.manualGuard = mg;
+  d.guard = deriveGuard(d.statement, { refDate: d.decidedAt, explicit: mergeExplicit(d.sourceGuard, mg) });
+  d.aliasLog = [...(d.aliasLog || []), { phrase: words, by: accountId, at: new Date().toISOString(), via, issueKey }].slice(-50);
+  d.updatedAt = new Date().toISOString();
+  await store.saveDecision(d);
+  await store.setMeta('decisionsChangedAt', new Date().toISOString());
+  await store.logActivity({ type: 'alias', decisionId: d.id, title: `Learned “${words}” for ${d.id}${issueKey ? ` from ${issueKey}` : ''}`, via, by: accountId });
+  if (issueKey) {
+    try {
+      await jira.addComment(
+        issueKey,
+        adf.doc([
+          adf.panel('note', [
+            adf.p(adf.strong(`⚑ Tenet learned a team alias: “${words}”`), ` now counts against ${d.id}.`),
+            adf.p(d.statement),
+            accountId ? adf.p('Taught by ', adf.mention(accountId), ` via ${via}`) : adf.p(`Via ${via}`),
+          ]),
+        ]),
+        'user'
+      );
+    } catch (e) {
+      console.log(`alias comment failed: ${e.message}`);
+    }
+  }
+  return decisionView(d);
 }
 
 /** Record that an agent checked this work item (shown in the panel as an "agent receipt"). */
