@@ -1,0 +1,699 @@
+// The Precedent page in Jira (Apps → Precedent): overview, decision register, work at risk,
+// agent connections and settings.
+import React, { useEffect, useState, useCallback } from 'react';
+import ForgeReconciler, {
+  Box,
+  Button,
+  ButtonGroup,
+  CodeBlock,
+  DynamicTable,
+  EmptyState,
+  Heading,
+  Inline,
+  Label,
+  Link,
+  List,
+  ListItem,
+  Lozenge,
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
+  ModalTransition,
+  ProgressTracker,
+  SectionMessage,
+  Spinner,
+  Stack,
+  Strong,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+  Text,
+  Textfield,
+  Toggle,
+  User,
+  useProductContext,
+} from '@forge/react';
+import { rovo } from '@forge/bridge';
+import { call, Card, Row, StatusLozenge, VerdictLozenge, fmtDate, tileStyle, AGENT } from './shared.jsx';
+
+// ---------------------------------------------------------------- Overview
+
+function Tile({ label, value, tone, hint }) {
+  return (
+    <Box xcss={tileStyle}>
+      <Stack space="space.050">
+        <Text size="small" color="color.text.subtle">
+          {label}
+        </Text>
+        <Inline space="space.100" alignBlock="center">
+          <Heading size="large">{value === null || value === undefined ? '–' : String(value)}</Heading>
+          {tone ? <Lozenge appearance={tone.appearance}>{tone.label}</Lozenge> : null}
+        </Inline>
+        {hint ? (
+          <Text size="small" color="color.text.subtlest">
+            {hint}
+          </Text>
+        ) : null}
+      </Stack>
+    </Box>
+  );
+}
+
+const SEED_STEPS = [
+  { id: 'decisions', label: 'Decisions in Confluence', fn: 'seed.decisions' },
+  { id: 'workItems', label: 'Jira work items', fn: 'seed.workItems' },
+  { id: 'index', label: 'Check every work item', fn: 'seed.index' },
+];
+
+function SampleLoader({ onDone }) {
+  const [running, setRunning] = useState(false);
+  const [stage, setStage] = useState(-1);
+  const [error, setError] = useState(null);
+  const [results, setResults] = useState(null);
+  const [projects, setProjects] = useState(null);
+
+  const run = async (projectKey = null) => {
+    setRunning(true);
+    setError(null);
+    try {
+      for (let i = 0; i < SEED_STEPS.length; i++) {
+        setStage(i);
+        const out = await call(SEED_STEPS[i].fn, { projectKey });
+        if (SEED_STEPS[i].id === 'index') setResults(out.results);
+      }
+      setStage(SEED_STEPS.length);
+      onDone();
+    } catch (e) {
+      setError(e.message);
+      if (stage <= 1 || /project/i.test(e.message)) {
+        try {
+          setProjects(await call('projects.list'));
+        } catch {
+          /* ignore */
+        }
+      }
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const items = SEED_STEPS.map((s, i) => ({
+    id: s.id,
+    label: s.label,
+    percentageComplete: stage > i ? 100 : stage === i ? 50 : 0,
+    status: stage > i ? 'visited' : stage === i ? 'current' : 'unvisited',
+  }));
+
+  return (
+    <Card>
+      <Stack space="space.150">
+        <Heading size="small">See Precedent work in two minutes</Heading>
+        <Text>
+          Load <Strong>Kestrel Payments</Strong>, a sample team: a Confluence space with ADR pages and meeting notes that contain ◇ decisions, and a
+          Jira project (KPAY) with 12 work items. Some of them break a decision. Precedent finds which.
+        </Text>
+        {stage >= 0 ? <ProgressTracker items={items} /> : null}
+        {error ? (
+          <SectionMessage appearance="warning" title="One step did not finish">
+            <Text>{error}</Text>
+            {projects?.length ? <Text>Pick an existing project for the sample work items instead:</Text> : null}
+            {projects?.length ? (
+              <Inline space="space.100" shouldWrap>
+                {projects.slice(0, 8).map((p) => (
+                  <Button key={p.key} spacing="compact" onClick={() => run(p.key)}>
+                    {p.key}
+                  </Button>
+                ))}
+              </Inline>
+            ) : null}
+          </SectionMessage>
+        ) : null}
+        {results ? (
+          <Stack space="space.050">
+            {results.map((r) => (
+              <Row key={r.key}>
+                <VerdictLozenge verdict={r.top === 'clear' ? 'related' : r.top} />
+                <Text>
+                  <Strong>{r.key}</Strong> {r.summary}
+                </Text>
+              </Row>
+            ))}
+          </Stack>
+        ) : null}
+        <Inline space="space.100">
+          <Button appearance="primary" isDisabled={running} onClick={() => run(null)}>
+            {running ? 'Loading…' : stage >= SEED_STEPS.length ? 'Load again' : 'Load the sample team'}
+          </Button>
+        </Inline>
+      </Stack>
+    </Card>
+  );
+}
+
+function Overview({ ov, reload, info, goTo }) {
+  const [syncing, setSyncing] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const syncNow = async () => {
+    setSyncing(true);
+    try {
+      const r = await call('sync.now');
+      setMsg(`Synced ${r.confluence.pages || 0} Confluence pages and ${r.jira.issues || 0} Jira work items with decision comments. Re-checked ${r.recheck.checked} open work items.`);
+      reload();
+    } catch (e) {
+      setMsg(e.message);
+    } finally {
+      setSyncing(false);
+    }
+  };
+  const d = ov.decisions;
+  const w = ov.workItems;
+  const seeded = Boolean(ov.settings?.sample?.seededAt);
+  return (
+    <Stack space="space.200">
+      <Text>
+        Precedent indexes the decisions your team already writes down (ADR pages, ◇ decisions in Confluence, “Decision:” comments in Jira) and checks
+        every work item, Rovo conversation and coding-agent plan against them.
+      </Text>
+      <Inline space="space.150" shouldWrap>
+        <Tile label="Active decisions" value={d.active} hint={`${d.bySource.confluence} Confluence · ${d.bySource.jira} Jira · ${d.bySource.recorded} recorded`} />
+        <Tile label="Work items in conflict" value={w.conflicts} tone={w.conflicts ? { label: 'Act', appearance: 'removed' } : null} hint="open, breaking a decision" />
+        <Tile label="Work items to check" value={w.checks} tone={w.checks ? { label: 'Review', appearance: 'moved' } : null} hint="touch a constrained area" />
+        <Tile label="Due for review" value={d.stale} hint={`${d.superseded} superseded kept as history`} />
+      </Inline>
+      {ov.upcomingFreezes?.length ? (
+        <SectionMessage appearance="information" title="Change freeze">
+          {ov.upcomingFreezes.map((f) => (
+            <Text key={f.id}>{`${f.id}: ${fmtDate(f.window.from)} – ${fmtDate(f.window.until)}. Precedent flags release work due inside it.`}</Text>
+          ))}
+        </SectionMessage>
+      ) : null}
+      {!seeded && d.total === 0 ? <SampleLoader onDone={reload} /> : null}
+      {seeded || d.total > 0 ? (
+        <Inline space="space.100" shouldWrap>
+          <Button appearance="primary" onClick={() => goTo(2)}>
+            Review work at risk
+          </Button>
+          <Button onClick={() => rovo.open({ ...AGENT, prompt: 'Which open work items conflict with our team decisions?' })}>Ask Precedent in Rovo</Button>
+          <Button iconBefore="refresh" isDisabled={syncing} onClick={syncNow}>
+            {syncing ? 'Syncing…' : 'Sync decisions now'}
+          </Button>
+          {info?.siteUrl ? (
+            <Link href={`${info.siteUrl}/issues/?jql=${encodeURIComponent('precedentConflicts > 0 ORDER BY updated DESC')}`} openNewTab>
+              JQL: precedentConflicts &gt; 0
+            </Link>
+          ) : null}
+        </Inline>
+      ) : null}
+      {msg ? (
+        <SectionMessage appearance="information">
+          <Text>{msg}</Text>
+        </SectionMessage>
+      ) : null}
+      {seeded ? <SampleLoader onDone={reload} /> : null}
+      <Stack space="space.100">
+        <Heading size="small">Recent activity</Heading>
+        {ov.activity?.length ? (
+          ov.activity.map((a, i) => (
+            <Row key={i}>
+              <Text size="small" color="color.text.subtle">
+                {fmtDate(a.at)}
+              </Text>
+              <Text size="small">{a.decisionId ? `${a.decisionId}: ${a.title}${a.via ? ` (via ${a.via})` : ''}` : a.title}</Text>
+            </Row>
+          ))
+        ) : (
+          <Text color="color.text.subtle">Nothing yet.</Text>
+        )}
+      </Stack>
+      <Text size="small" color="color.text.subtlest">{`Last sync ${ov.lastSync ? fmtDate(ov.lastSync) : 'never'} · Confluence ${ov.confluence ? 'connected' : 'not available on this site'}`}</Text>
+    </Stack>
+  );
+}
+
+// ---------------------------------------------------------------- Decisions
+
+function DecisionModal({ id, onClose, onChanged, siteUrl }) {
+  const [d, setD] = useState(null);
+  const [error, setError] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    call('decision.detail', { id })
+      .then((x) => {
+        setD(x);
+        setEdit({ avoid: x.avoid.join(', '), prefer: x.prefer.join(', '), appliesTo: [...(x.scope?.projects || []), ...(x.scope?.components || [])].join(', ') });
+      })
+      .catch((e) => setError(e.message));
+  }, [id]);
+  const save = async () => {
+    setSaving(true);
+    try {
+      await call('decision.update', { id, avoid: edit.avoid, prefer: edit.prefer, appliesTo: edit.appliesTo, replace: true });
+      onChanged();
+      onClose();
+    } catch (e) {
+      setError(e.message);
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal onClose={onClose} width="large">
+      <ModalHeader>
+        <ModalTitle>{d ? `${d.id}${d.alias ? ` · ${d.alias}` : ''}` : id}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        {!d && !error ? <Spinner /> : null}
+        {error ? (
+          <SectionMessage appearance="error">
+            <Text>{error}</Text>
+          </SectionMessage>
+        ) : null}
+        {d ? (
+          <Stack space="space.200">
+            <Row>
+              <StatusLozenge status={d.status} />
+              <Lozenge appearance="information">{d.kind}</Lozenge>
+              {d.stale ? <Lozenge appearance="moved">Review due</Lozenge> : null}
+            </Row>
+            <Heading size="small">{d.statement}</Heading>
+            {d.rationale ? <Text>{d.rationale}</Text> : null}
+            <Inline space="space.100" alignBlock="center" shouldWrap>
+              {d.owner?.accountId ? <User accountId={d.owner.accountId} /> : null}
+              <Text size="small" color="color.text.subtle">{`Decided ${fmtDate(d.decidedAt)}${d.reviewBy ? ` · review by ${fmtDate(d.reviewBy)}` : ''}`}</Text>
+              {d.source?.url ? (
+                <Link href={d.source.url} openNewTab>
+                  {d.source.title || 'Source'}
+                </Link>
+              ) : null}
+            </Inline>
+            {d.supersededBy ? <Text>{`Superseded by ${d.supersededBy.id}: ${d.supersededBy.title || ''}`}</Text> : null}
+            {d.supersedes?.length ? <Text>{`Supersedes ${d.supersedes.map((s) => `${s.id} (${s.title || ''})`).join(', ')}`}</Text> : null}
+            <Stack space="space.100">
+              <Heading size="xsmall">Guardrail</Heading>
+              <Text>{d.guardrail || 'None derived. Add what it rules out or prefers below.'}</Text>
+              <Inline space="space.100" grow="fill">
+                <Stack space="space.050">
+                  <Label labelFor="avoid">Rules out</Label>
+                  <Textfield id="avoid" value={edit.avoid} onChange={(e) => setEdit({ ...edit, avoid: e.target.value })} />
+                </Stack>
+                <Stack space="space.050">
+                  <Label labelFor="prefer">Prefers</Label>
+                  <Textfield id="prefer" value={edit.prefer} onChange={(e) => setEdit({ ...edit, prefer: e.target.value })} />
+                </Stack>
+                <Stack space="space.050">
+                  <Label labelFor="applies">Applies to (projects/components)</Label>
+                  <Textfield id="applies" value={edit.appliesTo} placeholder="everywhere" onChange={(e) => setEdit({ ...edit, appliesTo: e.target.value })} />
+                </Stack>
+              </Inline>
+            </Stack>
+            <Stack space="space.100">
+              <Heading size="xsmall">{`Work items it affects (${d.impacted.length})`}</Heading>
+              {d.impacted.length ? (
+                d.impacted.map((i) => (
+                  <Row key={i.key}>
+                    <VerdictLozenge verdict={i.verdict === 'conflict' ? 'conflict' : 'check'} />
+                    {siteUrl ? (
+                      <Link href={`${siteUrl}/browse/${i.key}`} openNewTab>
+                        {i.key}
+                      </Link>
+                    ) : (
+                      <Text>{i.key}</Text>
+                    )}
+                    <Text>{i.summary}</Text>
+                  </Row>
+                ))
+              ) : (
+                <Text color="color.text.subtle">None right now.</Text>
+              )}
+            </Stack>
+          </Stack>
+        ) : null}
+      </ModalBody>
+      <ModalFooter>
+        <ButtonGroup>
+          <Button appearance="subtle" onClick={onClose}>
+            Close
+          </Button>
+          {d ? (
+            <Button appearance="primary" isDisabled={saving} onClick={save}>
+              {saving ? 'Saving…' : 'Save guardrail'}
+            </Button>
+          ) : null}
+        </ButtonGroup>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
+function Decisions({ siteUrl }) {
+  const [query, setQuery] = useState('');
+  const [rows, setRows] = useState(null);
+  const [open, setOpen] = useState(null);
+  const [error, setError] = useState(null);
+  const load = useCallback(async () => {
+    try {
+      setRows(await call('decisions.list', { query: query.trim() || null, includeHistory: true }));
+    } catch (e) {
+      setError(e.message);
+    }
+  }, [query]);
+  useEffect(() => {
+    load();
+  }, [load]);
+  const head = {
+    cells: [
+      { key: 'id', content: 'ID', isSortable: true, width: 8 },
+      { key: 'decision', content: 'Decision', width: 42 },
+      { key: 'guard', content: 'Guardrail', width: 26 },
+      { key: 'status', content: 'Status', isSortable: true, width: 10 },
+      { key: 'decided', content: 'Decided', isSortable: true, width: 10 },
+      { key: 'open', content: '', width: 4 },
+    ],
+  };
+  const tableRows = (rows || []).map((d) => ({
+    key: d.id,
+    cells: [
+      { key: Number(d.id.replace(/\D/g, '')), content: <Text weight="bold">{d.alias ? `${d.id} ${d.alias}` : d.id}</Text> },
+      {
+        key: 'decision',
+        content: (
+          <Stack space="space.025">
+            <Text>{d.statement}</Text>
+            {d.source?.url ? (
+              <Link href={d.source.url} openNewTab>
+                {d.source.title || 'source'}
+              </Link>
+            ) : (
+              <Text size="small" color="color.text.subtle">
+                {d.source?.type || ''}
+              </Text>
+            )}
+          </Stack>
+        ),
+      },
+      { key: 'guard', content: <Text size="small">{d.guardrail || '—'}</Text> },
+      { key: d.status, content: <StatusLozenge status={d.status} /> },
+      { key: d.decidedAt || '', content: <Text size="small">{fmtDate(d.decidedAt)}</Text> },
+      {
+        key: 'open',
+        content: (
+          <Button spacing="compact" onClick={() => setOpen(d.id)}>
+            Open
+          </Button>
+        ),
+      },
+    ],
+  }));
+  return (
+    <Stack space="space.150">
+      <Inline space="space.100" alignBlock="end">
+        <Box>
+          <Label labelFor="q">Search decisions</Label>
+          <Textfield id="q" value={query} placeholder="caching, GraphQL, card data, DEC-4…" onChange={(e) => setQuery(e.target.value)} />
+        </Box>
+      </Inline>
+      {error ? (
+        <SectionMessage appearance="error">
+          <Text>{error}</Text>
+        </SectionMessage>
+      ) : null}
+      <DynamicTable
+        head={head}
+        rows={tableRows}
+        isLoading={rows === null}
+        rowsPerPage={15}
+        emptyView={<Text>No decisions yet. Load the sample team on the Overview tab or sync from Confluence.</Text>}
+      />
+      <ModalTransition>{open ? <DecisionModal id={open} siteUrl={siteUrl} onClose={() => setOpen(null)} onChanged={load} /> : null}</ModalTransition>
+    </Stack>
+  );
+}
+
+// ---------------------------------------------------------------- At risk
+
+function AtRisk({ siteUrl }) {
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState(null);
+  const load = useCallback(async () => {
+    setRows(null);
+    try {
+      setRows(await call('conflicts', {}));
+    } catch (e) {
+      setError(e.message);
+      setRows([]);
+    }
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+  const head = {
+    cells: [
+      { key: 'key', content: 'Work item', width: 10 },
+      { key: 'summary', content: 'Summary', width: 38 },
+      { key: 'decisions', content: 'Decisions', width: 38 },
+      { key: 'status', content: 'Status', width: 14 },
+    ],
+  };
+  const tableRows = (rows || []).map((r) => ({
+    key: r.key,
+    cells: [
+      {
+        key: r.key,
+        content: siteUrl ? (
+          <Link href={`${siteUrl}/browse/${r.key}`} openNewTab>
+            {r.key}
+          </Link>
+        ) : (
+          <Text>{r.key}</Text>
+        ),
+      },
+      { key: 'summary', content: <Text>{r.summary}</Text> },
+      {
+        key: 'decisions',
+        content: (
+          <Stack space="space.050">
+            {r.decisions.map((d) => (
+              <Row key={d.id}>
+                <VerdictLozenge verdict={d.conflict ? 'conflict' : 'check'} />
+                <Text size="small">{`${d.id}: ${d.title}`}</Text>
+              </Row>
+            ))}
+          </Stack>
+        ),
+      },
+      { key: 'status', content: <Text size="small">{r.status}</Text> },
+    ],
+  }));
+  return (
+    <Stack space="space.150">
+      <Text>Open work items that break a team decision or touch a constrained area. Precedent re-checks them when they change and when decisions change.</Text>
+      {error ? (
+        <SectionMessage appearance="error">
+          <Text>{error}</Text>
+        </SectionMessage>
+      ) : null}
+      <DynamicTable head={head} rows={tableRows} isLoading={rows === null} emptyView={<Text>Nothing at risk. 🎉</Text>} />
+      <Inline space="space.100">
+        <Button iconBefore="refresh" onClick={load}>
+          Refresh
+        </Button>
+        <Button onClick={() => rovo.open({ ...AGENT, prompt: 'Summarise the work items that conflict with team decisions and what each team should change.' })}>
+          Summarise with Rovo
+        </Button>
+      </Inline>
+    </Stack>
+  );
+}
+
+// ---------------------------------------------------------------- Agents
+
+function Agents({ info }) {
+  const url = info?.mcpUrl || 'https://mcp.atlassian.com/forge/<app id>';
+  return (
+    <Stack space="space.250">
+      <Stack space="space.100">
+        <Heading size="small">Rovo agent</Heading>
+        <Text>
+          The <Strong>Precedent</Strong> agent answers “what did we decide about…?”, checks work items and plans, and records new decisions. Its tools are also a
+          reusable Rovo skill (<Strong>decision-check</Strong>) that other agents can use.
+        </Text>
+        <Inline space="space.100" shouldWrap>
+          <Button appearance="primary" onClick={() => rovo.open({ ...AGENT, prompt: 'What have we decided about caching?' })}>
+            Open Precedent in Rovo
+          </Button>
+          <Button onClick={() => rovo.open({ ...AGENT, prompt: 'Which open work items conflict with our team decisions?' })}>Ask what is at risk</Button>
+        </Inline>
+      </Stack>
+      <Stack space="space.100">
+        <Heading size="small">Coding agents over MCP (Claude Code, Cursor, …)</Heading>
+        <Text>Precedent exposes 8 tools through the Atlassian MCP server, so a coding agent checks its plan against your decisions before it writes code.</Text>
+        <List type="ordered">
+          <ListItem>
+            <Text>
+              A site admin turns on the tools: admin.atlassian.com → Apps → Sites → this site → Connected apps → Precedent → Tools → <Strong>Expose tools via external MCP endpoint</Strong>.
+            </Text>
+          </ListItem>
+          <ListItem>
+            <Text>Add the server to your agent, then authenticate in the browser (OAuth). In Claude Code:</Text>
+          </ListItem>
+        </List>
+        <CodeBlock language="bash" text={`claude mcp add --transport http precedent ${url}\n# then run /mcp inside Claude Code to sign in`} />
+        <Text>Cursor and other clients (mcp.json):</Text>
+        <CodeBlock language="json" text={JSON.stringify({ mcpServers: { precedent: { url } } }, null, 2)} />
+        <Text>
+          Add the open-source <Strong>SKILL.md</Strong> to your agent so it calls Precedent at the right moments:{' '}
+          <Link href="https://github.com/wanxinwanxin/precedent/tree/main/agent-skills/precedent" openNewTab>
+            agent-skills/precedent
+          </Link>
+          .
+        </Text>
+      </Stack>
+      <Stack space="space.100">
+        <Heading size="small">Tools</Heading>
+        <List type="unordered">
+          {[
+            ['get-work-brief', 'everything an agent needs before starting a work item'],
+            ['check-plan', 'check an implementation plan before writing code'],
+            ['check-work-item', 'verdicts for one work item'],
+            ['search-decisions', 'what did we decide about X, and why'],
+            ['get-decision', 'one decision, its history and affected work'],
+            ['list-conflicts', 'open work at risk'],
+            ['record-decision', 'capture a new decision; written to Confluence and Jira'],
+            ['update-guardrail', 'correct how a decision is enforced'],
+          ].map(([k, v]) => (
+            <ListItem key={k}>
+              <Text>
+                <Strong>{k}</Strong> — {v}
+              </Text>
+            </ListItem>
+          ))}
+        </List>
+      </Stack>
+    </Stack>
+  );
+}
+
+// ---------------------------------------------------------------- Settings
+
+function Settings({ ov, reload }) {
+  const [autoCheck, setAutoCheck] = useState(ov.settings.autoCheck !== false);
+  const [spaces, setSpaces] = useState((ov.settings.watchedSpaces || []).join(', '));
+  const [cql, setCql] = useState(ov.settings.cql || '');
+  const [saved, setSaved] = useState(null);
+  const save = async () => {
+    try {
+      await call('settings.save', { autoCheck, watchedSpaces: spaces, cql });
+      setSaved('Saved.');
+      reload();
+    } catch (e) {
+      setSaved(e.message);
+    }
+  };
+  return (
+    <Stack space="space.200">
+      <Inline space="space.100" alignBlock="center">
+        <Toggle id="auto" isChecked={autoCheck} onChange={() => setAutoCheck(!autoCheck)} label="Check work items automatically" />
+        <Text>Check work items automatically when they are created or edited</Text>
+      </Inline>
+      <Stack space="space.050">
+        <Label labelFor="spaces">Confluence spaces to watch (keys, comma-separated)</Label>
+        <Textfield id="spaces" value={spaces} placeholder="ENG, ARCH" onChange={(e) => setSpaces(e.target.value)} />
+        <Text size="small" color="color.text.subtle">
+          Every page in these spaces is scanned for ◇ decisions. Elsewhere, Precedent reads pages labelled decision, adr, decision-log or meeting-notes, and pages
+          with ADR in the title.
+        </Text>
+      </Stack>
+      <Stack space="space.050">
+        <Label labelFor="cql">Custom CQL for decision pages (optional)</Label>
+        <Textfield id="cql" value={cql} placeholder='type = page AND label = "decision"' onChange={(e) => setCql(e.target.value)} />
+      </Stack>
+      <Inline space="space.100" alignBlock="center">
+        <Button appearance="primary" onClick={save}>
+          Save
+        </Button>
+        {saved ? <Text>{saved}</Text> : null}
+      </Inline>
+    </Stack>
+  );
+}
+
+// ---------------------------------------------------------------- Page
+
+const App = () => {
+  useProductContext();
+  const [ov, setOv] = useState(null);
+  const [info, setInfo] = useState(null);
+  const [error, setError] = useState(null);
+  const [tab, setTab] = useState(0);
+  const reload = useCallback(async () => {
+    try {
+      setOv(await call('overview'));
+    } catch (e) {
+      setError(e.message);
+    }
+  }, []);
+  useEffect(() => {
+    reload();
+    call('app.info').then(setInfo).catch(() => null);
+  }, [reload]);
+
+  return (
+    <Stack space="space.200">
+      <Stack space="space.050">
+        <Heading size="large">Precedent</Heading>
+        <Text color="color.text.subtle">Your team already decided. Now every ticket and every agent knows.</Text>
+      </Stack>
+      {error ? (
+        <SectionMessage appearance="error" title="Precedent could not load">
+          <Text>{error}</Text>
+        </SectionMessage>
+      ) : null}
+      {!ov && !error ? <Spinner label="Loading" /> : null}
+      {ov ? (
+        <Tabs id="precedent-tabs" selected={tab} onChange={setTab}>
+          <TabList>
+            <Tab>Overview</Tab>
+            <Tab>Decisions</Tab>
+            <Tab>At risk</Tab>
+            <Tab>Connect agents</Tab>
+            <Tab>Settings</Tab>
+          </TabList>
+          <TabPanel>
+            <Box paddingBlock="space.200">
+              <Overview ov={ov} reload={reload} info={info} goTo={setTab} />
+            </Box>
+          </TabPanel>
+          <TabPanel>
+            <Box paddingBlock="space.200">
+              <Decisions siteUrl={info?.siteUrl} />
+            </Box>
+          </TabPanel>
+          <TabPanel>
+            <Box paddingBlock="space.200">
+              <AtRisk siteUrl={info?.siteUrl} />
+            </Box>
+          </TabPanel>
+          <TabPanel>
+            <Box paddingBlock="space.200">
+              <Agents info={info} />
+            </Box>
+          </TabPanel>
+          <TabPanel>
+            <Box paddingBlock="space.200">
+              <Settings ov={ov} reload={reload} />
+            </Box>
+          </TabPanel>
+        </Tabs>
+      ) : null}
+    </Stack>
+  );
+};
+
+ForgeReconciler.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);
