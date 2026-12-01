@@ -1,0 +1,180 @@
+// Text utilities shared by the decision extractor and the matcher.
+// Pure functions with no Forge dependencies, so they run in unit tests.
+
+// Words that carry no meaning for matching.
+const STOPWORDS = new Set(
+  (
+    'a an and are as at be been but by can could did do does for from had has have he her his i if in into is it its ' +
+    'me my no nor not of on or our ours she so than that the their them then there these they this those to too ' +
+    'us was we were what when where which while who whom why will with would you your all any each few more most ' +
+    'other some such only own same just also very should must shall may might about above after again against ' +
+    'below between both during further here how once out over under until up down off via per new use using used ' +
+    'make made get got let lets want need needs please able across within without'
+  ).split(' ')
+);
+
+// Different spellings of the same technical term, mapped to one canonical token.
+const ALIASES = {
+  k8s: 'kubernetes',
+  kube: 'kubernetes',
+  postgresql: 'postgres',
+  pg: 'postgres',
+  psql: 'postgres',
+  gql: 'graphql',
+  momentjs: 'moment',
+  'moment.js': 'moment',
+  datefns: 'date-fns',
+  js: 'javascript',
+  ts: 'typescript',
+  elasticache: 'redis',
+  oauth2: 'oauth',
+  'oauth2.1': 'oauth',
+  pans: 'pan',
+  cvc: 'cvv',
+  cvv2: 'cvv',
+  mongo: 'mongodb',
+  dynamo: 'dynamodb',
+  lambda: 'lambda',
+  ff: 'feature-flag',
+  flags: 'flag',
+  apis: 'api',
+  endpoints: 'endpoint',
+  logs: 'log',
+  logged: 'log',
+  logging: 'log',
+  deploys: 'deploy',
+  deployed: 'deploy',
+  deploying: 'deploy',
+  deployment: 'deploy',
+  deployments: 'deploy',
+  releases: 'release',
+  released: 'release',
+  releasing: 'release',
+  shipping: 'ship',
+  shipped: 'ship',
+  ships: 'ship',
+  caching: 'cache',
+  cached: 'cache',
+  caches: 'cache',
+  own: 'homegrown',
+  'in-house': 'homegrown',
+  inhouse: 'homegrown',
+  'home-grown': 'homegrown',
+  'hand-rolled': 'homegrown',
+  bespoke: 'homegrown',
+  secrets: 'secret',
+  credential: 'secret',
+  credentials: 'secret',
+  password: 'secret',
+  passwords: 'secret',
+  backwards: 'backward',
+  microservices: 'microservice',
+  'micro-service': 'microservice',
+  'micro-services': 'microservice',
+  'roll-out': 'rollout',
+  'go-live': 'golive',
+  envvar: 'environment-variable',
+  'env-var': 'environment-variable',
+};
+
+// Light stemmer: enough to make "clusters"/"cluster" and "numbers"/"number" meet.
+function stem(token) {
+  if (token.length <= 3) return token;
+  if (/[0-9]/.test(token)) return token;
+  if (token.endsWith('ies') && token.length > 4) return token.slice(0, -3) + 'y';
+  if (token.endsWith('sses')) return token.slice(0, -2);
+  if (token.endsWith('ss') || token.endsWith('us') || token.endsWith('is')) return token;
+  if (token.endsWith('s')) return token.slice(0, -1);
+  return token;
+}
+
+// Lowercase a single raw word and map it to its canonical form.
+export function canonical(word) {
+  let w = String(word).toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9.+#-]+$/g, '');
+  w = w.replace(/\.$/, '');
+  if (ALIASES[w]) return ALIASES[w];
+  const s = stem(w);
+  return ALIASES[s] || s;
+}
+
+// Split text into canonical tokens. Keeps tokens like "date-fns", "oauth2.1", "c#".
+// Returns [{ token, start, end }] so callers can cut snippets from the original text.
+export function tokenizeWithOffsets(text) {
+  const out = [];
+  const re = /[A-Za-z0-9][A-Za-z0-9.+#-]*[A-Za-z0-9+#]|[A-Za-z0-9]/g;
+  let m;
+  const src = String(text || '');
+  while ((m = re.exec(src))) {
+    const token = canonical(m[0]);
+    if (token) out.push({ token, start: m.index, end: m.index + m[0].length });
+  }
+  return out;
+}
+
+export function tokenize(text) {
+  return tokenizeWithOffsets(text).map((t) => t.token);
+}
+
+// Tokens worth indexing (stopwords removed).
+export function contentTokens(text) {
+  return tokenize(text).filter((t) => !STOPWORDS.has(t) && t.length > 1);
+}
+
+export function isStopword(token) {
+  return STOPWORDS.has(token);
+}
+
+// Split text into sentences (also splits on newlines and semicolons) so co-occurrence
+// checks stay local: "log" in one sentence and "card" in another is not a hit.
+export function sentences(text) {
+  return String(text || '')
+    .split(/(?<=[.!?])\s+|\n+|;\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+// Find a phrase (sequence of canonical tokens) in a token list. Returns start indexes.
+export function findPhrase(tokens, phraseTokens) {
+  const hits = [];
+  if (!phraseTokens.length) return hits;
+  outer: for (let i = 0; i + phraseTokens.length <= tokens.length; i++) {
+    for (let j = 0; j < phraseTokens.length; j++) {
+      if (tokens[i + j].token !== phraseTokens[j]) continue outer;
+    }
+    hits.push(i);
+  }
+  return hits;
+}
+
+// A short excerpt around [start, end) of text, with the hit wrapped in «» for display.
+export function snippet(text, start, end, radius = 48) {
+  const src = String(text || '');
+  const a = Math.max(0, start - radius);
+  const b = Math.min(src.length, end + radius);
+  const pre = (a > 0 ? '…' : '') + src.slice(a, start);
+  const post = src.slice(end, b) + (b < src.length ? '…' : '');
+  return `${pre}«${src.slice(start, end)}»${post}`.replace(/\s+/g, ' ').trim();
+}
+
+// Reduce a verb to a comparison key so "store", "stores", "stored" and "storing" meet.
+export function verbKey(word) {
+  let w = String(word || '').toLowerCase();
+  if (ALIASES_VERB[w]) return ALIASES_VERB[w];
+  if (w.length > 5 && w.endsWith('ing')) w = w.slice(0, -3);
+  else if (w.length > 4 && w.endsWith('ied')) w = w.slice(0, -3) + 'y';
+  else if (w.length > 4 && w.endsWith('ed')) w = w.slice(0, -2);
+  else if (w.length > 4 && w.endsWith('es')) w = w.slice(0, -2);
+  else if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) w = w.slice(0, -1);
+  if (w.length > 3 && /([b-df-hj-np-tv-z])\1$/.test(w)) w = w.slice(0, -1);
+  if (w.length > 3 && w.endsWith('e')) w = w.slice(0, -1);
+  return w;
+}
+
+const ALIASES_VERB = {
+  logs: 'log', logged: 'log', logging: 'log', log: 'log', ran: 'run', sent: 'send', built: 'build',
+  written: 'write', wrote: 'write', made: 'make', kept: 'keep', spun: 'spin', brought: 'bring',
+};
+
+export function uniq(arr) {
+  return [...new Set(arr.filter(Boolean))];
+}

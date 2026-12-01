@@ -1,0 +1,331 @@
+// Checks a piece of work (a Jira work item, or an agent's plan) against the team's decisions.
+//
+// Verdicts, strongest first:
+//   conflict — the work does something a decision rules out (or ships inside a freeze)
+//   check    — the work touches something a decision constrains; confirm it complies
+//   aligned  — the work explicitly follows a decision
+//   related  — the decision is relevant background (text similarity only)
+//
+// Everything here is deterministic and explainable: each verdict carries the evidence
+// snippet that triggered it. LLM agents (Rovo, Claude, Cursor) reason on top of this.
+
+import { tokenizeWithOffsets, contentTokens, sentences, snippet, verbKey, uniq } from './text.js';
+import { inWindow, addDays } from './dates.js';
+import { describeGuard } from './extract.js';
+
+// Words that, shortly before a forbidden thing, mean the work is removing it.
+const REMOVAL_BASES =
+  'remove drop delete deprecate decommission sunset retire replace migrate eliminate strip mask redact scrub stop avoid prevent block disable ban kill purge rip phase unwire'.split(' ');
+const REMOVAL_CUES = new Set(['off', 'away', 'without', 'no']);
+for (const b of REMOVAL_BASES) {
+  const stem = b.endsWith('e') ? b.slice(0, -1) : b;
+  const last = b[b.length - 1];
+  for (const f of [b, `${b}s`, `${b}es`, `${stem}ed`, `${stem}ing`, `${b}${last}ed`, `${b}${last}ing`]) REMOVAL_CUES.add(f);
+}
+
+const VERDICT_RANK = { conflict: 0, check: 1, aligned: 2, related: 3 };
+
+// Flatten a work item into named text fields.
+function fieldsOf(item) {
+  const f = [];
+  if (item.summary) f.push({ field: 'summary', text: item.summary });
+  if (item.description) f.push({ field: 'description', text: item.description });
+  if (item.labels?.length) f.push({ field: 'labels', text: item.labels.join(', ') });
+  if (item.components?.length) f.push({ field: 'components', text: item.components.join(', ') });
+  return f;
+}
+
+// Pre-tokenise each sentence of each field once.
+function analyse(item) {
+  const out = [];
+  for (const { field, text } of fieldsOf(item)) {
+    let offset = 0;
+    for (const s of sentences(text)) {
+      const at = text.indexOf(s, offset);
+      offset = at >= 0 ? at + s.length : offset;
+      const toks = tokenizeWithOffsets(s);
+      out.push({ field, sentence: s, toks, set: new Set(toks.map((t) => t.token)), verbs: new Set(toks.map((t) => verbKey(t.token))) });
+    }
+  }
+  return out;
+}
+
+// Is `term` mentioned in this sentence? Returns the index of the first anchor token or -1.
+function mentionIndex(sent, term) {
+  const anchors = term.anchors || [];
+  if (!anchors.length) return -1;
+  if (term.any) {
+    const i = sent.toks.findIndex((t) => anchors.includes(t.token) || anchors.includes(verbKey(t.token)));
+    return i;
+  }
+  if (!anchors.every((a) => sent.set.has(a))) return -1;
+  if (term.verbs?.length && !term.verbs.some((v) => sent.verbs.has(v))) return -1;
+  if (term.context?.length && !term.context.some((c) => sent.set.has(c) || sent.verbs.has(verbKey(c)))) return -1;
+  return sent.toks.findIndex((t) => t.token === anchors[0]);
+}
+
+function isRemoval(sent, idx) {
+  for (let i = Math.max(0, idx - 6); i < idx; i++) {
+    const raw = sent.sentence.slice(sent.toks[i].start, sent.toks[i].end).toLowerCase();
+    if (REMOVAL_CUES.has(raw)) return true;
+  }
+  // "... from Redis" after a migrate verb earlier in the sentence ("move sessions off Redis")
+  return false;
+}
+
+function hitEvidence(sent, idx, term) {
+  const anchorTok = sent.toks[idx];
+  // Extend the highlight across consecutive anchor tokens ("card number").
+  let end = anchorTok.end;
+  for (let j = idx + 1; j < sent.toks.length && term.anchors?.includes(sent.toks[j].token); j++) end = sent.toks[j].end;
+  return { field: sent.field, snippet: snippet(sent.sentence, anchorTok.start, end), term: term.label };
+}
+
+function findMentions(sents, term) {
+  const hits = [];
+  for (const s of sents) {
+    const idx = mentionIndex(s, term);
+    if (idx >= 0) hits.push({ sent: s, idx, removal: isRemoval(s, idx) });
+  }
+  return hits;
+}
+
+// ---------- BM25 relevance -------------------------------------------------------------
+
+function decisionDocTokens(d) {
+  return [
+    ...contentTokens(d.statement),
+    ...contentTokens(d.statement),
+    ...contentTokens(d.rationale || ''),
+    ...contentTokens(d.title || ''),
+    ...(d.guard?.avoid || []).flatMap((t) => t.anchors),
+    ...(d.guard?.prefer || []).flatMap((t) => t.anchors),
+    ...(d.tags || []).flatMap((t) => contentTokens(t)),
+  ];
+}
+
+export function buildIndex(decisions) {
+  const docs = decisions.map((d) => {
+    const toks = decisionDocTokens(d);
+    const tf = new Map();
+    for (const t of toks) tf.set(t, (tf.get(t) || 0) + 1);
+    return { id: d.id, len: toks.length, tf };
+  });
+  const df = new Map();
+  for (const doc of docs) for (const t of doc.tf.keys()) df.set(t, (df.get(t) || 0) + 1);
+  const avgLen = docs.reduce((a, d) => a + d.len, 0) / Math.max(1, docs.length);
+  return { docs, df, avgLen, n: docs.length };
+}
+
+export function bm25(index, queryTokens) {
+  const k1 = 1.2;
+  const b = 0.75;
+  const q = uniq(queryTokens);
+  const scores = new Map();
+  for (const doc of index.docs) {
+    let s = 0;
+    const matched = [];
+    for (const t of q) {
+      const f = doc.tf.get(t);
+      if (!f) continue;
+      const n = index.df.get(t) || 0;
+      const idf = Math.log(1 + (index.n - n + 0.5) / (n + 0.5));
+      s += idf * ((f * (k1 + 1)) / (f + k1 * (1 - b + (b * doc.len) / (index.avgLen || 1))));
+      matched.push(t);
+    }
+    scores.set(doc.id, { score: s, matched });
+  }
+  return scores;
+}
+
+// ---------- Applicability ---------------------------------------------------------------
+
+export function isActive(d, today) {
+  if (d.status && d.status !== 'active') return false;
+  if (d.guard?.kind === 'freeze' && d.guard.window?.until && today && d.guard.window.until < today) return false;
+  return true;
+}
+
+function inScope(d, item) {
+  const sc = d.scope || {};
+  if (sc.projects?.length && item.projectKey && !sc.projects.includes(item.projectKey)) return false;
+  if (sc.components?.length && item.components?.length) {
+    const lc = item.components.map((c) => c.toLowerCase());
+    if (!sc.components.some((c) => lc.includes(c.toLowerCase()))) return false;
+  }
+  return true;
+}
+
+function fmtDay(iso) {
+  if (!iso) return '…';
+  const d = new Date(`${iso}T00:00:00Z`);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+// ---------- Main entry point ------------------------------------------------------------
+
+/**
+ * Evaluate a work item (or plan) against decisions.
+ * @param {object} item { key?, summary, description, labels?, components?, projectKey?, dueDate?, done? }
+ * @param {object[]} decisions decision records (see store)
+ * @param {object} [opts] { today: ISO date, relatedLimit: number, index }
+ * @returns {{ verdicts: object[], counts: object }}
+ */
+export function evaluate(item, decisions, opts = {}) {
+  const today = opts.today || new Date().toISOString().slice(0, 10);
+  const sents = analyse(item);
+  const allTokens = new Set(sents.flatMap((s) => [...s.set]));
+  const allVerbs = new Set(sents.flatMap((s) => [...s.verbs]));
+  const index = opts.index || buildIndex(decisions);
+  const rel = bm25(index, contentTokens(fieldsOf(item).map((f) => f.text).join(' ')));
+  const byId = new Map(decisions.map((d) => [d.id, d]));
+  const verdicts = [];
+
+  for (const d of decisions) {
+    const g = d.guard || {};
+    const r = rel.get(d.id) || { score: 0, matched: [] };
+    const base = {
+      decisionId: d.id,
+      statement: d.statement,
+      status: d.status || 'active',
+      source: d.source || null,
+      owner: d.owner || null,
+      decidedAt: d.decidedAt || null,
+      guardSummary: describeGuard(g),
+      score: Math.round(r.score * 100) / 100,
+      reasons: [],
+      evidence: [],
+    };
+
+    if (!isActive(d, today)) {
+      // Superseded decisions matter only as history: show them when strongly related.
+      if (r.score >= 3 && r.matched.length >= 2) {
+        const by = d.supersededBy && byId.get(d.supersededBy);
+        base.reasons.push(
+          d.status === 'superseded'
+            ? `Superseded${by ? ` by ${by.id}` : ''}; shown for history.`
+            : `No longer active (${d.status || 'expired'}).`
+        );
+        verdicts.push({ ...base, verdict: 'related', historical: true });
+      }
+      continue;
+    }
+    if (!inScope(d, item)) continue;
+
+    let verdict = null;
+
+    // Freeze windows: release work due inside the window.
+    if (g.kind === 'freeze' && g.window) {
+      const releaseTerm = g.avoid?.[0];
+      const hits = releaseTerm ? findMentions(sents, releaseTerm) : [];
+      if (hits.length && !item.done) {
+        const due = item.dueDate || null;
+        if (due && inWindow(due, g.window)) {
+          verdict = 'conflict';
+          base.reasons.push(`Due ${fmtDay(due)}, inside the freeze (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}).`);
+          base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, releaseTerm));
+        } else if (!due && (!g.window.until || g.window.until >= today) && (!g.window.from || addDays(g.window.from, -21) <= today)) {
+          verdict = 'check';
+          base.reasons.push(`Release work with no due date while a freeze is near (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}). Set a date outside it.`);
+          base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, releaseTerm));
+        }
+      }
+    }
+
+    // Prohibitions.
+    if (g.kind !== 'freeze') {
+      for (const term of g.avoid || []) {
+        for (const h of findMentions(sents, term)) {
+          if (h.removal) {
+            if (!verdict || VERDICT_RANK.aligned < VERDICT_RANK[verdict]) verdict = verdict || 'aligned';
+            base.reasons.push(`Moves away from ${term.label}, as ${d.id} intends.`);
+            base.evidence.push(hitEvidence(h.sent, h.idx, term));
+          } else if (term.unless?.length) {
+            // Conditional: allowed only with/for something. Check whether the work says so.
+            const need = Math.ceil(term.unless.length / 2);
+            const have = term.unless.filter((t) => allTokens.has(t) || allVerbs.has(verbKey(t))).length;
+            if (have >= need) {
+              if (!verdict) verdict = 'aligned';
+              base.reasons.push(`Mentions ${term.label} with ${term.unlessLabel || term.unless.join(' ')}, as ${d.id} allows.`);
+            } else {
+              if (!verdict || VERDICT_RANK.check < VERDICT_RANK[verdict]) verdict = 'check';
+              base.reasons.push(`${d.id} allows ${term.label} only with ${term.unlessLabel || term.unless.join(' ')}. Not mentioned yet.`);
+            }
+            base.evidence.push(hitEvidence(h.sent, h.idx, term));
+          } else {
+            verdict = 'conflict';
+            const pref = (g.prefer || []).map((p) => p.label);
+            base.reasons.push(
+              `Mentions ${term.label}${term.verbs?.length ? ` (${term.verbs.join('/')})` : ''}, which ${d.id} rules out.` +
+                (pref.length ? ` Preferred: ${pref.join(', ')}.` : '')
+            );
+            base.evidence.push(hitEvidence(h.sent, h.idx, term));
+          }
+          break; // one hit per term is enough
+        }
+      }
+    }
+
+    // Preferences followed.
+    for (const term of g.prefer || []) {
+      const hits = findMentions(sents, term);
+      if (hits.length) {
+        if (!verdict) verdict = 'aligned';
+        base.reasons.push(`Uses ${term.label}, which ${d.id} prefers.`);
+        base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, term));
+      }
+    }
+
+    // Requirements: the work touches the subject; does it mention compliance?
+    if (g.requires && g.requires.when.every((t) => allTokens.has(t) || allVerbs.has(verbKey(t)))) {
+      const satisfied = g.requires.must.some((t) => allTokens.has(t));
+      const whenTerm = { label: g.requires.when.join(' '), anchors: g.requires.when, verbs: [], context: [] };
+      const hit = findMentions(sents, whenTerm)[0];
+      if (satisfied) {
+        if (!verdict) verdict = 'aligned';
+        base.reasons.push(`Covers ${d.id}'s requirement: ${g.requires.label}.`);
+      } else if (!verdict || verdict === 'aligned' || verdict === 'related') {
+        verdict = 'check';
+        base.reasons.push(`Touches ${g.requires.whenLabel || g.requires.when.join(' ')}: ${d.id} requires ${g.requires.mustLabel || g.requires.must.join(', ')}. Not mentioned yet.`);
+      }
+      if (hit) base.evidence.push(hitEvidence(hit.sent, hit.idx, whenTerm));
+    }
+
+    // Plain relevance.
+    if (!verdict && r.score >= 2.2 && r.matched.length >= 2) {
+      verdict = 'related';
+      base.reasons.push(`Shares context: ${r.matched.slice(0, 4).join(', ')}.`);
+    }
+
+    if (verdict) verdicts.push({ ...base, verdict, reasons: uniq(base.reasons) });
+  }
+
+  verdicts.sort((a, b) => VERDICT_RANK[a.verdict] - VERDICT_RANK[b.verdict] || b.score - a.score);
+  // Keep every conflict/check/aligned; cap plain related ones.
+  const limit = opts.relatedLimit ?? 3;
+  let related = 0;
+  const kept = verdicts.filter((v) => v.verdict !== 'related' || related++ < limit);
+  const counts = { conflict: 0, check: 0, aligned: 0, related: 0 };
+  for (const v of kept) counts[v.verdict]++;
+  return { verdicts: kept, counts };
+}
+
+/** Rank decisions for a free-text query (search box, agents). */
+export function search(query, decisions, opts = {}) {
+  const q = String(query || '').trim();
+  if (!q) return decisions.slice(0, opts.limit || 20).map((d) => ({ decision: d, score: 0, matched: [] }));
+  const idMatch = q.toUpperCase().match(/\b(DEC-\d+|ADR-\d+)\b/);
+  const index = opts.index || buildIndex(decisions);
+  const scores = bm25(index, contentTokens(q));
+  const out = decisions
+    .map((d) => {
+      const s = scores.get(d.id) || { score: 0, matched: [] };
+      let score = s.score;
+      if (idMatch && (d.id === idMatch[1] || d.alias === idMatch[1])) score += 100;
+      if (!opts.includeInactive && d.status && d.status !== 'active') score *= 0.5;
+      return { decision: d, score: Math.round(score * 100) / 100, matched: s.matched };
+    })
+    .filter((r) => r.score > 0)
+    .sort((a, b) => b.score - a.score);
+  return out.slice(0, opts.limit || 10);
+}

@@ -1,0 +1,194 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { deriveGuard, describeGuard } from '../src/engine/extract.js';
+import { evaluate, search } from '../src/engine/match.js';
+import { findDates, findWindow } from '../src/engine/dates.js';
+
+const labels = (terms) => terms.map((t) => t.label);
+
+test('prohibition with preferred alternative', () => {
+  const g = deriveGuard('We will not add new Redis clusters; use Postgres advisory locks or an in-process cache.');
+  assert.equal(g.kind, 'prohibition');
+  assert.deepEqual(labels(g.avoid), ['Redis clusters']);
+  assert.deepEqual(g.avoid[0].anchors, ['redis']);
+  assert.deepEqual(labels(g.prefer), ['Postgres advisory locks', 'in-process cache']);
+});
+
+test('verb-scoped prohibition keeps the verb', () => {
+  const g = deriveGuard('Never log cardholder data (card numbers, CVV, or full card payloads).');
+  assert.equal(g.kind, 'prohibition');
+  assert.ok(g.avoid.every((t) => t.verbs.includes('log')));
+  assert.ok(labels(g.avoid).includes('card numbers'));
+  assert.ok(labels(g.avoid).includes('CVV'));
+});
+
+test('deprecation plus standard', () => {
+  const g = deriveGuard('Moment.js is deprecated in all frontends; use date-fns.');
+  assert.deepEqual(g.avoid[0].anchors, ['moment']);
+  assert.equal(g.prefer[0].label, 'date-fns');
+});
+
+test('use X instead of Y', () => {
+  const g = deriveGuard('Use REST with OpenAPI for public APIs instead of GraphQL.');
+  assert.ok(g.prefer.length >= 1);
+  assert.deepEqual(g.avoid[0].anchors, ['graphql']);
+});
+
+test('requirement', () => {
+  const g = deriveGuard('All new public endpoints must use OAuth 2.1 with PKCE.');
+  assert.equal(g.kind, 'requirement');
+  assert.deepEqual(g.requires.when, ['public', 'endpoint']);
+  assert.ok(g.requires.must.includes('oauth'));
+  assert.ok(g.requires.must.includes('pkce'));
+});
+
+test('freeze window with inferred years', () => {
+  const g = deriveGuard('Change freeze from Dec 18 to Jan 5: no production deploys.', { refDate: '2026-12-01' });
+  assert.equal(g.kind, 'freeze');
+  assert.deepEqual(g.window, { from: '2026-12-18', until: '2027-01-05' });
+  assert.match(describeGuard(g), /Freeze/);
+});
+
+test('dates', () => {
+  assert.deepEqual(
+    findDates('between 2026-12-18 and January 5, 2027').map((d) => d.value),
+    ['2026-12-18', '2027-01-05']
+  );
+  assert.deepEqual(findWindow('valid until March 2027', '2026-12-01'), { from: null, until: '2027-03-01' });
+});
+
+const D = (id, statement, extra = {}) => ({
+  id,
+  statement,
+  status: 'active',
+  guard: deriveGuard(statement, { refDate: '2026-12-01' }),
+  ...extra,
+});
+
+const decisions = [
+  D('DEC-1', 'We will not add new Redis clusters; use Postgres advisory locks or an in-process cache.'),
+  D('DEC-2', 'Never log cardholder data (card numbers, CVV, or full card payloads).'),
+  D('DEC-3', 'Moment.js is deprecated in all frontends; use date-fns.'),
+  D('DEC-4', 'All new public endpoints must use OAuth 2.1 with PKCE.'),
+  D('DEC-5', 'Change freeze from Dec 18 to Jan 5: no production deploys.'),
+  D('DEC-6', 'Use REST with OpenAPI for public APIs instead of GraphQL.', { status: 'superseded', supersededBy: 'DEC-7' }),
+  D('DEC-7', 'GraphQL is allowed for the internal mobile BFF only; public APIs stay REST with OpenAPI.'),
+];
+
+const today = '2026-12-01';
+
+test('ticket proposing Redis conflicts with DEC-1', () => {
+  const r = evaluate({ key: 'PAY-1', summary: 'Cache FX rates in Redis to cut checkout latency' }, decisions, { today });
+  const v = r.verdicts.find((x) => x.decisionId === 'DEC-1');
+  assert.equal(v.verdict, 'conflict');
+  assert.match(v.evidence[0].snippet, /«Redis»/);
+  assert.match(v.reasons[0], /Preferred: Postgres advisory locks/);
+});
+
+test('ticket removing Redis is aligned, not a conflict', () => {
+  const r = evaluate({ summary: 'Migrate session locks off Redis onto Postgres advisory locks' }, decisions, { today });
+  const v = r.verdicts.find((x) => x.decisionId === 'DEC-1');
+  assert.equal(v.verdict, 'aligned');
+});
+
+test('logging card payloads conflicts; redacting them is aligned', () => {
+  const bad = evaluate({ summary: 'Log full card payload on gateway timeouts for debugging' }, decisions, { today });
+  assert.equal(bad.verdicts.find((x) => x.decisionId === 'DEC-2').verdict, 'conflict');
+  const good = evaluate({ summary: 'Redact card numbers from gateway logs' }, decisions, { today });
+  assert.equal(good.verdicts.find((x) => x.decisionId === 'DEC-2')?.verdict, 'aligned');
+});
+
+test('mentioning cards without logging them is not a conflict', () => {
+  const r = evaluate({ summary: 'Show the last four card numbers on the receipt page' }, decisions, { today });
+  const v = r.verdicts.find((x) => x.decisionId === 'DEC-2');
+  assert.notEqual(v?.verdict, 'conflict');
+});
+
+test('new public endpoint without OAuth needs a check; with OAuth is aligned', () => {
+  const r = evaluate({ summary: 'Expose refund status through a new public endpoint' }, decisions, { today });
+  assert.equal(r.verdicts.find((x) => x.decisionId === 'DEC-4').verdict, 'check');
+  const ok = evaluate(
+    { summary: 'Expose refund status through a new public endpoint', description: 'Protect it with OAuth 2.1 + PKCE.' },
+    decisions,
+    { today }
+  );
+  assert.equal(ok.verdicts.find((x) => x.decisionId === 'DEC-4').verdict, 'aligned');
+});
+
+test('release due inside the freeze conflicts; due after is fine', () => {
+  const r = evaluate({ summary: 'Roll out the new checkout to 100% of users', description: 'Release behind the flag.', dueDate: '2026-12-22' }, decisions, { today });
+  assert.equal(r.verdicts.find((x) => x.decisionId === 'DEC-5').verdict, 'conflict');
+  const later = evaluate({ summary: 'Release the new checkout', dueDate: '2027-01-12' }, decisions, { today });
+  assert.equal(later.verdicts.find((x) => x.decisionId === 'DEC-5'), undefined);
+});
+
+test('superseded decisions never produce conflicts', () => {
+  const r = evaluate({ summary: 'Add a GraphQL endpoint for the internal mobile BFF' }, decisions, { today });
+  assert.notEqual(r.verdicts.find((x) => x.decisionId === 'DEC-6')?.verdict, 'conflict');
+});
+
+test('moment.js usage conflicts and suggests date-fns', () => {
+  const r = evaluate({ summary: 'Format invoice dates with moment.js in the billing UI' }, decisions, { today });
+  const v = r.verdicts.find((x) => x.decisionId === 'DEC-3');
+  assert.equal(v.verdict, 'conflict');
+  assert.match(v.reasons[0], /date-fns/);
+});
+
+test('unrelated ticket yields no verdicts', () => {
+  const r = evaluate({ summary: 'Update the team onboarding checklist' }, decisions, { today });
+  assert.equal(r.counts.conflict, 0);
+  assert.equal(r.counts.check, 0);
+});
+
+test('search ranks by relevance and resolves ids', () => {
+  const res = search('what did we decide about caching and redis', decisions);
+  assert.equal(res[0].decision.id, 'DEC-1');
+  const byId = search('DEC-4', decisions);
+  assert.equal(byId[0].decision.id, 'DEC-4');
+});
+
+const more = [
+  D('M-1', 'GraphQL is allowed for the internal mobile BFF only; public APIs stay REST with OpenAPI.'),
+  D('M-2', 'Feature flags live in LaunchDarkly; do not build homegrown flag systems.'),
+  D('M-3', 'No new microservices without a platform review.'),
+  D('M-4', 'Customer emails must not be sent from personal Gmail accounts.'),
+  D('M-5', 'All database migrations must be backwards compatible for one release.'),
+  D('M-6', 'Store secrets in Vault, not in environment variables.'),
+  D('M-7', 'We decided to keep the monolith for now and revisit in Q2.'),
+];
+const verdictFor = (summary, id) => evaluate({ summary }, more, { today }).verdicts.find((v) => v.decisionId === id)?.verdict;
+
+test('allowed-only-for decisions', () => {
+  assert.equal(verdictFor('Add a GraphQL endpoint for the internal mobile BFF', 'M-1'), 'aligned');
+  assert.equal(verdictFor('Add a GraphQL API for partner reporting', 'M-1'), 'check');
+});
+
+test('homegrown alias and standard', () => {
+  assert.equal(verdictFor('Build our own feature flag service', 'M-2'), 'conflict');
+  assert.equal(verdictFor('Wire the checkout flag into LaunchDarkly', 'M-2'), 'aligned');
+});
+
+test('conditional prohibition', () => {
+  assert.equal(verdictFor('Spin up a new microservice for refunds', 'M-3'), 'check');
+  assert.equal(verdictFor('Spin up a new microservice for refunds after platform review', 'M-3'), 'aligned');
+  assert.match(describeGuard(more[2].guard), /only with platform review/);
+});
+
+test('passive prohibition', () => {
+  assert.equal(verdictFor('Send customer emails from the support Gmail account', 'M-4'), 'conflict');
+  assert.notEqual(verdictFor('Send customer emails from SES', 'M-4'), 'conflict');
+});
+
+test('requirement with soft qualifier', () => {
+  assert.equal(verdictFor('Write a migration that drops the legacy column', 'M-5'), 'check');
+  assert.equal(verdictFor('Write a backwards compatible migration for the ledger table', 'M-5'), 'aligned');
+});
+
+test('X, not Y and Stripe is not a removal cue', () => {
+  assert.equal(verdictFor('Put the Stripe key in an environment variable', 'M-6'), 'conflict');
+});
+
+test('review dates are parsed and not treated as rules', () => {
+  assert.equal(more[6].guard.reviewBy, '2027-04-01');
+  assert.deepEqual(more[6].guard.prefer.map((t) => t.label), ['monolith']);
+});
