@@ -9,6 +9,7 @@
 
 import { contentTokens, sentences, uniq, verbKey } from './text.js';
 import { findWindow, findDates } from './dates.js';
+import { alternativesFor } from './families.js';
 
 // Verbs that just mean "bring this thing in". A prohibition with one of these forbids the
 // thing itself, wherever it is mentioned.
@@ -369,10 +370,23 @@ export function deriveGuard(statement, opts = {}) {
     });
   };
 
+  // Team standards cover the whole technology family: "standardise on Postgres" means not MongoDB.
+  const preferKeys = new Set(prefer.map((t) => t.anchors.join(' ')));
+  const avoidKeys = new Set(avoid.map((t) => t.anchors.join(' ')));
+  const alternatives = [];
+  for (const t of prefer) {
+    if (t.anchors.length > 2) continue;
+    for (const alt of alternativesFor(t.anchors)) {
+      if (preferKeys.has(alt.member) || avoidKeys.has(alt.member) || alternatives.some((a) => a.member === alt.member)) continue;
+      alternatives.push({ ...alt, preferred: t.label });
+    }
+  }
+
   return {
     kind,
     avoid: dedupe(avoid),
     prefer: dedupe(prefer),
+    alternatives,
     requires,
     window,
     reviewBy,

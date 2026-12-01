@@ -223,3 +223,19 @@ test('more real-world matches', () => {
   assert.equal(v('Port the nightly build from Jenkins to GitHub Actions', 'R-3'), 'aligned');
   assert.equal(v('Deploy the pricing change on Friday', 'R-4'), 'conflict');
 });
+
+test('technology families: a standard rules out its alternatives', () => {
+  const ds = [
+    D('F-1', 'We standardise on Postgres for all new services.'),
+    D('F-2', 'Use SQS for async jobs.'),
+    D('F-3', 'We are moving from Jenkins to GitHub Actions.'),
+  ];
+  const v = (summary, id) => evaluate({ summary }, ds, { today }).verdicts.find((x) => x.decisionId === id);
+  assert.equal(v('Store driver events in MongoDB', 'F-1').verdict, 'conflict');
+  assert.match(v('Store driver events in mongo', 'F-1').reasons[0], /standardised on Postgres/);
+  assert.equal(v('Add a Kafka topic for shipment events', 'F-2').verdict, 'conflict');
+  assert.equal(v('Publish shipment events to RabbitMQ', 'F-2').verdict, 'conflict');
+  assert.equal(v('Migrate the audit store from MongoDB to Postgres', 'F-1')?.verdict, 'aligned');
+  assert.notEqual(v('Tune Postgres autovacuum', 'F-1')?.verdict, 'conflict');
+  assert.equal(v('Add a CircleCI pipeline for the driver app', 'F-3').verdict, 'check');
+});

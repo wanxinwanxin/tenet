@@ -303,6 +303,23 @@ export function evaluate(item, decisions, opts = {}) {
       base.reasons.push(`Moves away from ${listJoin(removed)}, as ${d.id} intends.`);
     }
 
+    // Alternatives to a team standard ("standardise on Postgres" vs "store events in MongoDB").
+    if (g.kind !== 'freeze') {
+      for (const alt of g.alternatives || []) {
+        const term = { label: alt.member, anchors: alt.anchors, verbs: [], context: [] };
+        const h = findMentions(sents, term, g.prefer || [])[0];
+        if (!h || h.removal) continue;
+        // Mentioning the preferred thing too ("move from MongoDB to Postgres") is not a violation.
+        if ((g.prefer || []).some((p) => p.anchors.every((a) => h.sent.set.has(a)))) continue;
+        const label = sents.length ? h.sent.sentence.slice(h.sent.toks[h.idx].start, h.sent.toks[h.idx].end) : alt.member;
+        const strong = g.kind === 'standard';
+        if (strong) verdict = 'conflict';
+        else if (!verdict || VERDICT_RANK.check < VERDICT_RANK[verdict]) verdict = 'check';
+        base.reasons.push(`Uses ${label}, but ${d.id} ${strong ? 'standardised on' : 'prefers'} ${alt.preferred} for ${alt.family}.`);
+        base.evidence.push(hitEvidence(h.sent, h.idx, term));
+      }
+    }
+
     // Preferences followed (only worth saying when the work is not in conflict).
     if (verdict !== 'conflict') {
       for (const term of g.prefer || []) {
