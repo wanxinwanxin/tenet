@@ -31,7 +31,7 @@ test('sample pages yield the expected decisions', () => {
 
 test('every sample issue gets the intended verdict', () => {
   const recs = buildSample();
-  const expected = ['conflict', 'conflict', 'conflict', 'conflict', 'conflict', 'check', 'check', 'check', 'check', 'aligned', 'aligned', 'aligned', null];
+  const expected = ['conflict', 'conflict', 'conflict', 'conflict', 'conflict', 'check', 'check', 'conflict', 'check', 'aligned', 'aligned', 'aligned', null];
   const issues = sampleIssues(today);
   issues.forEach((iss, i) => {
     const r = evaluate({ summary: iss.summary, description: adfToText(iss.description), labels: iss.labels, dueDate: iss.dueDate }, recs, { today });

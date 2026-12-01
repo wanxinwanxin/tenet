@@ -61,8 +61,8 @@ test('conflicts list, overview and decision detail', async () => {
   const rows = await service.conflicts({});
   assert.ok(rows.length >= 8);
   const ov = await service.overview();
-  assert.equal(ov.workItems.conflicts, 5);
-  assert.equal(ov.workItems.checks, 4);
+  assert.equal(ov.workItems.conflicts, 6);
+  assert.equal(ov.workItems.checks, 3);
   assert.equal(ov.decisions.superseded, 1);
   const all = await storeMod.listDecisions();
   const redis = all.find((d) => d.alias === 'ADR-001');

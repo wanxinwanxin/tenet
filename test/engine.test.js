@@ -160,7 +160,7 @@ const verdictFor = (summary, id) => evaluate({ summary }, more, { today }).verdi
 
 test('allowed-only-for decisions', () => {
   assert.equal(verdictFor('Add a GraphQL endpoint for the internal mobile BFF', 'M-1'), 'aligned');
-  assert.equal(verdictFor('Add a GraphQL API for partner reporting', 'M-1'), 'check');
+  assert.equal(verdictFor('Add a GraphQL API for partner reporting', 'M-1'), 'conflict');
 });
 
 test('homegrown alias and standard', () => {

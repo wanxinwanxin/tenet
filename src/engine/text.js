@@ -74,6 +74,17 @@ const ALIASES = {
   'next.js': 'nextjs',
   'node.js': 'nodejs',
   node: 'nodejs',
+  prod: 'production',
+  'non-prod': 'non-production',
+  nonprod: 'non-production',
+  diagnoses: 'diagnosis',
+  ai: 'llm',
+  genai: 'llm',
+  'gen-ai': 'llm',
+  gpt: 'llm',
+  llms: 'llm',
+  clickops: 'click-ops',
+  'click-op': 'click-ops',
   msk: 'kafka',
   'amazon-mq': 'activemq',
   mongodb: 'mongodb',
@@ -140,6 +151,15 @@ export function tokenizeWithOffsets(text) {
     // "our own flag service" / "roll our own" mean homegrown; "its own database" does not.
     if (raw === 'own' && ['our', 'my', 'roll', 'build'].includes(prevRaw)) token = 'homegrown';
     if (token) out.push({ token, start: m.index, end: m.index + m[0].length });
+    // Dotted identifiers ("patients.dob") also count as their parts; versions and file names do not.
+    if (/^[a-z][a-z_]+\.[a-z][a-z_]+$/i.test(m[0]) && !ALIASES[raw]) {
+      let off = m.index;
+      for (const part of m[0].split('.')) {
+        const t = canonical(part);
+        if (t) out.push({ token: t, start: off, end: off + part.length });
+        off += part.length + 1;
+      }
+    }
     prevRaw = raw;
   }
   return out;
