@@ -89,6 +89,14 @@ flowchart LR
   the app only after checking that the caller can browse the work item. Only a decision's owner or a Jira admin can
   change how it is enforced.
 
+## How accurate is it?
+
+Measured on a blind held-out set (40 decisions, 200 work items, a HIPAA telehealth team and a logistics team) written
+by an agent that never saw Tenet's rules. Conflict detection on the held-out team: **rules only 52% precision / 34%
+recall; with agent-written guardrails 40% / 66%**. Hand-written rules catch direct decisions reliably and miss many
+long, multi-clause ones; agent-written guardrails (the `record-decision` workflow) find most conflicts at the cost
+of more false alarms, which people dismiss in one click. Method, numbers and every error: [`eval/`](eval/README.md).
+
 ## Try it (judges: about 2 minutes)
 
 1. Install Tenet from the installation link onto a Jira Cloud site (Confluence on the same site is recommended).
