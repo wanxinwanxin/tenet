@@ -228,12 +228,13 @@ export const adf = {
     type: 'bulletList',
     content: items.map((t) => ({ type: 'listItem', content: [adf.p(t)] })),
   }),
-  decisions: (items) => ({
+  // `idPrefix` gives stable local ids (sample data); otherwise ids are unique.
+  decisions: (items, idPrefix = null) => ({
     type: 'decisionList',
-    attrs: { localId: localId('dl') },
-    content: items.map((t) => ({
+    attrs: { localId: idPrefix ? `${idPrefix}-list` : localId('dl') },
+    content: items.map((t, i) => ({
       type: 'decisionItem',
-      attrs: { localId: localId('di'), state: 'DECIDED' },
+      attrs: { localId: idPrefix ? `${idPrefix}-${i + 1}` : localId('di'), state: 'DECIDED' },
       content: (Array.isArray(t) ? t : [t]).map((x) => (typeof x === 'string' ? { type: 'text', text: x } : x)),
     })),
   }),

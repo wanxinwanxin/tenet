@@ -1,0 +1,120 @@
+// Backend for the Jira UI (issue context panel and the Precedent global page).
+
+import Resolver from '@forge/resolver';
+import api, { route } from '@forge/api';
+import * as service from './lib/service.js';
+import * as sync from './lib/sync.js';
+import * as seed from './lib/seed.js';
+import * as store from './lib/store.js';
+import * as jira from './lib/jira.js';
+
+const resolver = new Resolver();
+
+// Every resolver returns { ok, data } or { ok: false, error } so the UI can show errors inline.
+const define = (name, fn) =>
+  resolver.define(name, async (req) => {
+    try {
+      return { ok: true, data: await fn(req.payload || {}, req.context || {}) };
+    } catch (e) {
+      console.error(`${name} failed`, e);
+      return { ok: false, error: e.message || String(e) };
+    }
+  });
+
+function appIdFrom(ctx) {
+  const m = String(ctx.localId || '').match(/extension\/([0-9a-f-]{36})\//i);
+  return m ? m[1] : null;
+}
+
+define('issue.evaluate', async ({ key, refresh }, ctx) => {
+  const issueKey = key || ctx.extension?.issue?.key;
+  if (refresh) {
+    await store.setMeta('lastSyncAt', new Date().toISOString());
+    await Promise.all([sync.syncConfluence().catch((e) => console.log(e.message)), sync.syncJira().catch((e) => console.log(e.message))]);
+  } else {
+    await sync.syncIfStale().catch((e) => console.log(`lazy sync: ${e.message}`));
+  }
+  return service.evaluateIssue(issueKey, { as: 'user', accountId: ctx.accountId });
+});
+
+define('issue.dismiss', async ({ key, decisionId, on }, ctx) => service.dismiss(key || ctx.extension?.issue?.key, decisionId, ctx.accountId, on !== false));
+
+define('decision.record', async (input, ctx) =>
+  service.recordDecision({ ...input, issueKey: input.issueKey || ctx.extension?.issue?.key || null }, { accountId: ctx.accountId, via: 'Jira' })
+);
+
+define('decision.detail', async ({ id }) => service.decisionDetail(id));
+
+define('decision.update', async ({ id, ...input }, ctx) => {
+  const view = await service.updateGuardrail(id, input, { accountId: ctx.accountId, via: 'Jira' });
+  await store.setMeta('decisionsChangedAt', new Date().toISOString());
+  return view;
+});
+
+define('decisions.list', async ({ query, includeHistory }) =>
+  query ? service.searchDecisionList(query, { includeHistory, limit: 50 }) : service.listAllDecisions()
+);
+
+define('overview', async () => {
+  await sync.syncIfStale().catch((e) => console.log(`lazy sync: ${e.message}`));
+  return service.overview();
+});
+
+define('conflicts', async ({ projectKey }) => service.conflicts({ projectKey: projectKey || null }));
+
+define('sync.now', async () => {
+  await store.setMeta('lastSyncAt', new Date().toISOString());
+  const [c, j] = await Promise.all([sync.syncConfluence({ full: true }), sync.syncJira({ full: true })]);
+  const recheck = await service.recheckOpenWork({ max: 60 });
+  await store.logActivity({ type: 'sync', title: `Synced: ${c.pages || 0} pages, ${j.issues || 0} issues with decision comments; ${recheck.checked} work items re-checked` });
+  return { confluence: c, jira: j, recheck };
+});
+
+define('seed.status', async () => seed.status());
+define('seed.decisions', async () => seed.stepDecisions());
+define('seed.workItems', async ({ projectKey }, ctx) => seed.stepWorkItems({ accountId: ctx.accountId, projectKey }));
+define('seed.index', async () => seed.stepIndex());
+
+define('projects.list', async () => jira.listProjects('user'));
+
+define('settings.save', async (patch) => {
+  const allowed = {};
+  if (patch.autoCheck !== undefined) allowed.autoCheck = Boolean(patch.autoCheck);
+  if (patch.watchedSpaces !== undefined) allowed.watchedSpaces = String(patch.watchedSpaces).split(/[\s,]+/).filter(Boolean);
+  if (patch.cql !== undefined) allowed.cql = String(patch.cql);
+  return store.saveSettings(allowed);
+});
+
+define('app.info', async (_p, ctx) => {
+  const appId = appIdFrom(ctx);
+  let siteUrl = null;
+  try {
+    siteUrl = await jira.baseUrl();
+  } catch {
+    /* ignore */
+  }
+  return { appId, mcpUrl: appId ? `https://mcp.atlassian.com/forge/${appId}` : null, siteUrl, accountId: ctx.accountId };
+});
+
+export const handler = resolver.getDefinitions();
+
+/** dynamicProperties for the issue context panel: a lozenge with the verdict count. */
+export async function issueContextProps(payload) {
+  const key = payload?.extension?.issue?.key || payload?.context?.extension?.issue?.key;
+  if (!key) return {};
+  try {
+    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}/properties/precedent`);
+    let p = res.ok ? (await res.json()).value : null;
+    if (!p) {
+      const ev = await service.evaluateIssue(key);
+      p = { conflictCount: ev.counts.conflict, checkCount: ev.counts.check, alignedCount: ev.counts.aligned };
+    }
+    if (p.conflictCount > 0) return { status: { type: 'lozenge', value: { label: `${p.conflictCount} conflict${p.conflictCount > 1 ? 's' : ''}`, type: 'removed' } } };
+    if (p.checkCount > 0) return { status: { type: 'lozenge', value: { label: `${p.checkCount} to check`, type: 'moved' } } };
+    if (p.alignedCount > 0) return { status: { type: 'lozenge', value: { label: 'Aligned', type: 'success' } } };
+    return { status: { type: 'lozenge', value: { label: 'Clear', type: 'default' } } };
+  } catch (e) {
+    console.log(`issueContextProps ${key}: ${e.message}`);
+    return {};
+  }
+}

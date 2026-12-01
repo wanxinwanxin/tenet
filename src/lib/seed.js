@@ -1,0 +1,138 @@
+// "Load the sample team": creates a Confluence space with decisions (ADR pages and meeting
+// notes with native ◇ decisions) and a Jira project whose work items exercise every verdict.
+// Split into three steps so each call stays well inside the function time limit.
+
+import * as store from './store.js';
+import * as jira from './jira.js';
+import * as confluence from './confluence.js';
+import * as sync from './sync.js';
+import * as service from './service.js';
+import { SAMPLE_PROJECT, SAMPLE_SPACE, samplePages, sampleIssues, sampleLocalPages } from './sample.js';
+import { decisionsFromPage, decisionsFromJiraComment } from '../engine/records.js';
+import { adf } from '../engine/adf.js';
+
+export async function status() {
+  const settings = await store.getSettings();
+  const s = settings.sample || {};
+  return {
+    confluence: await confluence.isAvailable(),
+    steps: s.steps || {},
+    projectKey: s.projectKey || null,
+    spaceKey: s.spaceKey || null,
+    issueKeys: s.issueKeys || [],
+    seededAt: s.seededAt || null,
+    logPageId: settings.logPageId || null,
+  };
+}
+
+async function saveSample(patch) {
+  const settings = await store.getSettings();
+  const sample = { ...(settings.sample || {}), ...patch, steps: { ...(settings.sample?.steps || {}), ...(patch.steps || {}) } };
+  await store.saveSettings({ sample });
+  return sample;
+}
+
+/** Step 1: decisions. Confluence pages if Confluence is there, otherwise stored directly. */
+export async function stepDecisions() {
+  const day = service.today();
+  if (!(await confluence.isAvailable())) {
+    const raws = sampleLocalPages(day).flatMap((p) => decisionsFromPage(p)).map((r) => ({ ...r, source: { ...r.source, type: 'sample', url: null } }));
+    await sync.upsertRaw(raws);
+    await saveSample({ steps: { decisions: 'local' } });
+    return { mode: 'local', decisions: raws.length };
+  }
+
+  let space = await confluence.findSpaceByKey(SAMPLE_SPACE.key);
+  if (!space) {
+    space = await confluence.createSpace({
+      key: SAMPLE_SPACE.key,
+      name: SAMPLE_SPACE.name,
+      description: 'Sample decisions for Precedent: ADR pages and meeting notes with ◇ decisions.',
+    });
+  }
+  const spaceId = String(space.id);
+  const homepageId = space.homepageId ? String(space.homepageId) : null;
+  const base = await confluence.wikiBase();
+  const existing = (await store.getSettings()).sample?.pages || {};
+  const pages = { ...existing };
+  const raws = [];
+  for (const p of samplePages(day)) {
+    let created = pages[p.key];
+    if (!created) {
+      const res = await confluence.createPage({ spaceId, title: p.title, adfDoc: p.body, parentId: homepageId });
+      created = { id: String(res.id), webui: res._links?.webui || null, title: p.title };
+      pages[p.key] = created;
+      try {
+        await confluence.addLabels(created.id, p.labels);
+      } catch (e) {
+        console.log(`labels for ${p.title}: ${e.message}`);
+      }
+    }
+    // Index straight from the content we wrote (no waiting for search indexing). If the page
+    // already existed, read it back: someone may have edited the sample since.
+    let page = { id: created.id, title: p.title, createdAt: `${day}T09:00:00.000Z`, _links: { webui: created.webui }, body: { atlas_doc_format: { value: JSON.stringify(p.body) } } };
+    if (existing[p.key]) {
+      try {
+        page = await confluence.getPage(created.id);
+      } catch (e) {
+        console.log(`re-read ${p.title}: ${e.message}`);
+      }
+    }
+    raws.push(...decisionsFromPage(page, { baseUrl: base, spaceKey: SAMPLE_SPACE.key }));
+  }
+  await sync.upsertRaw(raws);
+  await store.saveSettings({ logPageId: pages.log?.id || null, watchedSpaces: [SAMPLE_SPACE.key] });
+  await saveSample({ spaceKey: SAMPLE_SPACE.key, spaceId, pages, steps: { decisions: 'confluence' } });
+  return { mode: 'confluence', decisions: raws.length, spaceKey: SAMPLE_SPACE.key, url: pages.log?.webui ? `${base}${pages.log.webui}` : null };
+}
+
+/** Step 2: the Jira project and work items. */
+export async function stepWorkItems({ accountId, projectKey = null }) {
+  let key = projectKey;
+  if (!key) {
+    const existing = await jira.getProject(SAMPLE_PROJECT.key);
+    if (!existing) {
+      await jira.createProject({ key: SAMPLE_PROJECT.key, name: SAMPLE_PROJECT.name, leadAccountId: accountId, description: 'Sample work items for Precedent.' }, 'user');
+    }
+    key = SAMPLE_PROJECT.key;
+  }
+  const type = await jira.pickIssueType(key);
+  if (!type) throw new Error(`No usable work type in project ${key}.`);
+  const prev = (await store.getSettings()).sample || {};
+  const keys = prev.projectKey === key && prev.issueKeys?.length ? [...prev.issueKeys] : [];
+  const items = sampleIssues(service.today());
+  for (let i = keys.length; i < items.length; i++) {
+    const it = items[i];
+    const created = await jira.createIssue(
+      { projectKey: key, issueTypeId: type.id, summary: it.summary, description: it.description, labels: it.labels, dueDate: it.dueDate },
+      'user'
+    );
+    keys.push(created.key);
+    if (it.comment) await jira.addComment(created.key, adf.doc([adf.p(it.comment)]), 'user');
+    await saveSample({ projectKey: key, issueKeys: keys });
+  }
+  await saveSample({ projectKey: key, issueKeys: keys, steps: { workItems: 'done' } });
+  return { projectKey: key, issueKeys: keys };
+}
+
+/** Step 3: harvest the Jira comment decision and check every sample work item. */
+export async function stepIndex() {
+  const s = (await store.getSettings()).sample || {};
+  const keys = s.issueKeys || [];
+  const last = keys[keys.length - 1];
+  if (last) {
+    const issue = await jira.getIssue(last);
+    const comments = await jira.getComments(last);
+    const base = await jira.baseUrl();
+    await sync.upsertRaw(comments.flatMap((c) => decisionsFromJiraComment(issue, c, { baseUrl: base })));
+  }
+  const results = [];
+  for (const k of keys) {
+    const ev = await service.evaluateIssue(k);
+    results.push({ key: k, summary: ev.issue.summary, counts: ev.counts, top: ev.verdicts.find((v) => !v.dismissed)?.verdict || 'clear' });
+  }
+  await store.setMeta('lastSyncAt', new Date().toISOString());
+  await saveSample({ steps: { index: 'done' }, seededAt: new Date().toISOString() });
+  await store.logActivity({ type: 'seeded', title: `Sample team loaded: ${keys.length} work items checked` });
+  return { results };
+}

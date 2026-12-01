@@ -1,0 +1,27 @@
+---
+name: decision-check
+description: Check a plan, design, or Jira work item against the decisions this team has already made (ADRs, ◇ decisions in Confluence meeting notes, Jira decision comments), and record new decisions. Use before proposing or implementing a technical or process choice, and whenever someone asks what was decided or why.
+---
+
+# Decision check
+
+Use this skill whenever work is about to start or a choice is about to be made, so the team's past decisions are respected.
+
+## Steps
+
+1. Find the work:
+   - A Jira work item key is in context or named → call `get-work-brief` with it.
+   - A plan or design described in text → call `check-plan` with the full plan text.
+   - A question about past choices → call `search-decisions` with the topic.
+2. Read the verdicts:
+   - `conflict`: the work does something a decision rules out, or ships inside a change freeze. Treat it as blocking. Offer the decision's preferred alternative, or suggest asking the decision owner to supersede it.
+   - `check`: the work touches something a decision constrains (for example a requirement such as "public endpoints must use OAuth 2.1 with PKCE"). Ask for it to be confirmed in the acceptance criteria.
+   - `aligned`: the work follows a decision. Say so briefly.
+   - `related`: background only.
+3. Quote the evidence snippet and link the decision's source for every conflict or check.
+4. If the user makes a new decision, restate it in one sentence, propose `avoid` and `prefer` lists, and call `record-decision` only after they confirm.
+
+## Rules
+
+- Never invent decisions or ids. If nothing applies, say no recorded decision covers it.
+- Superseded decisions are history, not rules.

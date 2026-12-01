@@ -285,8 +285,15 @@ export function deriveGuard(statement, opts = {}) {
     if (std) addPrefer(std[1]);
   }
 
-  // 4. Explicit structure always wins over (and adds to) the heuristics.
+  // 4. Explicit structure always wins over (and adds to) the heuristics. With `replace`,
+  //    the explicit lists are the whole guardrail (used when someone corrects a wrong guess).
   const ex = opts.explicit || {};
+  if (ex.replace) {
+    avoid.length = 0;
+    prefer.length = 0;
+    requires = null;
+    if (kind !== 'freeze') kind = 'note';
+  }
   for (const a of ex.avoid || []) addAvoid(a);
   for (const p of ex.prefer || []) addPrefer(p);
   if (ex.requires && ex.requires.when && ex.requires.must) {

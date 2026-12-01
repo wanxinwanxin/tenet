@@ -1,0 +1,348 @@
+modules:
+  # ---------------------------------------------------------------- Jira UI
+  jira:issueContext:
+    - key: precedent-issue-context
+      resource: issue-ui
+      render: native
+      resolver:
+        function: resolver
+      title: Precedent
+      label: Team decisions
+      dynamicProperties:
+        function: issue-context-props
+  jira:globalPage:
+    - key: precedent-home
+      resource: home-ui
+      render: native
+      resolver:
+        function: resolver
+      title: Precedent
+      icon: resource:icons;precedent.svg
+
+  # Decision verdicts on each work item, searchable with JQL:
+  #   precedentConflicts > 0   ·   precedentDecision = "DEC-3"
+  jira:entityProperty:
+    - key: precedent-verdicts
+      entityType: issue
+      propertyKey: precedent
+      values:
+        - path: conflictCount
+          type: number
+          searchAlias: precedentConflicts
+        - path: checkCount
+          type: number
+          searchAlias: precedentChecks
+        - path: decisionIds
+          type: string
+          searchAlias: precedentDecision
+        - path: conflictIds
+          type: string
+          searchAlias: precedentConflictWith
+        - path: top
+          type: string
+          searchAlias: precedentVerdict
+
+  # ---------------------------------------------------------------- Events
+  trigger:
+    - key: precedent-issue-events
+      function: on-issue-event
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
+    - key: precedent-comment-events
+      function: on-comment-event
+      events:
+        - avi:jira:commented:issue
+      filter:
+        ignoreSelf: true
+  scheduledTrigger:
+    - key: precedent-hourly-sweep
+      function: sweep
+      interval: hour
+
+  # ---------------------------------------------------------------- Rovo
+  rovo:agent:
+    - key: precedent-agent
+      name: Precedent
+      description: Knows what your team already decided. Checks work items and plans against team decisions and records new ones.
+      icon: resource:icons;precedent.svg
+      prompt: resource:agent-prompt;precedent-agent.md
+      conversationStarters:
+        - Check this work item against our decisions
+        - What have we decided about caching?
+        - Which open work items conflict with team decisions?
+        - Record a decision we just made
+      followUpPrompt: Suggest up to three short follow-ups, such as checking another work item, opening the source of a decision, or recording a decision.
+      actions:
+        - search-decisions
+        - check-work-item
+        - check-plan
+        - get-work-brief
+        - record-decision
+        - list-conflicts
+        - get-decision
+        - update-guardrail
+      skills:
+        - decision-check
+
+  rovo:skill:
+    - key: decision-check
+      source:
+        dir: skills/decision-check
+      dependencies:
+        tools:
+          - search-decisions
+          - check-plan
+          - get-work-brief
+          - record-decision
+
+  rovo:mcp:
+    - key: precedent-mcp
+      name: Precedent
+      tools:
+        - search-decisions
+        - check-work-item
+        - check-plan
+        - get-work-brief
+        - record-decision
+        - list-conflicts
+        - get-decision
+        - update-guardrail
+
+  action:
+    - key: search-decisions
+      name: Search team decisions
+      function: act-search-decisions
+      actionVerb: GET
+      description: 'Search decisions this team already made (Confluence ADRs, ◇ decisions in meeting notes, Jira comments). Use when asked what was decided or why, or before proposing a technology or process. Returns statement, why, guardrail, status, source.'
+      inputs:
+        query:
+          title: Query
+          type: string
+          required: true
+          description: Topic or question in plain words, e.g. "caching", "GraphQL for partners", "logging card data", or a decision id like DEC-3 or ADR-004.
+        includeHistory:
+          title: Include history
+          type: boolean
+          required: false
+          description: Also return superseded and retired decisions. Default false.
+    - key: check-work-item
+      name: Check a work item against decisions
+      function: act-check-work-item
+      actionVerb: GET
+      description: 'Check a Jira work item against team decisions. Returns conflicts (it does something a decision rules out or ships in a freeze), checks, aligned decisions, the evidence for each, and next steps. Defaults to the work item in context.'
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: Jira work item key such as KPAY-1. Leave empty to use the work item the user is viewing.
+    - key: check-plan
+      name: Check a plan against decisions
+      function: act-check-plan
+      actionVerb: GET
+      description: 'Check a plan or design against team decisions BEFORE implementing it. Coding agents should send their implementation plan. Returns conflicts with the preferred alternative, and requirements to confirm.'
+      inputs:
+        plan:
+          title: Plan
+          type: string
+          required: true
+          description: The plan in plain text, including technologies, libraries, services, data handled, and release timing.
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Optional Jira project key so project-scoped decisions apply.
+    - key: get-work-brief
+      name: Get a decision brief for a work item
+      function: act-get-work-brief
+      actionVerb: GET
+      description: 'Everything needed to start a Jira work item without breaking past decisions: the item, each applicable decision with its rationale and guardrail, conflicts, checks and next steps. Coding agents should call this first.'
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: Jira work item key such as KPAY-4. Leave empty to use the work item in context.
+    - key: record-decision
+      name: Record a team decision
+      function: act-record-decision
+      actionVerb: CREATE
+      description: 'Record a decision the team just made, so people and agents follow it. Adds it to the Confluence decision log and comments on the work item. Call only after the user confirms. Fill avoid/prefer; use supersedes to replace one.'
+      inputs:
+        statement:
+          title: Decision
+          type: string
+          required: true
+          description: The decision as one clear sentence, e.g. "Use SQS for async jobs; do not add new Kafka topics."
+        rationale:
+          title: Why
+          type: string
+          required: false
+          description: Why the team decided this (context, trade-offs).
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: Jira work item where the decision was made, if any.
+        avoid:
+          title: Rules out
+          type: string
+          required: false
+          description: Comma-separated things this decision rules out, e.g. "Kafka, homegrown queues".
+        prefer:
+          title: Prefers
+          type: string
+          required: false
+          description: Comma-separated things this decision prefers, e.g. "SQS".
+        appliesTo:
+          title: Applies to
+          type: string
+          required: false
+          description: Optional comma-separated Jira project keys or components it is limited to. Empty means it applies everywhere.
+        supersedes:
+          title: Supersedes
+          type: string
+          required: false
+          description: Optional ids of decisions this replaces, e.g. "DEC-2".
+    - key: list-conflicts
+      name: List work items that conflict with decisions
+      function: act-list-conflicts
+      actionVerb: GET
+      description: 'List open Jira work items that conflict with team decisions or need a compliance check, with the decisions involved. Use for ''what is at risk?'', sprint planning or release readiness.'
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Optional Jira project key to limit the list.
+        includeChecks:
+          title: Include checks
+          type: boolean
+          required: false
+          description: Also include work items that only need a compliance check. Default true.
+    - key: get-decision
+      name: Get a decision
+      function: act-get-decision
+      actionVerb: GET
+      description: 'Get one decision by id (DEC-3 or ADR-004): statement, rationale, guardrail, supersession history, source link, and the work items it currently affects.'
+      inputs:
+        decisionId:
+          title: Decision id
+          type: string
+          required: true
+          description: Decision id such as DEC-3, or an ADR id such as ADR-004.
+    - key: update-guardrail
+      name: Update a decision's guardrail
+      function: act-update-guardrail
+      actionVerb: UPDATE
+      description: 'Correct how Precedent enforces a decision: what it rules out or prefers, a requirement, where it applies, or its status. Use when a verdict was wrong. Call only after the user confirms.'
+      inputs:
+        decisionId:
+          title: Decision id
+          type: string
+          required: true
+          description: Decision id such as DEC-3.
+        avoid:
+          title: Rules out
+          type: string
+          required: false
+          description: Comma-separated things the decision rules out.
+        prefer:
+          title: Prefers
+          type: string
+          required: false
+          description: Comma-separated things the decision prefers.
+        requiresWhen:
+          title: Requirement applies when
+          type: string
+          required: false
+          description: For requirements, what triggers it, e.g. "public endpoints".
+        requiresMust:
+          title: Requirement
+          type: string
+          required: false
+          description: For requirements, what must be true, e.g. "OAuth 2.1 with PKCE".
+        appliesTo:
+          title: Applies to
+          type: string
+          required: false
+          description: Comma-separated project keys or components. Empty string clears the limit.
+        replace:
+          title: Replace derived guardrail
+          type: boolean
+          required: false
+          description: True to replace the guardrail Precedent derived instead of adding to it.
+        status:
+          title: Status
+          type: string
+          required: false
+          description: One of active, superseded, retired.
+
+  # ---------------------------------------------------------------- Functions
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: issue-context-props
+      handler: index.issueContextProps
+    - key: on-issue-event
+      handler: index.onIssueEvent
+    - key: on-comment-event
+      handler: index.onCommentEvent
+    - key: sweep
+      handler: index.sweep
+    - key: act-search-decisions
+      handler: index.searchDecisions
+    - key: act-check-work-item
+      handler: index.checkWorkItem
+    - key: act-check-plan
+      handler: index.checkPlan
+    - key: act-get-work-brief
+      handler: index.getWorkBrief
+    - key: act-record-decision
+      handler: index.recordDecision
+    - key: act-list-conflicts
+      handler: index.listConflicts
+    - key: act-get-decision
+      handler: index.getDecision
+    - key: act-update-guardrail
+      handler: index.updateGuardrail
+
+resources:
+  - key: issue-ui
+    path: src/frontend/issue.jsx
+  - key: home-ui
+    path: src/frontend/home.jsx
+  - key: agent-prompt
+    path: prompts
+  - key: icons
+    path: static/icons
+
+permissions:
+  scopes:
+    - storage:app
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - write:project:jira
+    - read:project:jira
+    - read:space:confluence
+    - write:space:confluence
+    - read:page:confluence
+    - write:page:confluence
+    - write:confluence-content
+    - search:confluence
+
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false

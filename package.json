@@ -6,7 +6,7 @@
   "private": true,
   "license": "MIT",
   "scripts": {
-    "test": "node --test test/*.test.js",
+    "test": "node --test test/engine.test.js test/sample.test.js && node --import ./test/mocks/register.mjs --test test/integration.test.js",
     "lint": "eslint src/**/*"
   },
   "dependencies": {

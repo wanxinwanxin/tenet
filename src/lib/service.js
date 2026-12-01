@@ -1,0 +1,392 @@
+// Precedent's operations. The Jira UI (resolvers), the Rovo agent and the MCP tools (actions)
+// all call these, so people and agents always see the same answer.
+
+import * as store from './store.js';
+import * as jira from './jira.js';
+import * as confluence from './confluence.js';
+import * as sync from './sync.js';
+import { evaluate, search as searchDecisions, isActive } from '../engine/match.js';
+import { describeGuard, deriveGuard } from '../engine/extract.js';
+import { toRecord, scopeFrom } from '../engine/records.js';
+import { adf, normaliseRef } from '../engine/adf.js';
+import { addDays } from '../engine/dates.js';
+
+export const today = () => new Date().toISOString().slice(0, 10);
+
+const csv = (s) =>
+  (Array.isArray(s) ? s : String(s || '').split(/\s*[,;\n]\s*/))
+    .map((x) => String(x).trim())
+    .filter(Boolean);
+
+// ---------- Presentation helpers ----------------------------------------------------------
+
+export function decisionView(d, byId = null) {
+  return {
+    id: d.id,
+    alias: d.alias || null,
+    title: d.title,
+    statement: d.statement,
+    rationale: d.rationale || '',
+    status: d.status || 'active',
+    kind: d.guard?.kind || 'note',
+    guardrail: describeGuard(d.guard),
+    avoid: (d.guard?.avoid || []).filter((t) => !t.any).map((t) => t.label),
+    prefer: (d.guard?.prefer || []).map((t) => t.label),
+    requires: d.guard?.requires?.label || null,
+    window: d.guard?.window || null,
+    reviewBy: d.reviewBy || null,
+    stale: Boolean(d.reviewBy && d.reviewBy < today() && (d.status || 'active') === 'active'),
+    decidedAt: d.decidedAt || null,
+    owner: d.owner || null,
+    source: d.source || null,
+    supersedes: (d.supersedes || []).map((id) => ({ id, title: byId?.get(id)?.title || null })),
+    supersededBy: d.supersededBy ? { id: d.supersededBy, title: byId?.get(d.supersededBy)?.title || null } : null,
+    scope: d.scope || null,
+  };
+}
+
+function propertySummary(result) {
+  const active = result.verdicts.filter((v) => !v.dismissed);
+  const ids = (verdict) => active.filter((v) => v.verdict === verdict).map((v) => v.decisionId);
+  return {
+    conflictCount: ids('conflict').length,
+    checkCount: ids('check').length,
+    alignedCount: ids('aligned').length,
+    conflictIds: ids('conflict'),
+    decisionIds: [...ids('conflict'), ...ids('check'), ...ids('aligned')],
+    top: active[0]?.verdict || 'clear',
+    evaluatedAt: new Date().toISOString(),
+  };
+}
+
+function samePropertyCounts(a, b) {
+  if (!a || !b) return false;
+  return a.conflictCount === b.conflictCount && a.checkCount === b.checkCount && JSON.stringify(a.decisionIds) === JSON.stringify(b.decisionIds);
+}
+
+// ---------- Reading issues with the right permissions -----------------------------------
+
+/**
+ * Fetch an issue as the user; if there is no usable user context (e.g. an external MCP
+ * client without a consent entry), fetch as the app but only after checking that the
+ * caller can browse it.
+ */
+export async function readIssueFor(key, accountId) {
+  try {
+    return { issue: await jira.getIssue(key, 'user'), as: 'user' };
+  } catch (e) {
+    if (e.status === 404) throw new Error(`Work item ${key} was not found, or you cannot see it.`);
+    const issue = await jira.getIssue(key, 'app');
+    if (!(await jira.userCanBrowse(accountId, issue.id))) throw new Error(`Work item ${key} was not found, or you cannot see it.`);
+    return { issue, as: 'app' };
+  }
+}
+
+// ---------- Evaluate ----------------------------------------------------------------------
+
+export async function evaluateIssue(key, { issue = null, accountId = null, persist = true, as = 'app' } = {}) {
+  const raw = issue || (as === 'user' ? (await readIssueFor(key, accountId)).issue : await jira.getIssue(key, 'app'));
+  const item = jira.toWorkItem(raw);
+  const decisions = await store.listDecisions();
+  const dismissed = await store.getDismissals(item.key);
+  const result = evaluate(item, decisions, { today: today(), relatedLimit: 3 });
+  const byId = new Map(decisions.map((d) => [d.id, d]));
+  for (const v of result.verdicts) {
+    const d = byId.get(v.decisionId);
+    v.title = d?.title || v.statement;
+    v.alias = d?.alias || null;
+    v.supersededBy = d?.supersededBy || null;
+    if (dismissed[v.decisionId]) v.dismissed = dismissed[v.decisionId];
+  }
+  const summary = propertySummary(result);
+  if (persist && !samePropertyCounts(item.property, summary)) {
+    try {
+      await jira.setIssueProperty(item.key, summary, 'app');
+    } catch (e) {
+      console.log(`set property ${item.key}: ${e.message}`);
+    }
+  }
+  return {
+    issue: { key: item.key, summary: item.summary, status: item.status, projectKey: item.projectKey, dueDate: item.dueDate, done: item.done },
+    verdicts: result.verdicts,
+    counts: { conflict: summary.conflictCount, check: summary.checkCount, aligned: summary.alignedCount, related: result.counts.related },
+    decisionCount: decisions.filter((d) => isActive(d, today())).length,
+  };
+}
+
+/** Check free text (an agent's plan, a draft ticket) against decisions. */
+export async function checkPlan(text, { projectKey = null } = {}) {
+  const decisions = await store.listDecisions();
+  const result = evaluate({ summary: '', description: String(text || ''), projectKey }, decisions, { today: today(), relatedLimit: 5 });
+  const byId = new Map(decisions.map((d) => [d.id, d]));
+  return {
+    counts: result.counts,
+    verdicts: result.verdicts.map((v) => ({ ...v, decision: decisionView(byId.get(v.decisionId), byId) })),
+  };
+}
+
+/** A context pack for someone (or some agent) about to work on an issue. */
+export async function workBrief(key, { accountId = null } = {}) {
+  const { issue: raw } = await readIssueFor(key, accountId);
+  const ev = await evaluateIssue(key, { issue: raw, accountId });
+  const decisions = await store.listDecisions();
+  const byId = new Map(decisions.map((d) => [d.id, d]));
+  const item = jira.toWorkItem(raw);
+  const nextSteps = [];
+  for (const v of ev.verdicts.filter((x) => !x.dismissed)) {
+    const d = byId.get(v.decisionId);
+    if (v.verdict === 'conflict') {
+      const pref = d?.guard?.prefer?.map((p) => p.label) || [];
+      nextSteps.push(
+        `Resolve the conflict with ${v.decisionId} (${d?.title}) before implementing` +
+          (pref.length ? `: use ${pref.join(' or ')} instead.` : '. Change the plan, or propose superseding the decision.')
+      );
+    } else if (v.verdict === 'check') {
+      nextSteps.push(`Confirm compliance with ${v.decisionId} (${d?.title}): ${v.reasons[0]}`);
+    }
+  }
+  if (!nextSteps.length) nextSteps.push('No decisions block this work. Record any new decision you make with record-decision.');
+  return {
+    workItem: {
+      key: item.key,
+      summary: item.summary,
+      description: item.description.slice(0, 4000),
+      status: item.status,
+      labels: item.labels,
+      components: item.components,
+      dueDate: item.dueDate,
+      assignee: item.assignee,
+    },
+    verdicts: ev.verdicts.map((v) => ({
+      verdict: v.verdict,
+      decisionId: v.decisionId,
+      reasons: v.reasons,
+      evidence: v.evidence.map((e) => e.snippet),
+      dismissed: Boolean(v.dismissed),
+      decision: decisionView(byId.get(v.decisionId), byId),
+    })),
+    counts: ev.counts,
+    nextSteps,
+  };
+}
+
+// ---------- Search and detail -------------------------------------------------------------
+
+export async function searchDecisionList(query, { includeHistory = false, limit = 8 } = {}) {
+  const decisions = await store.listDecisions();
+  const byId = new Map(decisions.map((d) => [d.id, d]));
+  const res = searchDecisions(query, decisions, { includeInactive: includeHistory, limit: limit * 2 })
+    .filter((r) => includeHistory || (r.decision.status || 'active') === 'active' || r.score >= 50)
+    .slice(0, limit);
+  return res.map((r) => ({ ...decisionView(r.decision, byId), score: r.score, matched: r.matched }));
+}
+
+export async function decisionDetail(id) {
+  const d = await store.getDecision(id);
+  if (!d) return null;
+  const decisions = await store.listDecisions();
+  const byId = new Map(decisions.map((x) => [x.id, x]));
+  let impacted = [];
+  try {
+    const issues = await jira.searchIssues(`issue.property[precedent].decisionIds = "${d.id}" ORDER BY updated DESC`, { max: 25, fields: ['summary', 'status'] });
+    impacted = issues.map((i) => {
+      const p = i.properties?.precedent || {};
+      const verdict = p.conflictIds?.includes(d.id) ? 'conflict' : 'check-or-aligned';
+      return { key: i.key, summary: i.fields?.summary, status: i.fields?.status?.name, verdict };
+    });
+  } catch (e) {
+    console.log(`impacted search failed: ${e.message}`);
+  }
+  return { ...decisionView(d, byId), impacted, manual: d.manual || {}, guard: d.guard };
+}
+
+export async function listAllDecisions() {
+  const decisions = await store.listDecisions();
+  const byId = new Map(decisions.map((d) => [d.id, d]));
+  return decisions.map((d) => decisionView(d, byId));
+}
+
+export async function conflicts({ projectKey = null, includeChecks = true, max = 50 } = {}) {
+  const parts = [includeChecks ? '(issue.property[precedent].conflictCount > 0 OR issue.property[precedent].checkCount > 0)' : 'issue.property[precedent].conflictCount > 0', 'statusCategory != Done'];
+  if (projectKey) parts.unshift(`project = "${projectKey}"`);
+  const issues = await jira.searchIssues(`${parts.join(' AND ')} ORDER BY updated DESC`, { max, fields: ['summary', 'status', 'duedate', 'assignee'] });
+  const decisions = await store.listDecisions();
+  const byId = new Map(decisions.map((d) => [d.id, d]));
+  return issues.map((i) => {
+    const p = i.properties?.precedent || {};
+    return {
+      key: i.key,
+      summary: i.fields?.summary,
+      status: i.fields?.status?.name,
+      assignee: i.fields?.assignee?.displayName || null,
+      conflictCount: p.conflictCount || 0,
+      checkCount: p.checkCount || 0,
+      decisions: (p.decisionIds || []).map((id) => ({ id, title: byId.get(id)?.title || id, conflict: (p.conflictIds || []).includes(id) })),
+    };
+  });
+}
+
+// ---------- Writing -----------------------------------------------------------------------
+
+/**
+ * Record a decision made in Jira, in Rovo chat, or by a coding agent. It is written back to
+ * where people will see it: the Confluence decision log (if any) and the Jira work item.
+ */
+export async function recordDecision(input, { accountId = null, via = 'Precedent' } = {}) {
+  const statement = String(input.statement || '').trim();
+  if (statement.length < 8) throw new Error('A decision needs a statement, e.g. "We will use date-fns for all date formatting."');
+  const settings = await store.getSettings();
+  const supersedes = csv(input.supersedes).map(normaliseRef);
+  const decidedAt = today();
+  const raw = {
+    sourceKey: `precedent:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    statement,
+    title: input.title || null,
+    rationale: String(input.rationale || '').trim(),
+    status: 'active',
+    ownerAccountId: accountId,
+    decidedAt,
+    scope: scopeFrom(csv(input.appliesTo)),
+    explicit: { avoid: csv(input.avoid), prefer: csv(input.prefer) },
+    supersedesRefs: supersedes,
+    reviewBy: input.reviewBy || null,
+    source: { type: 'precedent', kind: 'recorded', via, issueKey: input.issueKey || null },
+    manual: { rationale: String(input.rationale || '').trim() || undefined },
+  };
+  const writeBacks = [];
+
+  // 1. Confluence decision log: a native ◇ decision item, so the decision lives in Confluence.
+  if (settings.logPageId && (await confluence.isAvailable())) {
+    try {
+      const page = await confluence.getPage(settings.logPageId);
+      const doc = JSON.parse(page.body.atlas_doc_format.value);
+      const list = adf.decisions([statement]);
+      const item = list.content[0];
+      const by = accountId ? [adf.mention(accountId), ' '] : [];
+      const meta = adf.p(...by, `${decidedAt} · via ${via}`, input.issueKey ? ` · ${input.issueKey}` : '', raw.rationale ? ` · Why: ${raw.rationale}` : '');
+      doc.content.push(list, meta);
+      await confluence.updatePage({ id: page.id, title: page.title, adfDoc: doc, version: page.version.number + 1, message: `Decision recorded via ${via}` });
+      const base = await confluence.wikiBase();
+      raw.sourceKey = `confluence:${page.id}:${item.attrs.localId}`;
+      raw.source = { type: 'confluence', kind: 'decision-item', pageId: String(page.id), title: page.title, url: `${base}${page._links?.webui || ''}`, localId: item.attrs.localId, via, issueKey: input.issueKey || null };
+      writeBacks.push({ type: 'confluence', title: page.title, url: raw.source.url });
+    } catch (e) {
+      console.log(`decision log write-back failed: ${e.message}`);
+    }
+  }
+
+  const rec = toRecord(raw, null);
+  await store.saveDecision(rec);
+  await sync.relink();
+
+  // 2. Jira: a comment on the work item where the decision was made.
+  if (input.issueKey) {
+    try {
+      await jira.addComment(
+        input.issueKey,
+        adf.doc([
+          adf.panel('note', [
+            adf.p(adf.strong(`◇ ${rec.id} recorded by Precedent`), ` (via ${via})`),
+            adf.p(statement),
+            raw.rationale ? adf.p(`Why: ${raw.rationale}`) : null,
+          ].filter(Boolean)),
+        ]),
+        'app'
+      );
+      writeBacks.push({ type: 'jira', issueKey: input.issueKey });
+    } catch (e) {
+      console.log(`jira write-back failed: ${e.message}`);
+    }
+    try {
+      await evaluateIssue(input.issueKey);
+    } catch (e) {
+      console.log(`re-evaluate failed: ${e.message}`);
+    }
+  }
+  await store.logActivity({ type: 'recorded', decisionId: rec.id, title: rec.title, via, by: accountId });
+  const fresh = await store.getDecision(rec.id);
+  return { decision: decisionView(fresh || rec), writeBacks };
+}
+
+/** Correct or extend the guardrail Precedent derived for a decision. */
+export async function updateGuardrail(id, input, { accountId = null, via = 'Precedent' } = {}) {
+  const d = await store.getDecision(id);
+  if (!d) throw new Error(`No decision ${id}.`);
+  const mg = { ...(d.manualGuard || {}) };
+  if (input.avoid !== undefined) mg.avoid = csv(input.avoid);
+  if (input.prefer !== undefined) mg.prefer = csv(input.prefer);
+  if (input.requiresWhen && input.requiresMust) mg.requires = { when: input.requiresWhen, must: input.requiresMust };
+  if (input.replace !== undefined) mg.replace = Boolean(input.replace);
+  d.manualGuard = mg;
+  d.manual = { ...(d.manual || {}) };
+  if (input.appliesTo !== undefined) d.manual.scope = scopeFrom(csv(input.appliesTo));
+  if (input.reviewBy !== undefined) d.manual.reviewBy = input.reviewBy || undefined;
+  if (input.rationale) d.manual.rationale = input.rationale;
+  if (input.status) d.statusOverride = input.status === 'active' ? null : input.status;
+  d.guard = deriveGuard(d.statement, { refDate: d.decidedAt, explicit: mg });
+  if (d.manual.scope) d.scope = d.manual.scope;
+  if (d.manual.reviewBy) d.reviewBy = d.manual.reviewBy;
+  if (d.manual.rationale) d.rationale = d.manual.rationale;
+  if (input.status) d.status = input.status;
+  d.updatedAt = new Date().toISOString();
+  await store.saveDecision(d);
+  await store.logActivity({ type: 'guardrail', decisionId: d.id, title: d.title, via, by: accountId });
+  return decisionView(d);
+}
+
+export async function dismiss(issueKey, decisionId, accountId, on = true) {
+  await store.setDismissal(issueKey, decisionId, accountId, on);
+  return evaluateIssue(issueKey, { as: 'user', accountId });
+}
+
+/** Re-check open work items (after decisions change). Writes properties only when they change. */
+export async function recheckOpenWork({ max = 100, projectKey = null } = {}) {
+  const jql = `${projectKey ? `project = "${projectKey}" AND ` : ''}statusCategory != Done ORDER BY updated DESC`;
+  const issues = await jira.searchIssues(jql, { max });
+  let changed = 0;
+  for (const i of issues) {
+    const before = i.properties?.precedent;
+    const ev = await evaluateIssue(i.key, { issue: i });
+    if (!before || before.conflictCount !== ev.counts.conflict || before.checkCount !== ev.counts.check) changed++;
+  }
+  return { checked: issues.length, changed };
+}
+
+// ---------- Overview ----------------------------------------------------------------------
+
+export async function overview() {
+  const [decisions, settings, activity, lastSync] = await Promise.all([store.listDecisions(), store.getSettings(), store.getActivity(), store.getMeta('lastSyncAt')]);
+  const t = today();
+  const active = decisions.filter((d) => isActive(d, t));
+  let conflictCount = null;
+  let checkCount = null;
+  try {
+    const c = await conflicts({ includeChecks: true, max: 100 });
+    conflictCount = c.filter((x) => x.conflictCount > 0).length;
+    checkCount = c.filter((x) => x.conflictCount === 0 && x.checkCount > 0).length;
+  } catch (e) {
+    console.log(`conflict count failed: ${e.message}`);
+  }
+  return {
+    decisions: {
+      total: decisions.length,
+      active: active.length,
+      superseded: decisions.filter((d) => d.status === 'superseded').length,
+      stale: active.filter((d) => d.reviewBy && d.reviewBy < t).length,
+      guarded: active.filter((d) => ['prohibition', 'requirement', 'freeze', 'standard'].includes(d.guard?.kind)).length,
+      bySource: {
+        confluence: decisions.filter((d) => d.source?.type === 'confluence').length,
+        jira: decisions.filter((d) => d.source?.type === 'jira').length,
+        recorded: decisions.filter((d) => d.source?.type === 'precedent').length,
+      },
+    },
+    workItems: { conflicts: conflictCount, checks: checkCount },
+    activity: activity.slice(0, 12),
+    settings,
+    lastSync,
+    confluence: await confluence.isAvailable(),
+    upcomingFreezes: active
+      .filter((d) => d.guard?.kind === 'freeze' && d.guard.window?.from && d.guard.window.from >= addDays(t, -30))
+      .map((d) => ({ id: d.id, title: d.title, window: d.guard.window })),
+  };
+}

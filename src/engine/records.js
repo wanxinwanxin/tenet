@@ -6,7 +6,7 @@ import { deriveGuard } from './extract.js';
 
 const DECISION_COMMENT = /^\s*(?:◇\s*)?(?:decision|decided|we decided(?: that)?|final decision|agreed)\s*[:\-–—]\s*(.+)$/is;
 
-function scopeFrom(appliesTo = []) {
+export function scopeFrom(appliesTo = []) {
   const scope = { projects: [], components: [], labels: [] };
   for (const raw of appliesTo) {
     const v = raw.trim();
@@ -114,6 +114,8 @@ export function decisionsFromJiraComment(issue, comment, { baseUrl = '' } = {}) 
  * @param {object|null} existing the stored record with the same sourceKey (keeps id, owner name, notes)
  */
 export function toRecord(raw, existing = null, now = new Date().toISOString()) {
+  // Fields set by people or agents in Precedent survive re-harvesting the source.
+  const manual = existing?.manual || raw.manual || {};
   const explicit = { ...(raw.explicit || {}) };
   if (existing?.manualGuard) Object.assign(explicit, existing.manualGuard);
   const guard = deriveGuard(raw.statement, { refDate: raw.decidedAt || now.slice(0, 10), explicit });
@@ -123,20 +125,21 @@ export function toRecord(raw, existing = null, now = new Date().toISOString()) {
     alias: raw.alias || existing?.alias || null,
     title: raw.title || firstSentence(raw.statement, 90),
     statement: raw.statement,
-    rationale: raw.rationale || '',
+    rationale: manual.rationale || raw.rationale || '',
     consequences: raw.consequences || '',
-    status: existing?.statusOverride || raw.status || 'active',
+    status: existing?.statusOverride || (existing?.supersededBy ? 'superseded' : raw.status || 'active'),
     supersededBy: existing?.supersededBy || null,
     supersededByRef: raw.supersededByRef || null,
     supersedesRefs: raw.supersedesRefs || existing?.supersedesRefs || [],
     supersedes: existing?.supersedes || [],
     owner: raw.owner || existing?.owner || (raw.ownerAccountId ? { accountId: raw.ownerAccountId } : null),
     decidedAt: raw.decidedAt || existing?.decidedAt || now.slice(0, 10),
-    reviewBy: raw.reviewBy || guard.reviewBy || existing?.reviewBy || null,
-    scope: raw.scope || existing?.scope || { projects: [], components: [], labels: [] },
+    reviewBy: manual.reviewBy || raw.reviewBy || guard.reviewBy || existing?.reviewBy || null,
+    scope: manual.scope || raw.scope || existing?.scope || { projects: [], components: [], labels: [] },
     tags: raw.tags || existing?.tags || [],
     guard,
     manualGuard: existing?.manualGuard || null,
+    manual,
     source: raw.source || existing?.source || { type: 'precedent' },
     createdAt: existing?.createdAt || now,
     updatedAt: now,
