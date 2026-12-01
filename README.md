@@ -95,11 +95,18 @@ flowchart LR
 
 ## How accurate is it?
 
-Measured on a blind held-out set (40 decisions, 200 work items, a HIPAA telehealth team and a logistics team) written
-by an agent that never saw Tenet's rules. Conflict detection on the held-out team: **rules only 52% precision / 34%
-recall; with agent-written guardrails 40% / 66%**. Hand-written rules catch direct decisions reliably and miss many
-long, multi-clause ones; agent-written guardrails (the `record-decision` workflow) find most conflicts at the cost
-of more false alarms, which people dismiss in one click. Method, numbers and every error: [`eval/`](eval/README.md).
+Measured on blind held-out sets written by agents that never saw Tenet's rules (40 decisions and 200 work items each:
+HIPAA telehealth and logistics; then a fresh set for a NERC CIP utility and a FERPA EdTech team, scored once).
+
+| | Conflict precision / recall | Real conflicts surfaced (flagged, or in the 3 closest shown) |
+|---|---|---|
+| Rules only, held-out half of set 1 | 52% / 34% | 94% (random pick of 3: 47%) |
+| Rules only, set 3 (scored once) | 35% / 20% | 87% (random pick of 3: 37%) |
+| Agent-written guardrails, held-out half of set 1 | 40% / 66% | — |
+
+The literal rules catch direct decisions and miss much unseen wording, so Tenet never stops at "nothing found": it
+shows the closest decisions, a person (or the Rovo second opinion) judges them, and "This should conflict" teaches
+Tenet the team's wording. Method, numbers and every error: [`eval/`](eval/README.md).
 
 ## Try it (judges: about 2 minutes)
 

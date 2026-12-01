@@ -24,6 +24,22 @@ How well does Tenet's deterministic engine flag work items that contradict decis
 4. Separately: the engine with the agent-written guardrails, so the agent supplies the vocabulary (what things count)
    and the parsed sentence supplies the structure (where and how, e.g. "in logs or analytics").
 
+## A third set, scored once
+
+After the "no dead ends" work, a third blind set was written by a new agent (`heldout-3.json`: an electric
+utility's grid-operations team under NERC CIP and a K-12 EdTech team under FERPA/COPPA; 40 decisions, 200 work items,
+many violations only via aliases such as pika, dd-trace, CFN, GA4, MSK). It was scored **once**, at commit `38c03cd`,
+with no changes before or after: [`results-3.md`](results-3.md).
+
+| Set (none seen by the rules' author) | Conflict precision / recall | Conflicts surfaced (flagged or in the 3 closest shown) | Same, if the 3 were random |
+|---|---|---|---|
+| Set 1, Arclight half (held out) | 52% / 34% | 94% | 47% |
+| Set 3 (fresh, scored once) | 35% / 20% | **87%** | 37% |
+
+The literal rules alone are weak on unseen wording. What a person sees is better: when Tenet does not flag a real
+conflict, the right decision is almost always in the three it shows, one click from "This should conflict", and the
+Rovo second opinion is there to judge it.
+
 ## Results (conflict detection)
 
 | Setup | Arclight (held out) precision / recall | All 200 work items precision / recall |

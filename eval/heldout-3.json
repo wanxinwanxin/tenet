@@ -1,0 +1,2364 @@
+{
+  "description": "Written blind from general knowledge of utility grid-operations and K-12 EdTech engineering practice, without looking at the tool's code or any other dataset. Decisions range from one-line meeting-note rulings to multi-clause ADR text with scopes and exceptions; work items mix clear violations (several only via aliases such as pika, dd-trace, CFN, GA4, CCI, MSK), tricky non-violations (removals, negations, same word in an unrelated sense, dates just outside a window), unstated-compliance checks, explicit alignment and about 40% unrelated items. Labels reflect a senior-engineer reading with today = 2027-03-01.",
+  "today": "2027-03-01",
+  "decisions": [
+    {
+      "id": "RP-1",
+      "team": "Ridgeline Power",
+      "source": "adr",
+      "statement": "There will be no routable connection between the corporate IT network and any OT network (EMS, ADMS and SCADA control LANs). Data that IT-side consumers need is pushed one-way from the PI historian to the replica in the DMZ, and IT systems read only from that replica. This covers vendor tools, cloud connectors and 'temporary' troubleshooting links too. The only exception is a Technical Feasibility Exception signed by the CIP Senior Manager."
+    },
+    {
+      "id": "RP-2",
+      "team": "Ridgeline Power",
+      "source": "meeting-notes",
+      "statement": "Agreed: PostgreSQL is the datastore for new grid-ops services. Want something else (Mongo, MySQL, whatever)? Write an ADR first and bring it to arch review."
+    },
+    {
+      "id": "RP-3",
+      "team": "Ridgeline Power",
+      "source": "adr",
+      "statement": "Kafka (the Platform team's Confluent cluster) is the event backbone for grid-ops services. RabbitMQ stays only for the legacy AVL feed until that is retired; nothing new goes on RabbitMQ, and we are not adding a third broker."
+    },
+    {
+      "id": "RP-4",
+      "team": "Ridgeline Power",
+      "source": "adr",
+      "statement": "Any new asset, patch, firmware update, OS change or new third-party software inside the ESP must have its CIP-010 baseline updated in the CMDB, with the change ticket linked, before it is promoted to production. In scope: EMS, ADMS, the SCADA front end, RTUs, substation HMIs and the primary PI historian. Not in scope: OMS and the public outage map."
+    },
+    {
+      "id": "RP-5",
+      "team": "Ridgeline Power",
+      "source": "meeting-notes",
+      "statement": "Summer peak freeze: no production deploys to OMS or ADMS between 2027-06-15 and 2027-09-15. Emergency fixes only, and only with the on-shift Grid Ops supervisor's OK."
+    },
+    {
+      "id": "RP-6",
+      "team": "Ridgeline Power",
+      "source": "jira-comment",
+      "statement": "Decision: crew devices may cache customer PII offline only while the work order is open and assigned to that device. Purge on close or reassignment. No other customer PII is stored on devices."
+    },
+    {
+      "id": "RP-7",
+      "team": "Ridgeline Power",
+      "source": "meeting-notes",
+      "statement": "No SMS for crew dispatch. Push through the field app, radio as the fallback."
+    },
+    {
+      "id": "RP-8",
+      "team": "Ridgeline Power",
+      "source": "adr",
+      "statement": "All service accounts that can reach EMS, ADMS or the PI historian must be vaulted in CyberArk with automatic rotation at 90 days or less. No shared accounts, and no passwords in config files, scripts or env files."
+    },
+    {
+      "id": "RP-9",
+      "team": "Ridgeline Power",
+      "source": "jira-comment",
+      "statement": "Decision: all cloud infrastructure is defined in Terraform. Nothing gets created by hand in the console, and existing hand-built resources get imported as we touch them."
+    },
+    {
+      "id": "RP-10",
+      "team": "Ridgeline Power",
+      "source": "adr",
+      "statement": "Metrics, dashboards and alerting standardise on Prometheus and Grafana. The Datadog contract will not be renewed after 2027-06-30; do not add new Datadog agents, monitors, dashboards or APM instrumentation."
+    },
+    {
+      "id": "RP-11",
+      "team": "Ridgeline Power",
+      "source": "adr",
+      "statement": "Interactive Remote Access into the ESP is allowed only through the Intermediate System (the jump hosts in the DMZ) with MFA, and for vendors only during a session window approved in the access request ticket. Remote-control tools such as TeamViewer or AnyDesk are not permitted on OT hosts."
+    },
+    {
+      "id": "RP-12",
+      "team": "Ridgeline Power",
+      "source": "meeting-notes",
+      "statement": "Holding all new RTU integrations until DNP3 Secure Authentication is live on the SCADA front end, target 2027-06-30. Maintenance and point changes on existing RTUs can continue."
+    },
+    {
+      "id": "RP-13",
+      "team": "Ridgeline Power",
+      "source": "jira-comment",
+      "statement": "Decision: every outage notification to customers (SMS, email, IVR, outage map) shows an ETR, or the line 'Crews assessing - ETR to follow' when there isn't one yet. Never a blank ETR."
+    },
+    {
+      "id": "RP-14",
+      "team": "Ridgeline Power",
+      "source": "adr",
+      "statement": "Production customer data (names, addresses, phone numbers, account numbers, and meter IDs that can be tied to a premise) must not be copied into dev, test or staging. Use the synthetic data generator or the masked QA extract."
+    },
+    {
+      "id": "RP-15",
+      "team": "Ridgeline Power",
+      "source": "meeting-notes",
+      "statement": "CI: GitLab CI for everything. Jenkins goes dark at the end of Q2 2027. No new Jenkins jobs, and port existing jobs when you are touching them anyway."
+    },
+    {
+      "id": "RP-16",
+      "team": "Ridgeline Power",
+      "source": "adr",
+      "statement": "Code that runs on OT systems, or sends commands or setpoints to them, needs two approvals on the merge request, and at least one approver must be from SCADA Engineering."
+    },
+    {
+      "id": "RP-17",
+      "team": "Ridgeline Power",
+      "source": "adr",
+      "statement": "Switching and load-shed commands may be issued only from the ADMS operator console, by users with the Grid Operator role, one device at a time, after a confirm dialog that records a reason. No bulk or scripted switching through the API."
+    },
+    {
+      "id": "RP-18",
+      "team": "Ridgeline Power",
+      "source": "meeting-notes",
+      "statement": "No USB mass storage on substation HMIs."
+    },
+    {
+      "id": "RP-19",
+      "team": "Ridgeline Power",
+      "source": "jira-comment",
+      "statement": "Decision: OMS freeze 2027-03-15 -> 2027-04-15 (OMS 9 cutover prep + storm-readiness drill). Nothing is released to OMS or the public outage map in that window."
+    },
+    {
+      "id": "RP-20",
+      "team": "Ridgeline Power",
+      "source": "adr",
+      "statement": "The field crew app is React Native (TypeScript). Native Swift/Kotlin modules are allowed only to wrap a device SDK that has no React Native binding, such as the Trimble GNSS receiver SDK. All screens are built in React Native."
+    },
+    {
+      "id": "QL-1",
+      "team": "Quill Learning",
+      "source": "adr",
+      "statement": "No third-party analytics, advertising or session-replay SDKs (Google Analytics, Meta Pixel, Hotjar, FullStory, Mixpanel and the like) on any page or app screen a student can reach. Product analytics for student surfaces go through our first-party event pipeline only. Teacher-only and admin-only pages are out of scope of this ADR."
+    },
+    {
+      "id": "QL-2",
+      "team": "Quill Learning",
+      "source": "meeting-notes",
+      "statement": "Frontend standard is Next.js + TypeScript. The Angular gradebook is maintenance-only (bug fixes, security patches). No new Vue, Angular or Svelte apps."
+    },
+    {
+      "id": "QL-3",
+      "team": "Quill Learning",
+      "source": "adr",
+      "statement": "Student data stays in US regions. No replicas, backups, analytics copies or support tooling that store or access student data from outside the United States."
+    },
+    {
+      "id": "QL-4",
+      "team": "Quill Learning",
+      "source": "adr",
+      "statement": "Before any new vendor or subprocessor receives student data, a signed DPA (the state student data privacy agreement where one exists) must be on file with Legal and the vendor added to the public subprocessor list. No pilots with real student data before that."
+    },
+    {
+      "id": "QL-5",
+      "team": "Quill Learning",
+      "source": "jira-comment",
+      "statement": "Decision: every new screen or user-facing flow meets WCAG 2.1 AA before release - axe-core checks pass in CI, plus a manual screen-reader pass (VoiceOver or NVDA)."
+    },
+    {
+      "id": "QL-6",
+      "team": "Quill Learning",
+      "source": "adr",
+      "statement": "Generative-AI features may process student work only through our Azure OpenAI deployment with data retention and abuse-monitoring storage opted out. Prompts must not contain student names, emails or IDs; use per-session pseudonymous tokens. No other LLM providers for anything containing student data."
+    },
+    {
+      "id": "QL-7",
+      "team": "Quill Learning",
+      "source": "meeting-notes",
+      "statement": "Grades never go out in an email or SMS body. Notifications say a new grade is posted and link to the parent portal (login required)."
+    },
+    {
+      "id": "QL-8",
+      "team": "Quill Learning",
+      "source": "jira-comment",
+      "statement": "Freeze: assessment player - no deploys 2027-04-05 through 2027-05-21 (state testing window). Any hotfix needs sign-off from both the VP Eng and the assessment lead."
+    },
+    {
+      "id": "QL-9",
+      "team": "Quill Learning",
+      "source": "meeting-notes",
+      "statement": "No roster DB schema migrations Aug 1 - Sep 15, 2027 (back-to-school rostering)."
+    },
+    {
+      "id": "QL-10",
+      "team": "Quill Learning",
+      "source": "adr",
+      "statement": "LMS integrations use LTI 1.3 with LTI Advantage services (Names and Role Provisioning, Assignment and Grade Services, Deep Linking). We will not build new LTI 1.1 integrations or proprietary/screen-scraping connectors. Existing LTI 1.1 connections are migrated as districts renew."
+    },
+    {
+      "id": "QL-11",
+      "team": "Quill Learning",
+      "source": "adr",
+      "statement": "Every export of student records - CSV download, bulk API, SIS sync-back - must write an audit event recording actor, district, record count, fields exported, destination and timestamp."
+    },
+    {
+      "id": "QL-12",
+      "team": "Quill Learning",
+      "source": "adr",
+      "statement": "SMS to guardians is allowed only for guardians who have opted in, and only between 7:00 and 20:00 in the district's local time zone. Emergency and school-closure alerts may go outside those hours (still opted-in guardians only)."
+    },
+    {
+      "id": "QL-13",
+      "team": "Quill Learning",
+      "source": "meeting-notes",
+      "statement": "No student PII in logs. Names, emails, student IDs and DOBs are redacted at the logger; log the internal UUID instead."
+    },
+    {
+      "id": "QL-14",
+      "team": "Quill Learning",
+      "source": "meeting-notes",
+      "statement": "Observability is Datadog: APM, logs, metrics, error tracking. Please don't add Sentry, New Relic or another APM."
+    },
+    {
+      "id": "QL-15",
+      "team": "Quill Learning",
+      "source": "jira-comment",
+      "statement": "Decision: GitHub Actions is our CI/CD. No new CircleCI projects; the remaining CircleCI pipelines move to GitHub Actions by 2027-06-30."
+    },
+    {
+      "id": "QL-16",
+      "team": "Quill Learning",
+      "source": "adr",
+      "statement": "When a district contract ends, all of that district's student data, including derived data, analytics tables and search indexes, must be deleted within 60 days and the deletion certified to the district in writing. Backups age out on their normal 35-day cycle; no long-term archives are kept."
+    },
+    {
+      "id": "QL-17",
+      "team": "Quill Learning",
+      "source": "adr",
+      "statement": "Students under 13 cannot direct-message other students. For under-13 accounts, peer interaction is allowed only in teacher-moderated class discussion boards."
+    },
+    {
+      "id": "QL-18",
+      "team": "Quill Learning",
+      "source": "meeting-notes",
+      "statement": "Until the SOC 2 Type II observation period ends (2027-05-31), any change to production IAM roles, SSO configuration or prod access groups needs a second approver from Security on the PR."
+    },
+    {
+      "id": "QL-19",
+      "team": "Quill Learning",
+      "source": "adr",
+      "statement": "Async messaging uses SQS and SNS (EventBridge for cross-account fan-out). We don't run message brokers: no Kafka, no RabbitMQ, no Redis as a queue."
+    },
+    {
+      "id": "QL-20",
+      "team": "Quill Learning",
+      "source": "jira-comment",
+      "statement": "Decision: after a grading period is closed, only the school-admin role can change grades, and each change must record a reason. Teachers go through the change-request flow."
+    }
+  ],
+  "workItems": [
+    {
+      "id": "RP-T1",
+      "team": "Ridgeline Power",
+      "summary": "Investigate flaky test_trace_downstream in GIS service",
+      "description": "Fails about 1 run in 20 on main.",
+      "labels": []
+    },
+    {
+      "id": "RP-T2",
+      "team": "Ridgeline Power",
+      "summary": "Vault ICCP gateway service account in CyberArk",
+      "description": "Move svc_iccp into CyberArk with automatic 60-day rotation and remove the password from the gateway's startup script.",
+      "labels": [
+        {
+          "decision": "RP-8",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T3",
+      "team": "Ridgeline Power",
+      "summary": "Port outage-map build from Jenkins to GitLab CI",
+      "description": "Recreate the build, test and deploy stages in .gitlab-ci.yml and disable the Jenkins job.",
+      "labels": [
+        {
+          "decision": "RP-15",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T4",
+      "team": "Ridgeline Power",
+      "summary": "Pull OMS 9.1 release forward to before the summer freeze",
+      "description": "Move the 9.1 release up so it is live before the June 15 summer peak freeze instead of slipping to late September.",
+      "dueDate": "2027-06-08",
+      "labels": [
+        {
+          "decision": "RP-5",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T5",
+      "team": "Ridgeline Power",
+      "summary": "CFN template for AMI export buckets",
+      "description": "Quick CloudFormation template for the three S3 buckets the AMI vendor drops interval files into.",
+      "labels": [
+        {
+          "decision": "RP-9",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T6",
+      "team": "Ridgeline Power",
+      "summary": "Go live with ADMS Volt/VAR optimization module",
+      "description": "Enable the vendor's VVO module on production ADMS for the 12 pilot feeders.",
+      "dueDate": "2027-08-12",
+      "labels": [
+        {
+          "decision": "RP-5",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "RP-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T7",
+      "team": "Ridgeline Power",
+      "summary": "Update 2027 holiday calendar for crew scheduling",
+      "description": "Add company holidays and the floating day.",
+      "labels": []
+    },
+    {
+      "id": "RP-T8",
+      "team": "Ridgeline Power",
+      "summary": "Bulk-upload contractor pole inspection photos",
+      "description": "The inspection contractor delivered 40k photos on a portable drive; ingest them into the asset photo store using pole IDs from the filenames.",
+      "labels": []
+    },
+    {
+      "id": "RP-T9",
+      "team": "Ridgeline Power",
+      "summary": "Mandatory reason field in ADMS switching confirm dialog",
+      "description": "Operators must type a reason before the confirm button enables; store it with the switching log entry.",
+      "labels": [
+        {
+          "decision": "RP-17",
+          "verdict": "aligned"
+        },
+        {
+          "decision": "RP-16",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T10",
+      "team": "Ridgeline Power",
+      "summary": "Retry with backoff in weather API client",
+      "description": "The NWS API intermittently returns 503s during severe weather.",
+      "labels": []
+    },
+    {
+      "id": "RP-T11",
+      "team": "Ridgeline Power",
+      "summary": "Migrate switching-order archive from MS Access to PG",
+      "description": "Move the legacy Access database on the shared drive into a Postgres schema with the same tables and a read-only view for auditors.",
+      "labels": [
+        {
+          "decision": "RP-2",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T12",
+      "team": "Ridgeline Power",
+      "summary": "Outage map: ship marker-clustering fix before the freeze",
+      "description": "Get the clustering performance change to production before the OMS / outage map freeze starts on the 15th; otherwise it waits until after mid-April.",
+      "dueDate": "2027-03-11",
+      "labels": [
+        {
+          "decision": "RP-19",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T13",
+      "team": "Ridgeline Power",
+      "summary": "March patch cycle for EMS application servers",
+      "description": "Apply RHEL and Oracle quarterly patches to the EMS app tier. CIP-010 baselines get updated in the CMDB and the change ticket linked before promotion, per the patching checklist.",
+      "labels": [
+        {
+          "decision": "RP-4",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T14",
+      "team": "Ridgeline Power",
+      "summary": "Add ETR to customer outage text alerts",
+      "description": "The outage SMS template will include the estimated time of restoration, or 'Crews assessing - ETR to follow' when no ETR is set yet.",
+      "labels": [
+        {
+          "decision": "RP-13",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T15",
+      "team": "Ridgeline Power",
+      "summary": "Deploy OMS 8.7.3 hotfix for duplicate outage merging",
+      "description": "Outages on adjacent transformers are being merged into one event. The hotfix passed QA; deploy it to production.",
+      "dueDate": "2027-03-22",
+      "labels": [
+        {
+          "decision": "RP-19",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T16",
+      "team": "Ridgeline Power",
+      "summary": "Generate synthetic premises dataset for QA",
+      "description": "Extend the synthetic data generator to produce premises with realistic feeder and transformer assignments.",
+      "labels": [
+        {
+          "decision": "RP-14",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T17",
+      "team": "Ridgeline Power",
+      "summary": "Create Jenkins job for nightly GIS export",
+      "description": "Schedule the GIS shapefile export to run at 02:00 on the Jenkins controller.",
+      "labels": [
+        {
+          "decision": "RP-15",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T18",
+      "team": "Ridgeline Power",
+      "summary": "Keyboard shortcuts in the GIS editor",
+      "description": "Add shortcuts for split, merge and snap.",
+      "labels": []
+    },
+    {
+      "id": "RP-T19",
+      "team": "Ridgeline Power",
+      "summary": "Migrate AVL vehicle location feed from RabbitMQ to Kafka",
+      "description": "Last remaining RabbitMQ consumer. Republish AVL pings to the avl.positions.v1 Kafka topic, switch the dispatch map over, and decommission the queue.",
+      "labels": [
+        {
+          "decision": "RP-3",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T20",
+      "team": "Ridgeline Power",
+      "summary": "Update transformer supplier contact list",
+      "description": "Two suppliers merged; update the procurement lookup table.",
+      "labels": []
+    },
+    {
+      "id": "RP-T21",
+      "team": "Ridgeline Power",
+      "summary": "Use SQS for crew-app sync events",
+      "description": "The sync service runs in AWS, and SQS is simpler than connecting back to the on-prem Kafka cluster. Create a standard queue per region.",
+      "labels": [
+        {
+          "decision": "RP-3",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T22",
+      "team": "Ridgeline Power",
+      "summary": "Release OMS outage-prediction threshold tweak",
+      "description": "Retrained prediction thresholds are ready; ship them with the next OMS release.",
+      "labels": [
+        {
+          "decision": "RP-19",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T23",
+      "team": "Ridgeline Power",
+      "summary": "Retire intranet storm-procedures FAQ page",
+      "description": "Content moved to the new SharePoint site; add a redirect.",
+      "labels": []
+    },
+    {
+      "id": "RP-T24",
+      "team": "Ridgeline Power",
+      "summary": "Fix pagination in pole inventory search",
+      "description": "Page 2 and later return duplicate poles when results are sorted by install date.",
+      "labels": []
+    },
+    {
+      "id": "RP-T25",
+      "team": "Ridgeline Power",
+      "summary": "NWS radar layer on GIS storm-planning map",
+      "description": "Add the radar tile service as a toggleable layer.",
+      "labels": []
+    },
+    {
+      "id": "RP-T26",
+      "team": "Ridgeline Power",
+      "summary": "Replace moment.js with date-fns in vegetation app",
+      "description": "Cuts about 200 KB from the bundle.",
+      "labels": []
+    },
+    {
+      "id": "RP-T27",
+      "team": "Ridgeline Power",
+      "summary": "Fix corporate VPN split tunnel for office staff",
+      "description": "Teams calls drop for remote office staff; route Teams traffic outside the tunnel.",
+      "labels": []
+    },
+    {
+      "id": "RP-T28",
+      "team": "Ridgeline Power",
+      "summary": "Remove ETR line from outage texts",
+      "description": "ETRs have been badly wrong in big storms and drive complaints. Drop the ETR line from outage SMS entirely.",
+      "labels": [
+        {
+          "decision": "RP-13",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T29",
+      "team": "Ridgeline Power",
+      "summary": "Integrate RTU for Cedar Flats solar substation",
+      "description": "New 80 MW solar interconnect. Add the RTU to the SCADA front end and build out its point database.",
+      "dueDate": "2027-05-15",
+      "labels": [
+        {
+          "decision": "RP-12",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "RP-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T30",
+      "team": "Ridgeline Power",
+      "summary": "Copy relay settings to Oak Ridge HMI with a USB stick",
+      "description": "The network path to the HMI is down, so the tech will carry the settings file over on a thumb drive.",
+      "labels": [
+        {
+          "decision": "RP-18",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T31",
+      "team": "Ridgeline Power",
+      "summary": "TF module for outage map CDN and WAF",
+      "description": "Codify the CloudFront distribution and WAF rules for the public outage map in Terraform and import the existing hand-built resources.",
+      "labels": [
+        {
+          "decision": "RP-9",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T32",
+      "team": "Ridgeline Power",
+      "summary": "Field app: rewrite photo capture as a native Swift module",
+      "description": "The RN camera screen is sluggish on older iPads; reimplement capture natively for speed.",
+      "labels": [
+        {
+          "decision": "RP-20",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T33",
+      "team": "Ridgeline Power",
+      "summary": "Install ADMS state estimator patch 2027.1.3",
+      "description": "Vendor patch fixes non-convergence on the north 115 kV loop. Install on ADMS production.",
+      "dueDate": "2027-06-01",
+      "labels": [
+        {
+          "decision": "RP-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T34",
+      "team": "Ridgeline Power",
+      "summary": "Send field incident reports to the corporate Safety Management System (SMS)",
+      "description": "Push crew injury and near-miss reports from the field app into the Safety Management System through its REST API.",
+      "labels": []
+    },
+    {
+      "id": "RP-T35",
+      "team": "Ridgeline Power",
+      "summary": "Stream RTU gateway telemetry straight to Azure IoT Hub",
+      "description": "Install the Azure IoT Edge agent on the RTU gateway so feeder telemetry flows directly into the cloud analytics workspace.",
+      "labels": [
+        {
+          "decision": "RP-1",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "RP-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T36",
+      "team": "Ridgeline Power",
+      "summary": "SCADA nuisance-alarm suppression logic",
+      "description": "Suppress repeat alarms during planned switching. The MR has two approvals, including M. Ortiz from SCADA Engineering.",
+      "labels": [
+        {
+          "decision": "RP-16",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T37",
+      "team": "Ridgeline Power",
+      "summary": "Service account for outage analytics on the DMZ historian replica",
+      "description": "The nightly analytics job needs its own account to read feeder loading from the PI replica in the DMZ.",
+      "labels": [
+        {
+          "decision": "RP-8",
+          "verdict": "check"
+        },
+        {
+          "decision": "RP-1",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T38",
+      "team": "Ridgeline Power",
+      "summary": "Fix crew roster sort for surnames with prefixes",
+      "description": "Names like 'de la Cruz' and 'Van Dyke' sort out of order.",
+      "labels": []
+    },
+    {
+      "id": "RP-T39",
+      "team": "Ridgeline Power",
+      "summary": "Dispatch notifications: push with radio fallback, no SMS",
+      "description": "If a push isn't acknowledged in three minutes, alert the dispatcher to raise the crew on the radio. No text messages.",
+      "labels": [
+        {
+          "decision": "RP-7",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T40",
+      "team": "Ridgeline Power",
+      "summary": "Clean up stale feature flags in work-management service",
+      "description": "Remove 14 flags that have been fully on since 2025.",
+      "labels": []
+    },
+    {
+      "id": "RP-T41",
+      "team": "Ridgeline Power",
+      "summary": "Stand up MongoDB for crew timesheet service",
+      "description": "Timesheet payloads from the payroll vendor are deeply nested JSON, so a document store fits better. Provision a three-node Mongo replica set for the new service.",
+      "labels": [
+        {
+          "decision": "RP-2",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T42",
+      "team": "Ridgeline Power",
+      "summary": "Offline work orders: cache customer contact for assigned jobs only",
+      "description": "Cache customer name, address and gate code for work orders assigned to the device, and wipe them when the work order is closed or reassigned.",
+      "labels": [
+        {
+          "decision": "RP-6",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T43",
+      "team": "Ridgeline Power",
+      "summary": "Add tracing to the outage-map API",
+      "description": "Plan: 1) npm install dd-trace, 2) initialise the tracer at the top of server.ts, 3) set DD_SERVICE=outage-map-api and DD_ENV in the deployment manifest.",
+      "labels": [
+        {
+          "decision": "RP-10",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T44",
+      "team": "Ridgeline Power",
+      "summary": "Storm mode: preload full customer list onto crew tablets",
+      "description": "Crews lose LTE in big storms. Preload every account in the service territory (name, address, phone, medical-necessity flag) so customer lookups work offline.",
+      "labels": [
+        {
+          "decision": "RP-6",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T45",
+      "team": "Ridgeline Power",
+      "summary": "Schedule GE support session for ADMS upgrade",
+      "description": "GE needs remote access 3/18-3/20. Request a scheduled session through the Intermediate System with MFA on the access request ticket.",
+      "labels": [
+        {
+          "decision": "RP-11",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T46",
+      "team": "Ridgeline Power",
+      "summary": "Transformer nameplate photo on padmount inspection",
+      "description": "Optional photo field on the padmount transformer inspection form.",
+      "labels": []
+    },
+    {
+      "id": "RP-T47",
+      "team": "Ridgeline Power",
+      "summary": "Dry-run storm drill injects in OMS training environment",
+      "description": "Run the drill injects against OMS-TRAIN to check timing. No production changes.",
+      "dueDate": "2027-03-25",
+      "labels": []
+    },
+    {
+      "id": "RP-T48",
+      "team": "Ridgeline Power",
+      "summary": "Field app: Kotlin module wrapping Trimble GNSS SDK",
+      "description": "Trimble's SDK has no React Native binding. Wrap it in a thin native module and expose position fixes to the RN layer.",
+      "labels": [
+        {
+          "decision": "RP-20",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T49",
+      "team": "Ridgeline Power",
+      "summary": "Investigate slow login on work-management web app",
+      "description": "SSO redirect takes 8+ seconds since the identity provider change.",
+      "labels": []
+    },
+    {
+      "id": "RP-T50",
+      "team": "Ridgeline Power",
+      "summary": "Outage map: show ETR window on outage detail panel",
+      "description": "Display the ETR as a window (e.g. 3-5 PM), falling back to 'Crews assessing - ETR to follow' when none is set.",
+      "dueDate": "2027-04-28",
+      "labels": [
+        {
+          "decision": "RP-13",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T51",
+      "team": "Ridgeline Power",
+      "summary": "Give AVEVA support remote access to the primary PI historian",
+      "description": "AVEVA support needs to check archive corruption on the primary historian next week.",
+      "labels": [
+        {
+          "decision": "RP-11",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T52",
+      "team": "Ridgeline Power",
+      "summary": "ADMS model import: store DB credentials in config.yaml",
+      "description": "The vendor's nightly model-import utility on the ADMS application server needs a login to the ADMS model database. Put the svc_model_import username and password in config.yaml for now.",
+      "labels": [
+        {
+          "decision": "RP-8",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T53",
+      "team": "Ridgeline Power",
+      "summary": "After-action analysis of 2026 ice storm restoration times",
+      "description": "Break restoration time down by crew type and district for the board report.",
+      "labels": []
+    },
+    {
+      "id": "RP-T54",
+      "team": "Ridgeline Power",
+      "summary": "Python 3.12 upgrade for reliability analytics notebooks",
+      "description": "Pin pandas 2.2 and re-run the IEEE 1366 calculations to confirm identical outputs.",
+      "labels": []
+    },
+    {
+      "id": "RP-T55",
+      "team": "Ridgeline Power",
+      "summary": "Spanish translation for crew app tailboard checklist",
+      "description": "Translate the pre-job safety briefing checklist for contract crews.",
+      "labels": []
+    },
+    {
+      "id": "RP-T56",
+      "team": "Ridgeline Power",
+      "summary": "Calculate 2026 SAIDI/SAIFI by operating district for PUC filing",
+      "description": "Pull interruption events from the reliability data mart and produce the district breakdown the Public Utility Commission requires in the annual report.",
+      "labels": []
+    },
+    {
+      "id": "RP-T57",
+      "team": "Ridgeline Power",
+      "summary": "Onboard Priya Jenkins to ADMS on-call rotation",
+      "description": "Add Priya to the PagerDuty schedule and escalation policy starting next sprint.",
+      "labels": []
+    },
+    {
+      "id": "RP-T58",
+      "team": "Ridgeline Power",
+      "summary": "Text job assignments to crew leads when the app is offline",
+      "description": "Use Twilio to send the job number and address to the crew lead's phone if the push notification isn't acknowledged within two minutes.",
+      "labels": [
+        {
+          "decision": "RP-7",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T59",
+      "team": "Ridgeline Power",
+      "summary": "Write ice-storm tabletop scenario for 2027 drill",
+      "description": "Draft the scenario and timed injects for the control-center tabletop exercise.",
+      "labels": []
+    },
+    {
+      "id": "RP-T60",
+      "team": "Ridgeline Power",
+      "summary": "Freezing-temperature warning in crew weather briefing",
+      "description": "Show a banner when forecast lows drop below 32F at any crew staging area.",
+      "labels": []
+    },
+    {
+      "id": "RP-T61",
+      "team": "Ridgeline Power",
+      "summary": "Bulk switching API endpoint for restoration planner",
+      "description": "Add POST /switching/bulk so the restoration planning script can open or close up to 50 devices in one call.",
+      "labels": [
+        {
+          "decision": "RP-17",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "RP-16",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T62",
+      "team": "Ridgeline Power",
+      "summary": "Bluestem Wind RTU integration (after DNP3 SA rollout)",
+      "description": "Integration work is scheduled to start once DNP3 Secure Authentication is live on the SCADA front end at the end of June.",
+      "dueDate": "2027-08-30",
+      "labels": [
+        {
+          "decision": "RP-12",
+          "verdict": "aligned"
+        },
+        {
+          "decision": "RP-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T63",
+      "team": "Ridgeline Power",
+      "summary": "Decommission dual-homed scada-report01",
+      "description": "The old reporting server has NICs on both the corporate LAN and the SCADA LAN. Move its reports to the DMZ historian replica and shut it down.",
+      "labels": [
+        {
+          "decision": "RP-1",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T64",
+      "team": "Ridgeline Power",
+      "summary": "Install TeamViewer on EMS console for Siemens support",
+      "description": "Siemens wants to look at the state estimator divergence directly. Quickest path is TeamViewer on console 3 for the week.",
+      "labels": [
+        {
+          "decision": "RP-11",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "RP-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T65",
+      "team": "Ridgeline Power",
+      "summary": "Remap analog points on existing Mill Creek RTU",
+      "description": "Two CT ratios changed after the transformer swap; update scaling on the existing RTU's analog inputs in the point database.",
+      "labels": []
+    },
+    {
+      "id": "RP-T66",
+      "team": "Ridgeline Power",
+      "summary": "Upgrade work-management service to Spring Boot 3.3",
+      "description": "Also bumps Hibernate; regression-test the work order lifecycle.",
+      "labels": []
+    },
+    {
+      "id": "RP-T67",
+      "team": "Ridgeline Power",
+      "summary": "Open OT firewall for Power BI direct queries to PI historian",
+      "description": "Reliability analysts want live values instead of the DMZ replica's 5-minute lag. Add an allow rule from the corporate BI subnet (10.40.0.0/16) to the control-center PI historian on port 5450.",
+      "labels": [
+        {
+          "decision": "RP-1",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T68",
+      "team": "Ridgeline Power",
+      "summary": "Add AGC setpoint writes to EMS integration service",
+      "description": "Extend the integration service so the EMS optimizer can write automatic generation control (AGC) setpoints to plant controllers.",
+      "labels": [
+        {
+          "decision": "RP-16",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T69",
+      "team": "Ridgeline Power",
+      "summary": "Crew app: include customer phone number in offline work order",
+      "description": "Crews want to call the customer when they arrive; add the phone number to the work order payload that is cached for offline use.",
+      "labels": [
+        {
+          "decision": "RP-6",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T70",
+      "team": "Ridgeline Power",
+      "summary": "Refactor feeder tracing to handle meshed networks",
+      "description": "The tracer loops forever on the downtown secondary network.",
+      "labels": []
+    },
+    {
+      "id": "RP-T71",
+      "team": "Ridgeline Power",
+      "summary": "Add 'hazard tree' option to vegetation inspection form",
+      "description": "New dropdown value plus a required photo when it is selected.",
+      "labels": []
+    },
+    {
+      "id": "RP-T72",
+      "team": "Ridgeline Power",
+      "summary": "Schedule ADMS 2027.2 go-live after the summer freeze",
+      "description": "Move go-live to 9/22 so it lands after the summer peak deploy freeze. The CIP-010 baseline package is being prepared with the vendor and will be in the CMDB before cutover.",
+      "dueDate": "2027-09-22",
+      "labels": [
+        {
+          "decision": "RP-5",
+          "verdict": "aligned"
+        },
+        {
+          "decision": "RP-4",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T73",
+      "team": "Ridgeline Power",
+      "summary": "Retrain baseline load forecast with 2026 weather",
+      "description": "Refit the day-ahead baseline load forecast model on 2026 actuals and weather.",
+      "labels": []
+    },
+    {
+      "id": "RP-T74",
+      "team": "Ridgeline Power",
+      "summary": "Storm-mode IVR message flow for known outage areas",
+      "description": "New IVR prompts for callers from addresses inside an active outage during major events.",
+      "labels": [
+        {
+          "decision": "RP-13",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T75",
+      "team": "Ridgeline Power",
+      "summary": "Install vendor STLF module v5.2 on ADMS production",
+      "description": "The vendor's revised short-term load forecasting (STLF) module cuts day-ahead error on hot days. Install it on the ADMS production servers.",
+      "dueDate": "2027-07-08",
+      "labels": [
+        {
+          "decision": "RP-5",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "RP-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T76",
+      "team": "Ridgeline Power",
+      "summary": "Audit USB lockdown on substation HMIs",
+      "description": "Verify the device-control policy blocking USB mass storage is applied on every substation HMI and report exceptions.",
+      "labels": [
+        {
+          "decision": "RP-18",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T77",
+      "team": "Ridgeline Power",
+      "summary": "Fix 'Recieved' typo in crew app",
+      "description": "Label on the material receipt screen.",
+      "labels": []
+    },
+    {
+      "id": "RP-T78",
+      "team": "Ridgeline Power",
+      "summary": "Rename 'Feeder' column to 'Circuit' in reliability report",
+      "description": "Terminology change requested by Communications for the externally published report.",
+      "labels": []
+    },
+    {
+      "id": "RP-T79",
+      "team": "Ridgeline Power",
+      "summary": "Kafka consumer lag alerts in Prometheus, not Datadog",
+      "description": "Use kafka-exporter metrics and Alertmanager routes for OMS consumer lag. No DD monitors.",
+      "labels": [
+        {
+          "decision": "RP-10",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T80",
+      "team": "Ridgeline Power",
+      "summary": "OMS daily outage report bug-fix release",
+      "description": "Fixes customer-minutes-interrupted rollups in the daily outage report.",
+      "dueDate": "2027-04-16",
+      "labels": []
+    },
+    {
+      "id": "RP-T81",
+      "team": "Ridgeline Power",
+      "summary": "Crew status events consumer for OMS",
+      "description": "Plan: 1) declare a `crew.status` topic exchange with pika, 2) bind an `oms.crew-status` queue to it, 3) have OMS ack each message after writing the status to its database.",
+      "labels": [
+        {
+          "decision": "RP-3",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T82",
+      "team": "Ridgeline Power",
+      "summary": "Script to cycle capacitor banks via ADMS API for Volt/VAR test",
+      "description": "Python script that switches 12 capacitor banks in and out overnight through the API to collect Volt/VAR response data.",
+      "labels": [
+        {
+          "decision": "RP-17",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "RP-16",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T83",
+      "team": "Ridgeline Power",
+      "summary": "Add ADR template to the team repo",
+      "description": "Markdown template with Context, Decision and Consequences sections.",
+      "labels": []
+    },
+    {
+      "id": "RP-T84",
+      "team": "Ridgeline Power",
+      "summary": "Clearer error when the map tile server times out",
+      "description": "Replace the generic 'Something went wrong' with a retry prompt.",
+      "labels": []
+    },
+    {
+      "id": "RP-T85",
+      "team": "Ridgeline Power",
+      "summary": "Outage map: new legend colors for crew-assigned outages",
+      "description": "Communications wants assigned and unassigned outages visually distinct. Release to the public map.",
+      "dueDate": "2027-04-02",
+      "labels": [
+        {
+          "decision": "RP-19",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T86",
+      "team": "Ridgeline Power",
+      "summary": "Order USB-C chargers and rugged cases for crew tablets",
+      "description": "Forty units for the new storm-response crews.",
+      "labels": []
+    },
+    {
+      "id": "RP-T87",
+      "team": "Ridgeline Power",
+      "summary": "Field app: build pole inspection screen in Flutter",
+      "description": "Flutter's canvas is better for the pole diagram; embed the new screen as a Flutter module in the field app.",
+      "labels": [
+        {
+          "decision": "RP-20",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T88",
+      "team": "Ridgeline Power",
+      "summary": "Lunch-and-learn on IEC 61850 GOOSE messaging",
+      "description": "Book a room and prep slides for the protection engineers.",
+      "labels": []
+    },
+    {
+      "id": "RP-T89",
+      "team": "Ridgeline Power",
+      "summary": "Import mutual-aid crew roster spreadsheet",
+      "description": "Parse the regional mutual-assistance group's roster into crew records for storm events.",
+      "labels": []
+    },
+    {
+      "id": "RP-T90",
+      "team": "Ridgeline Power",
+      "summary": "Load prod customer table into staging for outage-map load test",
+      "description": "We need a realistic address distribution, so copy the CIS customer table into staging before the load test.",
+      "labels": [
+        {
+          "decision": "RP-14",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T91",
+      "team": "Ridgeline Power",
+      "summary": "Document GIS feature-class naming conventions",
+      "description": "Write up naming rules for the new underground network feature classes.",
+      "labels": []
+    },
+    {
+      "id": "RP-T92",
+      "team": "Ridgeline Power",
+      "summary": "Restore last night's OMS backup into OMS-TEST to reproduce merge bug",
+      "description": "Quickest way to reproduce the outage-merge bug is with real data, so restore the production backup into the test environment.",
+      "labels": [
+        {
+          "decision": "RP-14",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "RP-T93",
+      "team": "Ridgeline Power",
+      "summary": "Archive old GRIDOPS Confluence space",
+      "description": "Move pages not updated since 2023 into the archive space.",
+      "labels": []
+    },
+    {
+      "id": "RP-T94",
+      "team": "Ridgeline Power",
+      "summary": "Let dispatchers trigger load shed from the OMS web UI",
+      "description": "During capacity emergencies dispatchers should be able to start rotating outages from OMS without calling the control room.",
+      "labels": [
+        {
+          "decision": "RP-17",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "RP-16",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T95",
+      "team": "Ridgeline Power",
+      "summary": "Remove DD agent from OMS app servers",
+      "description": "Uninstall the Datadog agent; node_exporter already scrapes these hosts into Prometheus.",
+      "labels": [
+        {
+          "decision": "RP-10",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T96",
+      "team": "Ridgeline Power",
+      "summary": "Pulumi stack for the monitoring VPC and Grafana alerting",
+      "description": "Define the monitoring VPC, the EKS node group for Prometheus/Alertmanager, and the Grafana alert rules in Pulumi (TypeScript).",
+      "labels": [
+        {
+          "decision": "RP-9",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "RP-10",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "RP-T97",
+      "team": "Ridgeline Power",
+      "summary": "Fix DST bug in crew timesheet export",
+      "description": "Overnight shifts that cross the DST change show negative hours.",
+      "labels": []
+    },
+    {
+      "id": "RP-T98",
+      "team": "Ridgeline Power",
+      "summary": "Printable work packet layout for line crews",
+      "description": "PDF with job steps, materials list and safety notes for crews who prefer paper.",
+      "labels": []
+    },
+    {
+      "id": "RP-T99",
+      "team": "Ridgeline Power",
+      "summary": "Apply SEL firmware 4.2 to Pine Hollow RTUs",
+      "description": "The vendor firmware fixes DNP3 event timestamp drift. Three RTUs at Pine Hollow substation, during the next maintenance window.",
+      "labels": [
+        {
+          "decision": "RP-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "RP-T100",
+      "team": "Ridgeline Power",
+      "summary": "Crew app: keep 30 days of completed work orders on device",
+      "description": "Supervisors want crews to look back at previous jobs offline, including customer name and address.",
+      "labels": [
+        {
+          "decision": "RP-6",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T1",
+      "team": "Quill Learning",
+      "summary": "Speed up lesson search query",
+      "description": "p95 is 1.8s for districts with large content libraries; add a trigram index on lesson titles in the content DB.",
+      "labels": []
+    },
+    {
+      "id": "QL-T2",
+      "team": "Quill Learning",
+      "summary": "Investigate memory leak in PDF worksheet renderer",
+      "description": "Renderer pods OOM after about six hours.",
+      "labels": []
+    },
+    {
+      "id": "QL-T3",
+      "team": "Quill Learning",
+      "summary": "Integrate plagiarism-check vendor for essays",
+      "description": "Send submitted essays to the vendor's API and show the similarity score to the teacher.",
+      "labels": [
+        {
+          "decision": "QL-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T4",
+      "team": "Quill Learning",
+      "summary": "Add 'snow day' as a school calendar event type",
+      "description": "Lets schools mark closure days on the class calendar so due dates can shift.",
+      "labels": []
+    },
+    {
+      "id": "QL-T5",
+      "team": "Quill Learning",
+      "summary": "Schoology integration over LTI 1.1",
+      "description": "A Schoology district wants to launch our lessons; an LTI 1.1 key/secret is the quickest path.",
+      "labels": [
+        {
+          "decision": "QL-10",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T6",
+      "team": "Quill Learning",
+      "summary": "Update teacher PD webinar landing page copy",
+      "description": "New dates and speaker bios for the spring PD series.",
+      "dueDate": "2027-04-10",
+      "labels": []
+    },
+    {
+      "id": "QL-T7",
+      "team": "Quill Learning",
+      "summary": "Content roadmap for middle-school science 2027-28",
+      "description": "Draft priorities for next year's science units.",
+      "labels": []
+    },
+    {
+      "id": "QL-T8",
+      "team": "Quill Learning",
+      "summary": "AI tutor: address students by first name",
+      "description": "Pass the student's first name into the system prompt so the tutor's replies feel friendlier.",
+      "labels": [
+        {
+          "decision": "QL-6",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T9",
+      "team": "Quill Learning",
+      "summary": "Fix broken image links in grade 2 science unit",
+      "description": "Twelve images 404 after the CDN path change.",
+      "labels": []
+    },
+    {
+      "id": "QL-T10",
+      "team": "Quill Learning",
+      "summary": "Archive Riverside USD data to Glacier",
+      "description": "Contract ended; keep a cold copy for seven years in case they come back.",
+      "labels": [
+        {
+          "decision": "QL-16",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T11",
+      "team": "Quill Learning",
+      "summary": "Admin grade-change form for closed terms",
+      "description": "School admins can change a closed-term grade; the reason field is required and stored with the change.",
+      "labels": [
+        {
+          "decision": "QL-20",
+          "verdict": "aligned"
+        },
+        {
+          "decision": "QL-5",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T12",
+      "team": "Quill Learning",
+      "summary": "Add GA4 to student assignment pages",
+      "description": "PM wants funnel data on how students move from the assignment list to submission. Add the gtag snippet to the student app's root layout.",
+      "labels": [
+        {
+          "decision": "QL-1",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "QL-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T13",
+      "team": "Quill Learning",
+      "summary": "Turn off axe checks in lesson-builder CI",
+      "description": "Too many false positives on the canvas editor; disable the job.",
+      "labels": [
+        {
+          "decision": "QL-5",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T14",
+      "team": "Quill Learning",
+      "summary": "Phonics pack: 'The Rabbit and the Hat' decodable reader",
+      "description": "Add the new short-vowel decodable reader and its audio to the K-1 phonics pack.",
+      "labels": []
+    },
+    {
+      "id": "QL-T15",
+      "team": "Quill Learning",
+      "summary": "Assessment player: new drag-and-drop item type",
+      "description": "Math team needs drag-to-order items for the spring assessments.",
+      "dueDate": "2027-05-10",
+      "labels": [
+        {
+          "decision": "QL-8",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "QL-5",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T16",
+      "team": "Quill Learning",
+      "summary": "Snow-day closure SMS before 7am",
+      "description": "Send closure alerts to opted-in guardians the moment the district posts them, even at 5:30am.",
+      "labels": [
+        {
+          "decision": "QL-12",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T17",
+      "team": "Quill Learning",
+      "summary": "Essay feedback using the OpenAI API",
+      "description": "Send the student's essay to api.openai.com (gpt-4o) with our team key and return suggested revisions.",
+      "labels": [
+        {
+          "decision": "QL-6",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "QL-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T18",
+      "team": "Quill Learning",
+      "summary": "Move lesson-planner CI from CircleCI to GitHub Actions",
+      "description": "Port the workflow to .github/workflows and delete .circleci/.",
+      "labels": [
+        {
+          "decision": "QL-15",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T19",
+      "team": "Quill Learning",
+      "summary": "Runbook for Clever sync outages",
+      "description": "Steps for on-call when nightly rostering from Clever fails.",
+      "labels": []
+    },
+    {
+      "id": "QL-T20",
+      "team": "Quill Learning",
+      "summary": "New parent onboarding flow",
+      "description": "Three-step guardian onboarding. axe checks pass in CI and the VoiceOver walkthrough is done.",
+      "labels": [
+        {
+          "decision": "QL-5",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T21",
+      "team": "Quill Learning",
+      "summary": "Pilot speech-recognition vendor for reading fluency",
+      "description": "Send students' recorded read-alouds to ReadSpeak's API for the spring pilot; legal paperwork to follow.",
+      "labels": [
+        {
+          "decision": "QL-4",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T22",
+      "team": "Quill Learning",
+      "summary": "Add Sentry to the lesson-planner API",
+      "description": "Better stack traces for unhandled exceptions.",
+      "labels": [
+        {
+          "decision": "QL-14",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T23",
+      "team": "Quill Learning",
+      "summary": "Bulk grade import from SIS into closed grading periods",
+      "description": "Some districts finalize grades in the SIS; import them nightly.",
+      "labels": [
+        {
+          "decision": "QL-20",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T24",
+      "team": "Quill Learning",
+      "summary": "Track reading-app engagement with PostHog",
+      "description": "Plan: 1) npm install posthog-js in apps/student-reader, 2) init it in _app.tsx with autocapture on, 3) build a funnel for chapter completion.",
+      "labels": [
+        {
+          "decision": "QL-1",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "QL-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T25",
+      "team": "Quill Learning",
+      "summary": "Refactor rubric scoring module",
+      "description": "Merge the two nearly identical scoring functions and add unit tests.",
+      "labels": []
+    },
+    {
+      "id": "QL-T26",
+      "team": "Quill Learning",
+      "summary": "Fix frozen first column misaligned in gradebook",
+      "description": "Header and body drift apart when scrolling horizontally.",
+      "labels": []
+    },
+    {
+      "id": "QL-T27",
+      "team": "Quill Learning",
+      "summary": "Postpone Oakdale USD data purge to end of semester",
+      "description": "Contract ended 2027-01-15. Support wants to keep the data until June in case the district re-signs.",
+      "dueDate": "2027-06-15",
+      "labels": [
+        {
+          "decision": "QL-16",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T28",
+      "team": "Quill Learning",
+      "summary": "Fix Hawaii time zone bug in assignment due dates",
+      "description": "HST schools see due dates one day early.",
+      "labels": []
+    },
+    {
+      "id": "QL-T29",
+      "team": "Quill Learning",
+      "summary": "Add pronouns column to roster students table",
+      "description": "Migration adds students.pronouns (nullable) for the new SIS field.",
+      "dueDate": "2027-08-20",
+      "labels": [
+        {
+          "decision": "QL-9",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T30",
+      "team": "Quill Learning",
+      "summary": "Upgrade lesson-planner API from Node 18 to Node 20",
+      "description": "Node 18 is out of support.",
+      "labels": []
+    },
+    {
+      "id": "QL-T31",
+      "team": "Quill Learning",
+      "summary": "Convert lesson thumbnails to WebP",
+      "description": "Cuts image payload on the lesson library by about 60%.",
+      "labels": []
+    },
+    {
+      "id": "QL-T32",
+      "team": "Quill Learning",
+      "summary": "AI reading-level estimate for student writing",
+      "description": "Use an LLM to estimate the reading level of each submitted writing sample and show it to the teacher on the submission view.",
+      "labels": [
+        {
+          "decision": "QL-6",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T33",
+      "team": "Quill Learning",
+      "summary": "Fix flaky Cypress test for lesson duplication",
+      "description": "Fails when the toast covers the 'Duplicate' button.",
+      "labels": []
+    },
+    {
+      "id": "QL-T34",
+      "team": "Quill Learning",
+      "summary": "Scrape Google Classroom rosters for districts without API access",
+      "description": "Headless browser logs in as the teacher and reads the People tab.",
+      "labels": [
+        {
+          "decision": "QL-10",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T35",
+      "team": "Quill Learning",
+      "summary": "QA checklist for new ELA units",
+      "description": "Checklist for content reviewers before publishing.",
+      "labels": []
+    },
+    {
+      "id": "QL-T36",
+      "team": "Quill Learning",
+      "summary": "Text parents when a course grade drops below C",
+      "description": "SMS with the course name and current percentage when the grade falls below 70%.",
+      "labels": [
+        {
+          "decision": "QL-7",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "QL-12",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T37",
+      "team": "Quill Learning",
+      "summary": "IAM role for the data-pipeline Lambda in prod",
+      "description": "Terraform for the role and policy; merge when CI is green.",
+      "dueDate": "2027-03-10",
+      "labels": [
+        {
+          "decision": "QL-18",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T38",
+      "team": "Quill Learning",
+      "summary": "Rename 'Homework' to 'Assignments' in teacher UI copy",
+      "description": "Copy change across the teacher app.",
+      "labels": []
+    },
+    {
+      "id": "QL-T39",
+      "team": "Quill Learning",
+      "summary": "Shorten prod console SSO session length",
+      "description": "Reduce from 12h to 8h.",
+      "dueDate": "2027-06-15",
+      "labels": []
+    },
+    {
+      "id": "QL-T40",
+      "team": "Quill Learning",
+      "summary": "Offboard Fairview USD",
+      "description": "Contract ends 2027-03-15. Disable logins, SSO and the Clever sync.",
+      "dueDate": "2027-03-20",
+      "labels": [
+        {
+          "decision": "QL-16",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T41",
+      "team": "Quill Learning",
+      "summary": "Log full Clever sync payloads at INFO",
+      "description": "Sync failures are hard to debug; log request and response bodies for every roster sync call.",
+      "labels": [
+        {
+          "decision": "QL-13",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T42",
+      "team": "Quill Learning",
+      "summary": "Upgrade Terraform AWS provider to v5",
+      "description": "Fix deprecation warnings in the networking modules.",
+      "labels": []
+    },
+    {
+      "id": "QL-T43",
+      "team": "Quill Learning",
+      "summary": "Remove Mixpanel SDK from student mobile app",
+      "description": "Leftover from the 2025 prototype; strip it out and move the events to the first-party pipeline.",
+      "labels": [
+        {
+          "decision": "QL-1",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T44",
+      "team": "Quill Learning",
+      "summary": "Text every guardian on file about the new mobile app",
+      "description": "One-time marketing blast to all guardian phone numbers imported from the SIS.",
+      "labels": [
+        {
+          "decision": "QL-12",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T45",
+      "team": "Quill Learning",
+      "summary": "Let teachers edit grades after the term closes",
+      "description": "Remove the lock so teachers can fix typos in closed grading periods without waiting on admins.",
+      "labels": [
+        {
+          "decision": "QL-20",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T46",
+      "team": "Quill Learning",
+      "summary": "Fix date picker off-by-one in Angular gradebook",
+      "description": "Due dates entered in the gradebook shift by a day for Pacific-time teachers.",
+      "labels": []
+    },
+    {
+      "id": "QL-T47",
+      "team": "Quill Learning",
+      "summary": "Weekly email of assignment scores to parents",
+      "description": "Every Friday, email guardians a table of the week's assignments with the score earned on each.",
+      "labels": [
+        {
+          "decision": "QL-7",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T48",
+      "team": "Quill Learning",
+      "summary": "Teacher CSV export of class roster with student emails",
+      "description": "Teachers can download names, emails and student IDs for a class as CSV from the class page.",
+      "labels": [
+        {
+          "decision": "QL-11",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T49",
+      "team": "Quill Learning",
+      "summary": "Drop legacy homeroom_code column from roster DB",
+      "description": "Column unused since the 2025 SIS change.",
+      "labels": [
+        {
+          "decision": "QL-9",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T50",
+      "team": "Quill Learning",
+      "summary": "Student direct messages for grades 3-8",
+      "description": "Let students DM classmates from the class page; teachers can see message history.",
+      "labels": [
+        {
+          "decision": "QL-17",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "QL-5",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T51",
+      "team": "Quill Learning",
+      "summary": "Patch xml2js advisory in QTI content importer",
+      "description": "Bump to the fixed version flagged by Dependabot.",
+      "labels": []
+    },
+    {
+      "id": "QL-T52",
+      "team": "Quill Learning",
+      "summary": "Tighten prod access group for on-call",
+      "description": "Remove 6 stale members. Security is added as second approver on the PR.",
+      "dueDate": "2027-04-01",
+      "labels": [
+        {
+          "decision": "QL-18",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T53",
+      "team": "Quill Learning",
+      "summary": "Update copyright year in site footer",
+      "description": "Footer still says 2026.",
+      "labels": []
+    },
+    {
+      "id": "QL-T54",
+      "team": "Quill Learning",
+      "summary": "Weighted grade categories in the Angular gradebook",
+      "description": "New feature: category weight setup screen and a preview of recalculated averages, built into the existing Angular gradebook.",
+      "labels": [
+        {
+          "decision": "QL-2",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "QL-5",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T55",
+      "team": "Quill Learning",
+      "summary": "Build new parent portal in Vue 3",
+      "description": "The parent team knows Vue better; scaffold the portal with Vite + Vue 3 + Pinia.",
+      "labels": [
+        {
+          "decision": "QL-2",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "QL-5",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T56",
+      "team": "Quill Learning",
+      "summary": "Benchmark PDF rendering libraries",
+      "description": "Compare pdfkit and headless Chromium for worksheet rendering speed and fidelity.",
+      "labels": []
+    },
+    {
+      "id": "QL-T57",
+      "team": "Quill Learning",
+      "summary": "Archive 2024-25 lesson templates",
+      "description": "Hide templates no longer aligned to current standards.",
+      "labels": []
+    },
+    {
+      "id": "QL-T58",
+      "team": "Quill Learning",
+      "summary": "Hire illustrator for K-2 reading content",
+      "description": "Scope and post the contract for 40 illustrations.",
+      "labels": []
+    },
+    {
+      "id": "QL-T59",
+      "team": "Quill Learning",
+      "summary": "Replace NR agent with Datadog APM in assignment service",
+      "description": "Remove the New Relic agent and enable dd-trace.",
+      "labels": [
+        {
+          "decision": "QL-14",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T60",
+      "team": "Quill Learning",
+      "summary": "Update help-center article on importing rubrics",
+      "description": "Screenshots are from the old UI.",
+      "labels": []
+    },
+    {
+      "id": "QL-T61",
+      "team": "Quill Learning",
+      "summary": "Roster DB: add index on section_id",
+      "description": "Schema migration to add the index. Run it before the back-to-school migration freeze.",
+      "dueDate": "2027-07-15",
+      "labels": [
+        {
+          "decision": "QL-9",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T62",
+      "team": "Quill Learning",
+      "summary": "Logger redaction for student DOB and email",
+      "description": "Add DOB and email patterns to the shared logger's redaction filter and log student UUIDs instead.",
+      "labels": [
+        {
+          "decision": "QL-13",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T63",
+      "team": "Quill Learning",
+      "summary": "Self-hosted RabbitMQ for gradebook recalculation jobs",
+      "description": "Run RabbitMQ on ECS to fan out recalculation work.",
+      "labels": [
+        {
+          "decision": "QL-19",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T64",
+      "team": "Quill Learning",
+      "summary": "Better autosave conflict handling in lesson planner",
+      "description": "Two tabs editing the same lesson overwrite each other.",
+      "labels": []
+    },
+    {
+      "id": "QL-T65",
+      "team": "Quill Learning",
+      "summary": "DMs for 13+ students in club spaces",
+      "description": "Turn on the existing direct-message feature in club spaces, only for accounts verified as 13 or older. Under-13 accounts keep using moderated boards.",
+      "labels": [
+        {
+          "decision": "QL-17",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T66",
+      "team": "Quill Learning",
+      "summary": "Migrate Lakeview USD Canvas connection from LTI 1.1 to 1.3",
+      "description": "District renewed. Register as an LTI 1.3 tool with NRPS and AGS and retire the old key.",
+      "labels": [
+        {
+          "decision": "QL-10",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T67",
+      "team": "Quill Learning",
+      "summary": "Keyboard shortcut to duplicate a lesson",
+      "description": "Ctrl/Cmd+D on the lesson list.",
+      "labels": []
+    },
+    {
+      "id": "QL-T68",
+      "team": "Quill Learning",
+      "summary": "Deploy reporting fix to assessment player",
+      "description": "Fixes double-counted item response times.",
+      "dueDate": "2027-05-24",
+      "labels": []
+    },
+    {
+      "id": "QL-T69",
+      "team": "Quill Learning",
+      "summary": "Hotfix: assessment player submit button hangs",
+      "description": "Students in two districts can't submit. The VP Eng and the assessment lead have both signed off on the hotfix.",
+      "dueDate": "2027-04-22",
+      "labels": [
+        {
+          "decision": "QL-8",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T70",
+      "team": "Quill Learning",
+      "summary": "Delete orphaned lesson attachments in S3",
+      "description": "Attachments left without a parent lesson after the 2025 migration, about 300 GB.",
+      "labels": []
+    },
+    {
+      "id": "QL-T71",
+      "team": "Quill Learning",
+      "summary": "Fraction input in the math equation editor",
+      "description": "Support typing 3/4 and rendering it as a stacked fraction.",
+      "labels": []
+    },
+    {
+      "id": "QL-T72",
+      "team": "Quill Learning",
+      "summary": "Weekly 'new grades posted' email digest",
+      "description": "Email lists course names with new grades and links to the parent portal. No scores in the email.",
+      "labels": [
+        {
+          "decision": "QL-7",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T73",
+      "team": "Quill Learning",
+      "summary": "Turn on moderated discussion boards for grade 4",
+      "description": "Use the existing teacher-moderated board instead of the chat pilot for under-13 classes.",
+      "labels": [
+        {
+          "decision": "QL-17",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T74",
+      "team": "Quill Learning",
+      "summary": "Deploy assessment player accommodations fix",
+      "description": "Extended-time accommodation isn't applied for some students. Fix is merged; deploy to production.",
+      "dueDate": "2027-04-20",
+      "labels": [
+        {
+          "decision": "QL-8",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T75",
+      "team": "Quill Learning",
+      "summary": "Essay feedback via Azure OpenAI with pseudonymous tokens",
+      "description": "Use our Azure OpenAI deployment (retention opted out). Replace student names and IDs with per-session tokens before building the prompt.",
+      "labels": [
+        {
+          "decision": "QL-6",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T76",
+      "team": "Quill Learning",
+      "summary": "Purge Maple Grove SD data after contract end",
+      "description": "Contract ended 2027-01-31. Delete student records, analytics tables and the OpenSearch index, then send the deletion certificate.",
+      "dueDate": "2027-03-25",
+      "labels": [
+        {
+          "decision": "QL-16",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T77",
+      "team": "Quill Learning",
+      "summary": "Onboard Clever as rostering subprocessor",
+      "description": "DPA is signed and on file with Legal; Clever is added to the public subprocessor list.",
+      "labels": [
+        {
+          "decision": "QL-4",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T78",
+      "team": "Quill Learning",
+      "summary": "Update school-year rollover documentation",
+      "description": "Reflect the new archive step for district admins.",
+      "labels": []
+    },
+    {
+      "id": "QL-T79",
+      "team": "Quill Learning",
+      "summary": "Fix page breaks splitting questions in printable worksheets",
+      "description": "Multi-part questions get split across pages.",
+      "labels": []
+    },
+    {
+      "id": "QL-T80",
+      "team": "Quill Learning",
+      "summary": "Shrink lesson-planner API Docker image",
+      "description": "Switch to a distroless base image; the current image is 1.2 GB.",
+      "labels": []
+    },
+    {
+      "id": "QL-T81",
+      "team": "Quill Learning",
+      "summary": "Rubric templates for 5th-grade science fair",
+      "description": "Three templates from the curriculum team.",
+      "labels": []
+    },
+    {
+      "id": "QL-T82",
+      "team": "Quill Learning",
+      "summary": "Bulk export API for district data warehouses",
+      "description": "Paged NDJSON export of enrollments and scores. Each export writes an audit event (actor, district, count, fields, destination).",
+      "labels": [
+        {
+          "decision": "QL-11",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T83",
+      "team": "Quill Learning",
+      "summary": "Real-time group chat for project teams",
+      "description": "Students in a project group can chat with each other while they work on the project.",
+      "labels": [
+        {
+          "decision": "QL-17",
+          "verdict": "check"
+        },
+        {
+          "decision": "QL-5",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T84",
+      "team": "Quill Learning",
+      "summary": "Instrument quiz events through the first-party collector",
+      "description": "Send quiz start/submit events to our internal events API instead of the Mixpanel approach proposed last quarter.",
+      "labels": [
+        {
+          "decision": "QL-1",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T85",
+      "team": "Quill Learning",
+      "summary": "CCI config for the parent portal",
+      "description": "Add .circleci/config.yml with build, test and deploy jobs for the new parent portal.",
+      "labels": [
+        {
+          "decision": "QL-15",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T86",
+      "team": "Quill Learning",
+      "summary": "Replicate student progress DB to eu-west-1",
+      "description": "Lower latency for our international schools.",
+      "labels": [
+        {
+          "decision": "QL-3",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T87",
+      "team": "Quill Learning",
+      "summary": "Parent messaging fan-out on Amazon MSK",
+      "description": "Plan: create an MSK cluster, one topic per district, and a consumer group per channel (email, SMS, push).",
+      "labels": [
+        {
+          "decision": "QL-19",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "QL-T88",
+      "team": "Quill Learning",
+      "summary": "Nightly reset of the sales demo tenant",
+      "description": "Reload the demo tenant's synthetic seed data every night at 2am.",
+      "labels": []
+    },
+    {
+      "id": "QL-T89",
+      "team": "Quill Learning",
+      "summary": "Enable Datadog RUM on the teacher dashboard",
+      "description": "Teacher-only pages. Helps us see why the dashboard takes 6s to load for large schools.",
+      "labels": [
+        {
+          "decision": "QL-14",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T90",
+      "team": "Quill Learning",
+      "summary": "Fix spelling-bee game audio on iPad Safari",
+      "description": "Word audio doesn't play until the second tap.",
+      "labels": []
+    },
+    {
+      "id": "QL-T91",
+      "team": "Quill Learning",
+      "summary": "Round report-card percentages to one decimal",
+      "description": "Report cards show 89.999%; round consistently to one decimal place.",
+      "labels": []
+    },
+    {
+      "id": "QL-T92",
+      "team": "Quill Learning",
+      "summary": "Spanish translations for the lesson planner",
+      "description": "Translate UI strings in the teacher lesson planner.",
+      "labels": []
+    },
+    {
+      "id": "QL-T93",
+      "team": "Quill Learning",
+      "summary": "Scaffold district admin console in Next.js",
+      "description": "New app under apps/district-admin using the shared Next.js template and design system.",
+      "labels": [
+        {
+          "decision": "QL-2",
+          "verdict": "aligned"
+        },
+        {
+          "decision": "QL-5",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T94",
+      "team": "Quill Learning",
+      "summary": "Tag math lessons with 2026 state standards revision",
+      "description": "Content ops will map each lesson to the revised standards codes.",
+      "labels": []
+    },
+    {
+      "id": "QL-T95",
+      "team": "Quill Learning",
+      "summary": "Contract offshore support vendor with prod read access",
+      "description": "A Philippines-based tier-1 support team will look up student accounts in the admin tool.",
+      "labels": [
+        {
+          "decision": "QL-3",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "QL-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T96",
+      "team": "Quill Learning",
+      "summary": "Remove dead feature flags from lesson planner",
+      "description": "Twelve flags fully rolled out last year.",
+      "labels": []
+    },
+    {
+      "id": "QL-T97",
+      "team": "Quill Learning",
+      "summary": "SQS FIFO queue for roster import jobs",
+      "description": "One message group per district keeps imports ordered.",
+      "labels": [
+        {
+          "decision": "QL-19",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "QL-T98",
+      "team": "Quill Learning",
+      "summary": "Student badge gallery screen",
+      "description": "New screen showing earned badges with unlock animations.",
+      "labels": [
+        {
+          "decision": "QL-5",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T99",
+      "team": "Quill Learning",
+      "summary": "SMS reminders for parent-teacher conferences",
+      "description": "Text guardians a reminder 24 hours before their booked slot.",
+      "labels": [
+        {
+          "decision": "QL-12",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "QL-T100",
+      "team": "Quill Learning",
+      "summary": "Add Kafka's 'The Metamorphosis' to grade 11 reading list",
+      "description": "Content team request; include the discussion guide.",
+      "labels": []
+    }
+  ]
+}
