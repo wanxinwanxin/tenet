@@ -1,0 +1,50 @@
+---
+name: precedent
+description: Check your plan against the decisions this team already made (ADRs, Confluence decisions, Jira decision comments) before writing code, using the Precedent MCP tools for Jira. Use when you pick up a Jira work item, before you propose or implement a technical choice, and whenever the user makes a decision you should record.
+---
+
+# Precedent: respect the team's decisions
+
+Precedent is a Forge app for Jira. Its MCP server (`https://mcp.atlassian.com/forge/<app id>`) gives you
+the decisions a team has already made, matched to the work you are doing. You are smart, but you do not
+know that this team ruled out Redis last quarter, or that a change freeze starts next week. Precedent does.
+
+## When to call which tool
+
+1. **You pick up a Jira work item** (the user names a key like `KPAY-4`, or a branch/PR mentions one):
+   call `get-work-brief` with `issueKey` **before planning**. Read every decision it returns.
+2. **You have an implementation plan** (before editing files, adding a dependency, creating a service,
+   changing logging, exposing an endpoint, or scheduling a release): call `check-plan` with the plan text.
+   Include technologies, libraries, data handled and timing.
+3. **The user asks why something is the way it is**, or you are about to choose between options:
+   call `search-decisions` with the topic.
+4. **The user makes a decision while working with you** ("let's use SQS", "we will not support IE"):
+   restate it in one sentence, propose `avoid` and `prefer` lists, ask the user to confirm,
+   then call `record-decision` with the work item key. It is written to Confluence and Jira for the team.
+
+## How to act on verdicts
+
+- `conflict` — **blocking.** Do not implement the conflicting part. Switch to the decision's preferred
+  alternative, or stop and tell the user which decision blocks the plan (quote it, link its source) and
+  suggest they ask the owner to supersede it.
+- `check` — add the requirement to your plan and to the acceptance criteria (for example "new public
+  endpoints must use OAuth 2.1 with PKCE"), then continue.
+- `aligned` — continue; mention it briefly.
+- `related` — background context only.
+
+## Rules
+
+- Never ignore a conflict silently. Never invent decisions; if Precedent returns none, say so.
+- Superseded decisions are history, not rules.
+- Re-run `check-plan` if the plan changes substantially.
+
+## Setup
+
+```bash
+claude mcp add --transport http precedent https://mcp.atlassian.com/forge/<app id>
+# then /mcp inside Claude Code to sign in with your Atlassian account
+```
+
+A site admin must first allow it: admin.atlassian.com → Apps → Sites → your site → Connected apps →
+Precedent → Tools → expose tools via the external MCP endpoint. Copy the exact URL from Jira → Apps →
+Precedent → Connect agents.
