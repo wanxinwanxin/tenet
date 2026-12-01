@@ -382,7 +382,7 @@ test('review gate blocks open conflicts, logs the block, and lets acknowledged w
   await seedAll();
   const blocked = await reviewGate({ issue: { key: 'KPAY-2' }, transition: { to: { id: '10002' } }, user: { accountId: site.me } });
   assert.equal(blocked.result, false);
-  assert.match(blocked.errorMessage, /KPAY-2 conflicts with/);
+  assert.match(blocked.errorMessage, /KPAY-2 conflicts with ADR-001: No new Redis clusters\./);
   assert.equal((await storeMod.getBlocks('KPAY-2'))[0].toName, 'Done');
   const ok = await reviewGate({ issue: { key: 'KPAY-10' }, transition: { to: { id: '10002' } } });
   assert.equal(ok.result, true);

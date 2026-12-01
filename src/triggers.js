@@ -82,9 +82,20 @@ export async function reviewGate(payload) {
       /* name is cosmetic */
     }
     await store.addBlock(key, { to: payload?.transition?.to?.id || null, toName, by: payload?.user?.accountId || null, conflictIds: p.conflictIds || [] });
+    let names = (p.conflictIds || []).join(', ');
+    try {
+      const all = await store.listDecisions();
+      names = (p.conflictIds || [])
+        .map((id) => all.find((d) => d.id === id))
+        .filter(Boolean)
+        .map((d) => (d.alias && d.title.startsWith(d.alias) ? d.title : `${d.alias || d.id}: ${d.title}`))
+        .join('; ');
+    } catch {
+      /* ids are enough */
+    }
     return {
       result: false,
-      errorMessage: `Tenet: ${key} conflicts with ${p.conflictIds?.join(', ') || 'a team decision'}. Change the work, or acknowledge the conflict with a reason in the Tenet panel, then try again.`,
+      errorMessage: `Tenet: ${key} conflicts with ${names || 'a team decision'}. Change the work, or acknowledge the conflict with a reason in the Tenet panel, then try again.`,
     };
   } catch (e) {
     console.log(`review gate ${key}: could not read state (${e.message}); allowing`);
