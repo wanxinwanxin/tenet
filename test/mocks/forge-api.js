@@ -9,7 +9,7 @@ export function newInvocation() {
   invocation += 1;
 }
 export function getAppContext() {
-  return { invocationId: `inv-${invocation}` };
+  return { invocationId: `inv-${invocation}`, invocationRemainingTimeInMillis: () => site.budget.remaining() };
 }
 
 export const site = {
@@ -23,6 +23,8 @@ export const site = {
   pages: new Map(),
   seq: { issue: 0, comment: 100, page: 1000, space: 1 },
   calls: [],
+  // Simulated time budget: each REST call costs `perCall` ms out of `start`.
+  budget: { start: Infinity, perCall: 0, used: 0, remaining() { return this.start - this.used; } },
 };
 
 export function resetSite() {
@@ -35,6 +37,9 @@ export function resetSite() {
   site.calls = [];
   site.confluence = true;
   site.denyUser = false;
+  site.budget.start = Infinity;
+  site.budget.perCall = 0;
+  site.budget.used = 0;
 }
 
 const json = (status, body) => ({
@@ -193,11 +198,13 @@ function client(as) {
     async requestJira(path, init = {}) {
       const body = init.body ? JSON.parse(init.body) : undefined;
       site.calls.push(['jira', as, init.method || 'GET', path]);
+      site.budget.used += site.budget.perCall;
       return jira(init.method || 'GET', path, body, as);
     },
     async requestConfluence(path, init = {}) {
       const body = init.body ? JSON.parse(init.body) : undefined;
       site.calls.push(['confluence', as, init.method || 'GET', path]);
+      site.budget.used += site.budget.perCall;
       return confluence(init.method || 'GET', path, body, as);
     },
   };

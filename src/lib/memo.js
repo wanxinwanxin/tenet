@@ -30,3 +30,18 @@ export async function memo(name, fn) {
 export function forget(name) {
   caches.delete(`${invocationId()}:${name}`);
 }
+
+/** Milliseconds left in this invocation (Forge), or a generous default outside Forge. */
+export function timeLeft() {
+  try {
+    const ms = getAppContext()?.invocationRemainingTimeInMillis?.();
+    return typeof ms === 'number' ? ms : 60000;
+  } catch {
+    return 60000;
+  }
+}
+
+/** True while there is comfortably enough time for another unit of work. */
+export function hasTime(reserveMs = 7000) {
+  return timeLeft() > reserveMs;
+}

@@ -4,6 +4,7 @@ import * as confluence from './confluence.js';
 import * as jira from './jira.js';
 import * as store from './store.js';
 import { decisionsFromPage, decisionsFromJiraComment, toRecord, linkSupersession } from '../engine/records.js';
+import { hasTime } from './memo.js';
 
 // Pages likely to hold decisions. Native decision items on other pages are picked up when
 // those pages are in a watched space.
@@ -89,15 +90,19 @@ export async function syncConfluence({ full = false } = {}) {
   const startedAt = new Date().toISOString();
   const ids = await confluence.searchPageIds(cqlFor(settings, last), { max: full ? 300 : 100 });
   let changed = 0;
+  let done = 0;
   for (const id of ids) {
+    if (!hasTime(9000)) break; // the next sync continues from the last completed sync time
+    done += 1;
     try {
       changed += (await syncPage(id)).length;
     } catch (e) {
       console.log(`sync page ${id} failed: ${e.message}`);
     }
   }
-  await store.setMeta('lastConfluenceSync', startedAt);
-  return { available: true, pages: ids.length, changed };
+  // Only advance the high-water mark when every page was processed.
+  if (done === ids.length) await store.setMeta('lastConfluenceSync', startedAt);
+  return { available: true, pages: done, changed, remaining: ids.length - done };
 }
 
 /** Decisions written as Jira comments ("Decision: …" or native ◇ decision items). */
@@ -121,6 +126,7 @@ export async function syncJira({ full = false } = {}) {
   }
   let changed = 0;
   for (const i of issues) {
+    if (!hasTime(9000)) break;
     try {
       changed += (await syncJiraIssueComments(i.key)).length;
     } catch (e) {

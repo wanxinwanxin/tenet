@@ -10,6 +10,7 @@ import * as service from './service.js';
 import { SAMPLE_PROJECT, SAMPLE_SPACE, samplePages, sampleIssues, sampleLocalPages } from './sample.js';
 import { decisionsFromPage, decisionsFromJiraComment } from '../engine/records.js';
 import { adf } from '../engine/adf.js';
+import { hasTime } from './memo.js';
 
 export async function status() {
   const settings = await store.getSettings();
@@ -39,7 +40,7 @@ export async function stepDecisions() {
     const raws = sampleLocalPages(day).flatMap((p) => decisionsFromPage(p)).map((r) => ({ ...r, source: { ...r.source, type: 'sample', url: null } }));
     await sync.upsertRaw(raws);
     await saveSample({ steps: { decisions: 'local' } });
-    return { mode: 'local', decisions: raws.length };
+    return { mode: 'local', done: true, decisions: raws.length };
   }
 
   let space = await confluence.findSpaceByKey(SAMPLE_SPACE.key);
@@ -58,10 +59,16 @@ export async function stepDecisions() {
   const raws = [];
   for (const p of samplePages(day)) {
     let created = pages[p.key];
+    if (!created && !hasTime()) {
+      // Out of time: save progress; the page calls this step again to continue.
+      await saveSample({ spaceKey: SAMPLE_SPACE.key, spaceId, pages });
+      return { mode: 'confluence', done: false, created: Object.keys(pages).length };
+    }
     if (!created) {
       const res = await confluence.createPage({ spaceId, title: p.title, adfDoc: p.body, parentId: homepageId });
       created = { id: String(res.id), webui: res._links?.webui || null, title: p.title };
       pages[p.key] = created;
+      await saveSample({ spaceKey: SAMPLE_SPACE.key, spaceId, pages });
       try {
         await confluence.addLabels(created.id, p.labels);
       } catch (e) {
@@ -83,7 +90,7 @@ export async function stepDecisions() {
   await sync.upsertRaw(raws);
   await store.saveSettings({ logPageId: pages.log?.id || null, watchedSpaces: [SAMPLE_SPACE.key] });
   await saveSample({ spaceKey: SAMPLE_SPACE.key, spaceId, pages, steps: { decisions: 'confluence' } });
-  return { mode: 'confluence', decisions: raws.length, spaceKey: SAMPLE_SPACE.key, url: pages.log?.webui ? `${base}${pages.log.webui}` : null };
+  return { mode: 'confluence', done: true, decisions: raws.length, spaceKey: SAMPLE_SPACE.key, url: pages.log?.webui ? `${base}${pages.log.webui}` : null };
 }
 
 /** Step 2: the Jira project and work items. */
@@ -102,6 +109,7 @@ export async function stepWorkItems({ accountId, projectKey = null }) {
   const keys = prev.projectKey === key && prev.issueKeys?.length ? [...prev.issueKeys] : [];
   const items = sampleIssues(service.today());
   for (let i = keys.length; i < items.length; i++) {
+    if (!hasTime()) return { projectKey: key, issueKeys: keys, done: false };
     const it = items[i];
     const created = await jira.createIssue(
       { projectKey: key, issueTypeId: type.id, summary: it.summary, description: it.description, labels: it.labels, dueDate: it.dueDate },
@@ -112,7 +120,7 @@ export async function stepWorkItems({ accountId, projectKey = null }) {
     await saveSample({ projectKey: key, issueKeys: keys });
   }
   await saveSample({ projectKey: key, issueKeys: keys, steps: { workItems: 'done' } });
-  return { projectKey: key, issueKeys: keys };
+  return { projectKey: key, issueKeys: keys, done: true };
 }
 
 /** Step 3: harvest the Jira comment decision and check every sample work item. */
@@ -120,19 +128,25 @@ export async function stepIndex() {
   const s = (await store.getSettings()).sample || {};
   const keys = s.issueKeys || [];
   const last = keys[keys.length - 1];
-  if (last) {
+  const checked = s.checked || [];
+  if (last && !checked.length) {
     const issue = await jira.getIssue(last);
     const comments = await jira.getComments(last);
     const base = await jira.baseUrl();
     await sync.upsertRaw(comments.flatMap((c) => decisionsFromJiraComment(issue, c, { baseUrl: base })));
   }
-  const results = [];
+  const results = [...checked];
   for (const k of keys) {
+    if (results.some((r) => r.key === k)) continue;
+    if (!hasTime()) {
+      await saveSample({ checked: results });
+      return { results, done: false };
+    }
     const ev = await service.evaluateIssue(k);
     results.push({ key: k, summary: ev.issue.summary, counts: ev.counts, top: ev.verdicts.find((v) => !v.dismissed)?.verdict || 'clear' });
   }
   await store.setMeta('lastSyncAt', new Date().toISOString());
-  await saveSample({ steps: { index: 'done' }, seededAt: new Date().toISOString() });
+  await saveSample({ steps: { index: 'done' }, checked: [], seededAt: new Date().toISOString() });
   await store.logActivity({ type: 'seeded', title: `Sample team loaded: ${keys.length} work items checked` });
-  return { results };
+  return { results, done: true };
 }

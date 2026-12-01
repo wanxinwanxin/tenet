@@ -10,6 +10,7 @@ import { describeGuard, deriveGuard } from '../engine/extract.js';
 import { toRecord, scopeFrom } from '../engine/records.js';
 import { adf, normaliseRef } from '../engine/adf.js';
 import { addDays } from '../engine/dates.js';
+import { hasTime } from './memo.js';
 
 export const today = () => new Date().toISOString().slice(0, 10);
 
@@ -344,12 +345,15 @@ export async function recheckOpenWork({ max = 100, projectKey = null } = {}) {
   const jql = `${projectKey ? `project = "${projectKey}" AND ` : ''}statusCategory != Done ORDER BY updated DESC`;
   const issues = await jira.searchIssues(jql, { max });
   let changed = 0;
+  let checked = 0;
   for (const i of issues) {
+    if (!hasTime()) break;
+    checked += 1;
     const before = i.properties?.precedent;
     const ev = await evaluateIssue(i.key, { issue: i });
     if (!before || before.conflictCount !== ev.counts.conflict || before.checkCount !== ev.counts.check) changed++;
   }
-  return { checked: issues.length, changed };
+  return { checked, changed, remaining: issues.length - checked };
 }
 
 // ---------- Overview ----------------------------------------------------------------------

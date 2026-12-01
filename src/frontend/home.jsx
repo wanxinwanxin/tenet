@@ -81,7 +81,18 @@ function SampleLoader({ onDone }) {
     try {
       for (let i = 0; i < SEED_STEPS.length; i++) {
         setStage(i);
-        const out = await call(SEED_STEPS[i].fn, { projectKey });
+        // Each step works in batches that fit the function time limit; repeat until done.
+        let out = { done: false };
+        let attempts = 0;
+        while (out.done === false && attempts < 8) {
+          attempts += 1;
+          try {
+            out = await call(SEED_STEPS[i].fn, { projectKey });
+          } catch (e) {
+            if (attempts >= 3) throw e;
+            out = { done: false };
+          }
+        }
         if (SEED_STEPS[i].id === 'index') setResults(out.results);
       }
       setStage(SEED_STEPS.length);

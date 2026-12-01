@@ -151,3 +151,29 @@ test('guardrail correction and dismissal', async () => {
   assert.equal(after.counts.conflict, 0);
   assert.equal(site.issues.get('KPAY-1').properties.precedent.conflictCount, 0);
 });
+
+test('seeding resumes across short invocations (function time limit)', async () => {
+  const { newInvocation } = await import('@forge/api');
+  site.budget.start = 25000;
+  site.budget.perCall = 1500; // roughly 12 REST calls per invocation before the reserve kicks in
+  const run = async (fn, args) => {
+    let out = { done: false };
+    let calls = 0;
+    while (out.done === false) {
+      newInvocation();
+      site.budget.used = 0;
+      out = await fn(args);
+      calls += 1;
+      assert.ok(calls < 20, 'step never finished');
+    }
+    return { out, calls };
+  };
+  const a = await run(seed.stepDecisions);
+  const b = await run(seed.stepWorkItems, { accountId: site.me });
+  const c = await run(seed.stepIndex);
+  assert.ok(a.calls + b.calls + c.calls > 3, 'expected batching');
+  assert.equal(site.issues.size, 12);
+  assert.equal(c.out.results.length, 12);
+  assert.equal(c.out.results.find((r) => r.key === 'KPAY-1').top, 'conflict');
+  assert.equal((await storeMod.listDecisions({ fresh: true })).length, 10);
+});
