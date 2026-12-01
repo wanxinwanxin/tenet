@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deriveGuard } from '../src/engine/extract.js';
-import { evaluate } from '../src/engine/match.js';
+import { evaluate, nearest } from '../src/engine/match.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -40,11 +40,22 @@ for (const d of data.decisions) {
 
 const confusion = Object.fromEntries(V.map((g) => [g, Object.fromEntries(V.map((p) => [p, 0]))]));
 const errors = [];
+// "Surfaced": a gold conflict is flagged, or shown among the 3 closest unflagged decisions (no dead ends).
+let goldConflicts = 0;
+let surfaced = 0;
+let surfacedByChance = 0; // expected if the 3 shown were picked at random from the unflagged decisions
 for (const w of data.workItems) {
   const decisions = decisionsByTeam.get(w.team) || [];
   const res = evaluate({ summary: w.summary, description: w.description || '', dueDate: w.dueDate || null }, decisions, { today, relatedLimit: 0 });
   const pred = new Map(res.verdicts.filter((v) => v.verdict !== 'related').map((v) => [v.decisionId, v]));
   const gold = new Map((w.labels || []).map((l) => [l.decision, l.verdict]));
+  const near = new Set(nearest({ summary: w.summary, description: w.description || '', dueDate: w.dueDate || null }, decisions, { exclude: [...pred.keys()], limit: 3, today }).map((n) => n.decisionId));
+  for (const [id, g] of gold) {
+    if (g !== 'conflict') continue;
+    goldConflicts += 1;
+    if (pred.has(id) || near.has(id)) surfaced += 1;
+    surfacedByChance += pred.has(id) ? 1 : Math.min(1, 3 / Math.max(1, decisions.length - pred.size));
+  }
   for (const d of decisions) {
     const g = gold.get(d.id) || 'none';
     const pv = pred.get(d.id);
@@ -79,6 +90,7 @@ out.push(`# Held-out evaluation`, '');
 out.push(`Dataset: \`${path.basename(file)}\`${teamArg ? ` (team: ${teamArg})` : ''}${guardFile ? ` with guardrails from \`${path.basename(guardFile)}\`` : ''} — ${data.decisions.length} decisions, ${data.workItems.length} work items, ${pairs} (work item, decision) pairs. ${data.description || ''}`, '');
 out.push('| Verdict | Precision | Recall | F1 | TP | FP | FN |', '|---|---|---|---|---|---|---|');
 out.push(row('Conflict', conflict), row('Flagged (conflict or check)', flagged), row('Aligned', aligned), '');
+out.push(`Conflicts surfaced (flagged, or among the 3 closest decisions shown when not flagged): **${pct(surfaced / Math.max(1, goldConflicts))}** (${surfaced}/${goldConflicts}); picking the 3 at random would give ${pct(surfacedByChance / Math.max(1, goldConflicts))}.`, '');
 out.push('Confusion matrix (rows: gold, columns: predicted):', '', `| gold \\ pred | ${V.join(' | ')} |`, `|---|${V.map(() => '---').join('|')}|`);
 for (const g of V) out.push(`| ${g} | ${V.map((p) => confusion[g][p]).join(' | ')} |`);
 if (errorsArg) out.push('', '## Errors (all)', '');
