@@ -1,12 +1,12 @@
-// The sample team that Precedent seeds on a fresh site, so judges and new users see value in
+// The sample team that Tenet seeds on a fresh site, so judges and new users see value in
 // two minutes. "Kestrel Payments" is fictional. Dates are relative to the day of seeding so the
 // change freeze is always upcoming.
 
 import { adf } from '../engine/adf.js';
 import { addDays } from '../engine/dates.js';
 
-export const SAMPLE_PROJECT = { key: 'KPAY', name: 'Kestrel Payments (Precedent sample)' };
-export const SAMPLE_SPACE = { key: 'KPAYDEC', name: 'Kestrel Payments decisions (Precedent sample)' };
+export const SAMPLE_PROJECT = { key: 'KPAY', name: 'Kestrel Payments (Tenet sample)' };
+export const SAMPLE_SPACE = { key: 'KPAYDEC', name: 'Kestrel Payments decisions (Tenet sample)' };
 
 function fmt(iso) {
   return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
@@ -22,11 +22,11 @@ export function samplePages(today) {
     {
       key: 'log',
       title: 'Decision log',
-      labels: ['precedent', 'decision-log'],
+      labels: ['tenet', 'decision-log'],
       body: adf.doc([
         adf.p('Kestrel Payments records decisions where we make them: ADR pages, and the ◇ decision element in meeting notes. ',
-          'Precedent indexes every decision in this space and checks Jira work items and AI coding agents against them.'),
-        adf.h(2, 'Recorded by Precedent'),
+          'Tenet indexes every decision in this space and checks Jira work items and AI coding agents against them.'),
+        adf.h(2, 'Recorded by Tenet'),
         adf.p('Decisions recorded from Jira, Rovo or a coding agent are appended below.'),
       ]),
     },

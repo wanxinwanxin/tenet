@@ -39,7 +39,7 @@ test('sample team seeds Confluence + Jira and flags the right work items', async
   const decisions = await storeMod.listDecisions({ fresh: true });
   assert.equal(decisions.length, 10, 'nine Confluence decisions + one from a Jira comment');
   assert.ok(decisions.some((d) => d.source.type === 'jira' && /exponential backoff/.test(d.statement)));
-  assert.equal(site.issues.get('KPAY-1').properties.precedent.conflictCount, 1);
+  assert.equal(site.issues.get('KPAY-1').properties.tenet.conflictCount, 1);
 });
 
 test('seeding twice does not duplicate anything', async () => {
@@ -138,7 +138,7 @@ test('editing a Confluence decision changes verdicts after the sweep', async () 
   await sweep();
   const moment = (await storeMod.listDecisions({ fresh: true })).find((d) => /Moment\.js/.test(d.statement));
   assert.equal(moment.status, 'retired');
-  assert.equal(site.issues.get('KPAY-6').properties.precedent.conflictCount, 0);
+  assert.equal(site.issues.get('KPAY-6').properties.tenet.conflictCount, 0);
 });
 
 test('guardrail correction and dismissal', async () => {
@@ -149,7 +149,7 @@ test('guardrail correction and dismissal', async () => {
   const id = ev.verdicts[0].decisionId;
   const after = await service.dismiss('KPAY-1', id, site.me, true);
   assert.equal(after.counts.conflict, 0);
-  assert.equal(site.issues.get('KPAY-1').properties.precedent.conflictCount, 0);
+  assert.equal(site.issues.get('KPAY-1').properties.tenet.conflictCount, 0);
 });
 
 test('seeding resumes across short invocations (function time limit)', async () => {

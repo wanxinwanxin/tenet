@@ -1,4 +1,4 @@
-// Rovo actions. The same functions back the Precedent Rovo agent, the reusable rovo:skill,
+// Rovo actions. The same functions back the Tenet Rovo agent, the reusable rovo:skill,
 // and the MCP tools (rovo:mcp) that Claude Code, Cursor and other clients call.
 //
 // Inputs from an LLM can be wrong or invented, so identity always comes from the invocation

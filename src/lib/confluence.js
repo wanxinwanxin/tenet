@@ -1,5 +1,5 @@
 // Thin Confluence REST client (v2 where possible, v1 for CQL search and labels).
-// Precedent is a Jira app with optional Confluence compatibility: every call here must
+// Tenet is a Jira app with optional Confluence compatibility: every call here must
 // degrade gracefully on a site without Confluence.
 
 import api, { route } from '@forge/api';
@@ -81,7 +81,7 @@ export async function updatePage({ id, title, adfDoc, version, message }, as = '
         status: 'current',
         title,
         body: { representation: 'atlas_doc_format', value: JSON.stringify(adfDoc) },
-        version: { number: version, message: message || 'Updated by Precedent' },
+        version: { number: version, message: message || 'Updated by Tenet' },
       }),
     },
     'update page'

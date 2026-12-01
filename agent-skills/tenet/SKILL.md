@@ -1,13 +1,13 @@
 ---
-name: precedent
-description: Check your plan against the decisions this team already made (ADRs, Confluence decisions, Jira decision comments) before writing code, using the Precedent MCP tools for Jira. Use when you pick up a Jira work item, before you propose or implement a technical choice, and whenever the user makes a decision you should record.
+name: tenet
+description: Check your plan against the decisions this team made (ADRs, Confluence decisions, Jira decision comments) before writing code, using the Tenet MCP tools for Jira. Use when you pick up a Jira work item, before you propose or implement a technical choice, and whenever the user makes a decision you should record.
 ---
 
-# Precedent: respect the team's decisions
+# Tenet: respect the team's decisions
 
-Precedent is a Forge app for Jira. Its MCP server (`https://mcp.atlassian.com/forge/<app id>`) gives you
-the decisions a team has already made, matched to the work you are doing. You are smart, but you do not
-know that this team ruled out Redis last quarter, or that a change freeze starts next week. Precedent does.
+Tenet is a Forge app for Jira. Its MCP server (`https://mcp.atlassian.com/forge/<app id>`) gives you
+the decisions this team made, matched to the work you are doing. You are smart, but you do not
+know that this team ruled out Redis last quarter, or that a change freeze starts next week. Tenet does.
 
 ## When to call which tool
 
@@ -34,17 +34,17 @@ know that this team ruled out Redis last quarter, or that a change freeze starts
 
 ## Rules
 
-- Never ignore a conflict silently. Never invent decisions; if Precedent returns none, say so.
+- Never ignore a conflict silently. Never invent decisions; if Tenet returns none, say so.
 - Superseded decisions are history, not rules.
 - Re-run `check-plan` if the plan changes substantially.
 
 ## Setup
 
 ```bash
-claude mcp add --transport http precedent https://mcp.atlassian.com/forge/<app id>
+claude mcp add --transport http tenet https://mcp.atlassian.com/forge/<app id>
 # then /mcp inside Claude Code to sign in with your Atlassian account
 ```
 
 A site admin must first allow it: admin.atlassian.com → Apps → Sites → your site → Connected apps →
-Precedent → Tools → expose tools via the external MCP endpoint. Copy the exact URL from Jira → Apps →
-Precedent → Connect agents.
+Tenet → Tools → expose tools via the external MCP endpoint. Copy the exact URL from Jira → Apps →
+Tenet → Connect agents.

@@ -1,4 +1,4 @@
-// Backend for the Jira UI (issue context panel and the Precedent global page).
+// Backend for the Jira UI (issue context panel and the Tenet global page).
 
 import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
@@ -128,7 +128,7 @@ export async function issueContextProps(payload) {
   const key = payload?.extension?.issue?.key || payload?.context?.extension?.issue?.key;
   if (!key) return {};
   try {
-    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}/properties/precedent`);
+    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}/properties/tenet`);
     let p = res.ok ? (await res.json()).value : null;
     if (!p) {
       const ev = await service.evaluateIssue(key);

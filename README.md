@@ -1,8 +1,8 @@
-# Precedent
+# Tenet
 
-**Your team already decided. Now every ticket and every agent knows.**
+**Your team's decisions, enforced on every Jira ticket and every coding agent, before code exists.**
 
-Precedent is a Forge app for Jira (with Confluence) that turns the decisions your team already writes down into
+Tenet is a Forge app for Jira (with Confluence) that turns the decisions your team writes down into
 guardrails. It flags Jira work items that contradict a decision, and gives the same context to Rovo and to coding
 agents such as Claude Code and Cursor over MCP, so they check their plan before they write code.
 
@@ -20,7 +20,7 @@ that ticket and implements it. It has access to Jira and Confluence, but it cann
 hold the decisions that bind this work, or which of them were superseded. The result is rework, arguments over
 questions that were already settled, and incidents.
 
-Decision-log apps exist, but they are registers that people must fill in and remember to read. Precedent works the
+Decision-log apps exist, but they are registers that people must fill in and remember to read. Tenet works the
 other way round: it finds decisions where you already write them and brings them to the work.
 
 ## What it does
@@ -28,10 +28,10 @@ other way round: it finds decisions where you already write them and brings them
 | Where | What you see |
 |---|---|
 | **Every Jira work item** | A *Team decisions* panel in the issue view with a lozenge (`2 conflicts`, `1 to check`, `Aligned`). Each verdict names the decision, quotes the text in the ticket that triggered it, links the source page and owner, and suggests the preferred alternative. |
-| **JQL** | `precedentConflicts > 0`, `precedentDecision = "DEC-3"`: find every work item at risk, or everything a decision affects. |
-| **Precedent page** (Jira → Apps) | Overview with KPIs and the upcoming freeze, a searchable decision register with supersession history and editable guardrails, an *At risk* list, agent setup, settings. |
-| **Rovo** | The *Precedent* agent: "What did we decide about caching?", "Check this work item", "Record the decision we just made". Its tools are also a reusable `rovo:skill` (`decision-check`) other agents can use. |
-| **Claude Code, Cursor, any MCP client** | 8 MCP tools through the Atlassian MCP server (`rovo:mcp`): `get-work-brief`, `check-plan`, `check-work-item`, `search-decisions`, `get-decision`, `list-conflicts`, `record-decision`, `update-guardrail`, plus an open-source [`SKILL.md`](agent-skills/precedent/SKILL.md) that tells the agent when to call them. |
+| **JQL** | `tenetConflicts > 0`, `tenetDecision = "DEC-3"`: find every work item at risk, or everything a decision affects. |
+| **Tenet page** (Jira → Apps) | Overview with KPIs and the upcoming freeze, a searchable decision register with supersession history and editable guardrails, an *At risk* list, agent setup, settings. |
+| **Rovo** | The *Tenet* agent: "What did we decide about caching?", "Check this work item", "Record the decision we just made". Its tools are also a reusable `rovo:skill` (`decision-check`) other agents can use. |
+| **Claude Code, Cursor, any MCP client** | 8 MCP tools through the Atlassian MCP server (`rovo:mcp`): `get-work-brief`, `check-plan`, `check-work-item`, `search-decisions`, `get-decision`, `list-conflicts`, `record-decision`, `update-guardrail`, plus an open-source [`SKILL.md`](agent-skills/tenet/SKILL.md) that tells the agent when to call them. |
 
 Verdicts:
 
@@ -66,35 +66,35 @@ flowchart LR
   R1 -. "written back as ◇ decision<br/>+ Jira comment" .-> Sources
 ```
 
-- **No new database of record.** Decisions stay in Confluence and Jira. Precedent indexes them, and decisions
-  recorded through Precedent are written back to the Confluence decision log as native ◇ decisions and to the Jira
+- **No new database of record.** Decisions stay in Confluence and Jira. Tenet indexes them, and decisions
+  recorded through Tenet are written back to the Confluence decision log as native ◇ decisions and to the Jira
   work item as a comment.
 - **Deterministic, explainable checks.** Each decision becomes a guardrail: what it rules out, what it prefers, what
   it requires, a freeze window, a review date. Every verdict carries the evidence snippet that triggered it.
   The rules are simple English patterns ("we will not…", "use X instead of Y", "X is deprecated", "X is allowed
   for Y only", "all new X must Y", "change freeze from … to …"). Anything they miss can be set explicitly in an ADR's
   *Guardrail* section, in the register, or by an agent through `update-guardrail`.
-- **AI does the understanding once; Precedent enforces it everywhere.** When Rovo or Claude records a decision it
+- **AI does the understanding once; Tenet enforces it everywhere.** When Rovo or Claude records a decision it
   supplies the guardrail. From then on every ticket, every plan and every agent is checked against it, with no LLM
-  call and no cost per check. Precedent uses no Forge LLM calls; reasoning happens in Rovo or in your own agent.
+  call and no cost per check. Tenet uses no Forge LLM calls; reasoning happens in Rovo or in your own agent.
 - **Stays current.** Jira triggers re-check a work item when it is created or edited. Decision comments are harvested
   as they are posted. An hourly sweep pulls new and edited Confluence decisions (deleted ones are retired, not
   forgotten) and re-checks open work when decisions change.
-- **Permissions.** UI and Rovo calls run as the user. When an external MCP client has no user context, Precedent reads
+- **Permissions.** UI and Rovo calls run as the user. When an external MCP client has no user context, Tenet reads
   as the app only after checking that the caller can browse the work item.
 
 ## Try it (judges: about 2 minutes)
 
-1. Install Precedent from the installation link onto a Jira Cloud site (Confluence on the same site is recommended).
-2. Open **Apps → Precedent** in Jira and click **Load the sample team**. It creates a Confluence space with ADR pages
+1. Install Tenet from the installation link onto a Jira Cloud site (Confluence on the same site is recommended).
+2. Open **Apps → Tenet** in Jira and click **Load the sample team**. It creates a Confluence space with ADR pages
    and meeting notes containing ◇ decisions, and a Jira project `KPAY` with 12 work items, then checks every one.
 3. Open `KPAY-1` (*Cache FX rates in Redis…*): the *Team decisions* panel shows a conflict with ADR-001 and suggests
    Postgres advisory locks or an in-process cache. Try `KPAY-3` (release due inside the freeze), `KPAY-4` (public
    endpoint without OAuth), `KPAY-7` (aligned).
-4. Click **Ask Precedent in Rovo**, or open Rovo chat and pick the *Precedent* agent.
+4. Click **Ask Tenet in Rovo**, or open Rovo chat and pick the *Tenet* agent.
 5. Optional, MCP: a site admin enables the tools (admin.atlassian.com → Apps → Sites → your site → Connected apps →
-   Precedent → Tools). Then in Claude Code:
-   `claude mcp add --transport http precedent https://mcp.atlassian.com/forge/<app id>` and `/mcp` to sign in.
+   Tenet → Tools). Then in Claude Code:
+   `claude mcp add --transport http tenet https://mcp.atlassian.com/forge/<app id>` and `/mcp` to sign in.
    The exact URL is on the *Connect agents* tab.
 
 ## Atlassian platform features used

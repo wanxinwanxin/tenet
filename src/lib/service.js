@@ -1,4 +1,4 @@
-// Precedent's operations. The Jira UI (resolvers), the Rovo agent and the MCP tools (actions)
+// Tenet's operations. The Jira UI (resolvers), the Rovo agent and the MCP tools (actions)
 // all call these, so people and agents always see the same answer.
 
 import * as store from './store.js';
@@ -211,9 +211,9 @@ export async function decisionDetail(id, { accountId = null } = {}) {
   const byId = new Map(decisions.map((x) => [x.id, x]));
   let impacted = [];
   try {
-    const issues = await searchVisible(`issue.property[precedent].decisionIds = "${d.id}" ORDER BY updated DESC`, { max: 25, fields: ['summary', 'status'] }, accountId);
+    const issues = await searchVisible(`issue.property[tenet].decisionIds = "${d.id}" ORDER BY updated DESC`, { max: 25, fields: ['summary', 'status'] }, accountId);
     impacted = issues.map((i) => {
-      const p = i.properties?.precedent || {};
+      const p = i.properties?.tenet || {};
       const verdict = p.conflictIds?.includes(d.id) ? 'conflict' : 'check-or-aligned';
       return { key: i.key, summary: i.fields?.summary, status: i.fields?.status?.name, verdict };
     });
@@ -230,13 +230,13 @@ export async function listAllDecisions() {
 }
 
 export async function conflicts({ projectKey = null, includeChecks = true, max = 50, accountId = null } = {}) {
-  const parts = [includeChecks ? '(issue.property[precedent].conflictCount > 0 OR issue.property[precedent].checkCount > 0)' : 'issue.property[precedent].conflictCount > 0', 'statusCategory != Done'];
+  const parts = [includeChecks ? '(issue.property[tenet].conflictCount > 0 OR issue.property[tenet].checkCount > 0)' : 'issue.property[tenet].conflictCount > 0', 'statusCategory != Done'];
   if (projectKey) parts.unshift(`project = "${projectKey}"`);
   const issues = await searchVisible(`${parts.join(' AND ')} ORDER BY updated DESC`, { max, fields: ['summary', 'status', 'duedate', 'assignee'] }, accountId);
   const decisions = await store.listDecisions();
   const byId = new Map(decisions.map((d) => [d.id, d]));
   return issues.map((i) => {
-    const p = i.properties?.precedent || {};
+    const p = i.properties?.tenet || {};
     return {
       key: i.key,
       summary: i.fields?.summary,
@@ -255,14 +255,14 @@ export async function conflicts({ projectKey = null, includeChecks = true, max =
  * Record a decision made in Jira, in Rovo chat, or by a coding agent. It is written back to
  * where people will see it: the Confluence decision log (if any) and the Jira work item.
  */
-export async function recordDecision(input, { accountId = null, via = 'Precedent' } = {}) {
+export async function recordDecision(input, { accountId = null, via = 'Tenet' } = {}) {
   const statement = String(input.statement || '').trim();
   if (statement.length < 8) throw new Error('A decision needs a statement, e.g. "We will use date-fns for all date formatting."');
   const settings = await store.getSettings();
   const supersedes = csv(input.supersedes).map(normaliseRef);
   const decidedAt = today();
   const raw = {
-    sourceKey: `precedent:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    sourceKey: `tenet:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     statement,
     title: input.title || null,
     rationale: String(input.rationale || '').trim(),
@@ -272,7 +272,7 @@ export async function recordDecision(input, { accountId = null, via = 'Precedent
     scope: scopeFrom(csv(input.appliesTo)),
     supersedesRefs: [],
     reviewBy: input.reviewBy || null,
-    source: { type: 'precedent', kind: 'recorded', via, issueKey: input.issueKey || null },
+    source: { type: 'tenet', kind: 'recorded', via, issueKey: input.issueKey || null },
     // Kept as "manual" so re-reading the decision log page never drops them.
     manualGuard: csv(input.avoid).length || csv(input.prefer).length ? { avoid: csv(input.avoid), prefer: csv(input.prefer) } : null,
     manual: {
@@ -319,7 +319,7 @@ export async function recordDecision(input, { accountId = null, via = 'Precedent
   if (input.issueKey) {
     const body = adf.doc([
       adf.panel('note', [
-        adf.p(adf.strong(`◇ ${rec.id} recorded by Precedent`), ` (via ${via})`),
+        adf.p(adf.strong(`◇ ${rec.id} recorded by Tenet`), ` (via ${via})`),
         adf.p(statement),
         raw.rationale ? adf.p(`Why: ${raw.rationale}`) : null,
       ].filter(Boolean)),
@@ -352,8 +352,8 @@ export async function recordDecision(input, { accountId = null, via = 'Precedent
   return { decision: decisionView(fresh || rec), writeBacks, notSuperseded };
 }
 
-/** Correct or extend the guardrail Precedent derived for a decision. */
-export async function updateGuardrail(id, input, { accountId = null, via = 'Precedent' } = {}) {
+/** Correct or extend the guardrail Tenet derived for a decision. */
+export async function updateGuardrail(id, input, { accountId = null, via = 'Tenet' } = {}) {
   const d = await store.getDecision(id);
   if (!d) throw new Error(`No decision ${id}.`);
   if (!(await canManage(d, accountId))) throw new Error(`Only the owner of ${d.id} or a Jira admin can change how it is enforced.`);
@@ -394,7 +394,7 @@ export async function recheckOpenWork({ max = 100, projectKey = null } = {}) {
   for (const i of issues) {
     if (!hasTime()) break;
     checked += 1;
-    const before = i.properties?.precedent;
+    const before = i.properties?.tenet;
     const ev = await evaluateIssue(i.key, { issue: i });
     if (!before || before.conflictCount !== ev.counts.conflict || before.checkCount !== ev.counts.check) changed++;
   }
@@ -426,7 +426,7 @@ export async function overview({ accountId = null } = {}) {
       bySource: {
         confluence: decisions.filter((d) => d.source?.type === 'confluence').length,
         jira: decisions.filter((d) => d.source?.type === 'jira').length,
-        recorded: decisions.filter((d) => d.source?.type === 'precedent').length,
+        recorded: decisions.filter((d) => d.source?.type === 'tenet').length,
       },
     },
     workItems: { conflicts: conflictCount, checks: checkCount },

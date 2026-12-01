@@ -115,7 +115,7 @@ export function decisionsFromJiraComment(issue, comment, { baseUrl = '' } = {}) 
  */
 /**
  * Combine the guardrail written in the source (an ADR's "Guardrail" section) with corrections
- * made in Precedent. Corrections add to the source unless they say `replace`.
+ * made in Tenet. Corrections add to the source unless they say `replace`.
  */
 export function mergeExplicit(source, manual) {
   const src = source || {};
@@ -131,7 +131,7 @@ export function mergeExplicit(source, manual) {
 }
 
 export function toRecord(raw, existing = null, now = new Date().toISOString()) {
-  // Fields set by people or agents in Precedent survive re-harvesting the source.
+  // Fields set by people or agents in Tenet survive re-harvesting the source.
   const manual = existing?.manual || raw.manual || {};
   const manualGuard = existing?.manualGuard || raw.manualGuard || null;
   const sourceGuard = raw.explicit || null;
@@ -159,7 +159,7 @@ export function toRecord(raw, existing = null, now = new Date().toISOString()) {
     manualGuard,
     sourceGuard,
     manual,
-    source: raw.source || existing?.source || { type: 'precedent' },
+    source: raw.source || existing?.source || { type: 'tenet' },
     createdAt: existing?.createdAt || now,
     updatedAt: now,
   };

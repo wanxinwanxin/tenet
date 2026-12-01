@@ -1,4 +1,4 @@
-// Small UI pieces shared by the issue panel and the Precedent page.
+// Small UI pieces shared by the issue panel and the Tenet page.
 import React from 'react';
 import { Box, Inline, Lozenge, Strong, Text, xcss } from '@forge/react';
 import { invoke } from '@forge/bridge';
@@ -114,4 +114,4 @@ export function appPath(localId) {
   return m ? `/jira/apps/${m[1]}/${m[2]}` : null;
 }
 
-export const AGENT = { type: 'forge', agentKey: 'precedent-agent', agentName: 'Precedent' };
+export const AGENT = { type: 'forge', agentKey: 'tenet-agent', agentName: 'Tenet' };

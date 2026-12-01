@@ -8,7 +8,7 @@
 #              When Jira loads, close the DevTools window and press Ctrl+C here.
 # The session cookies stay in $PROFILE (never committed); video/record.mjs reuses them.
 set -euo pipefail
-PROFILE="${PRECEDENT_VIDEO_PROFILE:-$HOME/.config/precedent-video-profile}"
+PROFILE="${TENET_VIDEO_PROFILE:-$HOME/.config/tenet-video-profile}"
 CHROME=$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux*/chrome 2>/dev/null | sort | tail -1)
 mkdir -p "$PROFILE"
 echo "Profile: $PROFILE"

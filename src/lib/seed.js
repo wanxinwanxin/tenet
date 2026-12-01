@@ -49,10 +49,10 @@ export async function stepDecisions() {
       space = await confluence.createSpace({
         key: SAMPLE_SPACE.key,
         name: SAMPLE_SPACE.name,
-        description: 'Sample decisions for Precedent: ADR pages and meeting notes with ◇ decisions.',
+        description: 'Sample decisions for Tenet: ADR pages and meeting notes with ◇ decisions.',
       });
     } catch (e) {
-      // No permission to create spaces: keep going with the decisions stored in Precedent.
+      // No permission to create spaces: keep going with the decisions stored in Tenet.
       console.log(`create space failed, using local sample decisions: ${e.message}`);
       const raws = sampleLocalPages(day).flatMap((p) => decisionsFromPage(p)).map((r) => ({ ...r, source: { ...r.source, type: 'sample', url: null } }));
       await sync.upsertRaw(raws);
@@ -117,7 +117,7 @@ export async function stepWorkItems({ accountId, projectKey = null }) {
   if (!key) {
     const existing = await jira.getProject(SAMPLE_PROJECT.key);
     if (!existing) {
-      await jira.createProject({ key: SAMPLE_PROJECT.key, name: SAMPLE_PROJECT.name, leadAccountId: accountId, description: 'Sample work items for Precedent.' }, 'user');
+      await jira.createProject({ key: SAMPLE_PROJECT.key, name: SAMPLE_PROJECT.name, leadAccountId: accountId, description: 'Sample work items for Tenet.' }, 'user');
     }
     key = SAMPLE_PROJECT.key;
   }

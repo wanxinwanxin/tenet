@@ -63,13 +63,13 @@ function issueView(i, fields) {
 }
 
 function matchJql(jql, i) {
-  const p = i.properties.precedent || {};
+  const p = i.properties.tenet || {};
   let ok = true;
   const proj = jql.match(/project = "([^"]+)"/);
   if (proj) ok = ok && i.fields.project.key === proj[1];
   if (/statusCategory != Done/.test(jql)) ok = ok && i.fields.status.statusCategory.key !== 'done';
-  if (/\(issue\.property\[precedent\]\.conflictCount > 0 OR issue\.property\[precedent\]\.checkCount > 0\)/.test(jql)) ok = ok && ((p.conflictCount || 0) > 0 || (p.checkCount || 0) > 0);
-  else if (/issue\.property\[precedent\]\.conflictCount > 0/.test(jql)) ok = ok && (p.conflictCount || 0) > 0;
+  if (/\(issue\.property\[tenet\]\.conflictCount > 0 OR issue\.property\[tenet\]\.checkCount > 0\)/.test(jql)) ok = ok && ((p.conflictCount || 0) > 0 || (p.checkCount || 0) > 0);
+  else if (/issue\.property\[tenet\]\.conflictCount > 0/.test(jql)) ok = ok && (p.conflictCount || 0) > 0;
   const dec = jql.match(/decisionIds = "([^"]+)"/);
   if (dec) ok = ok && (p.decisionIds || []).includes(dec[1]);
   if (/comment ~ "decision"/.test(jql)) ok = ok && i.comments.some((c) => JSON.stringify(c.body).toLowerCase().includes('decision'));
@@ -118,14 +118,14 @@ function jira(method, path, body, as) {
     site.issues.set(key, issue);
     return json(201, { id: issue.id, key });
   }
-  if ((m = p.match(/^\/rest\/api\/3\/issue\/([^/]+)\/properties\/precedent$/))) {
+  if ((m = p.match(/^\/rest\/api\/3\/issue\/([^/]+)\/properties\/tenet$/))) {
     const i = site.issues.get(decodeURIComponent(m[1]));
     if (!i) return json(404, {});
     if (method === 'PUT') {
-      i.properties.precedent = body;
+      i.properties.tenet = body;
       return json(200, {});
     }
-    return i.properties.precedent ? json(200, { key: 'precedent', value: i.properties.precedent }) : json(404, {});
+    return i.properties.tenet ? json(200, { key: 'tenet', value: i.properties.tenet }) : json(404, {});
   }
   if ((m = p.match(/^\/rest\/api\/3\/issue\/([^/]+)\/comment\/([^/]+)$/))) {
     const i = site.issues.get(decodeURIComponent(m[1]));

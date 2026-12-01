@@ -1,4 +1,4 @@
-// Harvests decisions from Confluence pages and Jira comments into the Precedent index.
+// Harvests decisions from Confluence pages and Jira comments into the Tenet index.
 
 import * as confluence from './confluence.js';
 import * as jira from './jira.js';

@@ -1,6 +1,6 @@
 // Forge KVS persistence for decisions, settings and per-issue state.
-// Decisions themselves live in Confluence and Jira; this store is the index Precedent
-// rebuilds from them (plus decisions recorded through Precedent).
+// Decisions themselves live in Confluence and Jira; this store is the index Tenet
+// rebuilds from them (plus decisions recorded through Tenet).
 
 import { kvs, WhereConditions } from '@forge/kvs';
 import { memo, forget } from './memo.js';

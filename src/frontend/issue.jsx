@@ -1,4 +1,4 @@
-// Issue view: "Precedent · Team decisions" panel in the context area of every work item.
+// Issue view: "Tenet · Team decisions" panel in the context area of every work item.
 import React, { useEffect, useState, useCallback } from 'react';
 import ForgeReconciler, {
   Box,
@@ -105,7 +105,7 @@ function RecordModal({ issueKey, onClose, onSaved }) {
       </ModalHeader>
       <ModalBody>
         <Stack space="space.150">
-          <Text>Precedent adds it to the decision log and checks every work item against it from now on.</Text>
+          <Text>Tenet adds it to the decision log and checks every work item against it from now on.</Text>
           <Stack space="space.050">
             <Label labelFor="statement">Decision</Label>
             <TextArea id="statement" value={statement} placeholder="We will use SQS for async jobs; do not add new Kafka topics." onChange={(e) => setStatement(e.target.value)} />
@@ -213,7 +213,7 @@ const App = () => {
   return (
     <Stack space="space.150">
       {error ? (
-        <SectionMessage appearance="error" title="Precedent could not check this work item">
+        <SectionMessage appearance="error" title="Tenet could not check this work item">
           <Text>{error}</Text>
         </SectionMessage>
       ) : null}
@@ -227,8 +227,8 @@ const App = () => {
       {data && data.decisionCount === 0 ? (
         <EmptyState
           header="No decisions indexed yet"
-          description="Open the Precedent page to load the sample team, or sync decisions from Confluence."
-          primaryAction={<Button appearance="primary" onClick={openRegister}>Open Precedent</Button>}
+          description="Open the Tenet page to load the sample team, or sync decisions from Confluence."
+          primaryAction={<Button appearance="primary" onClick={openRegister}>Open Tenet</Button>}
         />
       ) : null}
 
@@ -268,7 +268,7 @@ const App = () => {
           Record decision
         </Button>
         <Button appearance="primary" onClick={askRovo}>
-          Ask Precedent in Rovo
+          Ask Tenet in Rovo
         </Button>
         <Button appearance="subtle" onClick={openRegister}>
           All decisions

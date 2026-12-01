@@ -5,7 +5,7 @@ import api, { route } from '@forge/api';
 import { adfToText } from '../engine/adf.js';
 import { memo } from './memo.js';
 
-export const PROPERTY_KEY = 'precedent';
+export const PROPERTY_KEY = 'tenet';
 const ISSUE_FIELDS = ['summary', 'description', 'labels', 'components', 'duedate', 'status', 'project', 'issuetype', 'assignee', 'updated'];
 
 function client(as) {

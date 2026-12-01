@@ -5,7 +5,7 @@
 //
 // The rules are deliberately simple and explainable. Anything they miss can be filled in
 // explicitly (ADR "Guardrail" section, the register UI, or an AI agent calling
-// precedent-update-guardrail), so the AI does the understanding once and Precedent enforces it.
+// tenet-update-guardrail), so the AI does the understanding once and Tenet enforces it.
 
 import { contentTokens, sentences, uniq, verbKey } from './text.js';
 import { findWindow, findDates } from './dates.js';

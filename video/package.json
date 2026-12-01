@@ -1,8 +1,8 @@
 {
-  "name": "precedent-video",
+  "name": "tenet-video",
   "private": true,
   "type": "module",
-  "description": "Records the Precedent demo video with Playwright (not part of the Forge app).",
+  "description": "Records the Tenet demo video with Playwright (not part of the Forge app).",
   "dependencies": {
     "playwright": "1.64.0"
   }

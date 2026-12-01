@@ -1,74 +1,74 @@
 modules:
   # ---------------------------------------------------------------- Jira UI
   jira:issueContext:
-    - key: precedent-issue-context
+    - key: tenet-issue-context
       resource: issue-ui
       render: native
       resolver:
         function: resolver
-      title: Precedent
+      title: Tenet
       label: Team decisions
       dynamicProperties:
         function: issue-context-props
   jira:globalPage:
-    - key: precedent-home
+    - key: tenet-home
       resource: home-ui
       render: native
       resolver:
         function: resolver
-      title: Precedent
-      icon: resource:icons;precedent.svg
+      title: Tenet
+      icon: resource:icons;tenet.svg
 
   # Decision verdicts on each work item, searchable with JQL:
-  #   precedentConflicts > 0   ·   precedentDecision = "DEC-3"
+  #   tenetConflicts > 0   ·   tenetDecision = "DEC-3"
   jira:entityProperty:
-    - key: precedent-verdicts
+    - key: tenet-verdicts
       entityType: issue
-      propertyKey: precedent
+      propertyKey: tenet
       values:
         - path: conflictCount
           type: number
-          searchAlias: precedentConflicts
+          searchAlias: tenetConflicts
         - path: checkCount
           type: number
-          searchAlias: precedentChecks
+          searchAlias: tenetChecks
         - path: decisionIds
           type: string
-          searchAlias: precedentDecision
+          searchAlias: tenetDecision
         - path: conflictIds
           type: string
-          searchAlias: precedentConflictWith
+          searchAlias: tenetConflictWith
         - path: top
           type: string
-          searchAlias: precedentVerdict
+          searchAlias: tenetVerdict
 
   # ---------------------------------------------------------------- Events
   trigger:
-    - key: precedent-issue-events
+    - key: tenet-issue-events
       function: on-issue-event
       events:
         - avi:jira:created:issue
         - avi:jira:updated:issue
       filter:
         ignoreSelf: true
-    - key: precedent-comment-events
+    - key: tenet-comment-events
       function: on-comment-event
       events:
         - avi:jira:commented:issue
       filter:
         ignoreSelf: true
   scheduledTrigger:
-    - key: precedent-hourly-sweep
+    - key: tenet-hourly-sweep
       function: sweep
       interval: hour
 
   # ---------------------------------------------------------------- Rovo
   rovo:agent:
-    - key: precedent-agent
-      name: Precedent
-      description: Knows what your team already decided. Checks work items and plans against team decisions and records new ones.
-      icon: resource:icons;precedent.svg
-      prompt: resource:agent-prompt;precedent-agent.md
+    - key: tenet-agent
+      name: Tenet
+      description: Enforces your team's decisions (PCI, SOX, architecture) on Jira work items and agent plans, and records new ones.
+      icon: resource:icons;tenet.svg
+      prompt: resource:agent-prompt;tenet-agent.md
       conversationStarters:
         - Check this work item against our decisions
         - What have we decided about caching?
@@ -99,8 +99,8 @@ modules:
           - record-decision
 
   rovo:mcp:
-    - key: precedent-mcp
-      name: Precedent
+    - key: tenet-mcp
+      name: Tenet
       tools:
         - search-decisions
         - check-work-item
@@ -116,7 +116,7 @@ modules:
       name: Search team decisions
       function: act-search-decisions
       actionVerb: GET
-      description: 'Search decisions this team already made (Confluence ADRs, ◇ decisions in meeting notes, Jira comments). Use when asked what was decided or why, or before proposing a technology or process. Returns statement, why, guardrail, status, source.'
+      description: 'Search the decisions this team made (Confluence ADRs, ◇ decisions in meeting notes, Jira comments). Use when asked what was decided or why, or before proposing a technology or process. Returns statement, why, guardrail, status, source.'
       inputs:
         query:
           title: Query
@@ -238,7 +238,7 @@ modules:
       name: Update a decision's guardrail
       function: act-update-guardrail
       actionVerb: UPDATE
-      description: 'Correct how Precedent enforces a decision: what it rules out or prefers, a requirement, where it applies, or its status. Use when a verdict was wrong. Call only after the user confirms.'
+      description: 'Correct how Tenet enforces a decision: what it rules out or prefers, a requirement, where it applies, or its status. Use when a verdict was wrong. Call only after the user confirms.'
       inputs:
         decisionId:
           title: Decision id
@@ -274,7 +274,7 @@ modules:
           title: Replace derived guardrail
           type: boolean
           required: false
-          description: True to replace the guardrail Precedent derived instead of adding to it.
+          description: True to replace the guardrail Tenet derived instead of adding to it.
         status:
           title: Status
           type: string

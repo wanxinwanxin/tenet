@@ -1,7 +1,7 @@
 {
-  "name": "precedent",
+  "name": "tenet",
   "version": "0.1.0",
-  "description": "Precedent: your team's decisions, enforced where work happens — in Jira, in Rovo, and in your coding agent (Forge app).",
+  "description": "Tenet: your team's decisions, enforced where work happens — in Jira, in Rovo, and in your coding agent (Forge app).",
   "main": "index.js",
   "private": true,
   "license": "MIT",

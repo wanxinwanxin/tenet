@@ -1,6 +1,6 @@
 ---
 name: decision-check
-description: Check a plan, design, or Jira work item against the decisions this team has already made (ADRs, ◇ decisions in Confluence meeting notes, Jira decision comments), and record new decisions. Use before proposing or implementing a technical or process choice, and whenever someone asks what was decided or why.
+description: Check a plan, design, or Jira work item against the decisions this team made (ADRs, ◇ decisions in Confluence meeting notes, Jira decision comments), and record new decisions. Use before proposing or implementing a technical or process choice, and whenever someone asks what was decided or why.
 ---
 
 # Decision check

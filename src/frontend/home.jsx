@@ -1,4 +1,4 @@
-// The Precedent page in Jira (Apps → Precedent): overview, decision register, work at risk,
+// The Tenet page in Jira (Apps → Tenet): overview, decision register, work at risk,
 // agent connections and settings.
 import React, { useEffect, useState, useCallback } from 'react';
 import ForgeReconciler, {
@@ -122,10 +122,10 @@ function SampleLoader({ onDone }) {
   return (
     <Card>
       <Stack space="space.150">
-        <Heading size="small">See Precedent work in two minutes</Heading>
+        <Heading size="small">See Tenet work in two minutes</Heading>
         <Text>
           Load <Strong>Kestrel Payments</Strong>, a sample team: a Confluence space with ADR pages and meeting notes that contain ◇ decisions, and a
-          Jira project (KPAY) with 12 work items. Some of them break a decision. Precedent finds which.
+          Jira project (KPAY) with 12 work items. Some of them break a decision. Tenet finds which.
         </Text>
         {stage >= 0 ? <ProgressTracker items={items} /> : null}
         {error ? (
@@ -186,7 +186,7 @@ function Overview({ ov, reload, info, goTo }) {
   return (
     <Stack space="space.200">
       <Text>
-        Precedent indexes the decisions your team already writes down (ADR pages, ◇ decisions in Confluence, “Decision:” comments in Jira) and checks
+        Tenet reads the decisions your team writes down (ADR pages, ◇ decisions in Confluence, “Decision:” comments in Jira) and checks
         every work item, Rovo conversation and coding-agent plan against them.
       </Text>
       <Inline space="space.150" shouldWrap>
@@ -198,7 +198,7 @@ function Overview({ ov, reload, info, goTo }) {
       {ov.upcomingFreezes?.length ? (
         <SectionMessage appearance="information" title="Change freeze">
           {ov.upcomingFreezes.map((f) => (
-            <Text key={f.id}>{`${f.id}: ${fmtDate(f.window.from)} – ${fmtDate(f.window.until)}. Precedent flags release work due inside it.`}</Text>
+            <Text key={f.id}>{`${f.id}: ${fmtDate(f.window.from)} – ${fmtDate(f.window.until)}. Tenet flags release work due inside it.`}</Text>
           ))}
         </SectionMessage>
       ) : null}
@@ -213,13 +213,13 @@ function Overview({ ov, reload, info, goTo }) {
           <Button appearance="primary" onClick={() => goTo(2)}>
             Review work at risk
           </Button>
-          <Button onClick={() => rovo.open({ ...AGENT, prompt: 'Which open work items conflict with our team decisions?' })}>Ask Precedent in Rovo</Button>
+          <Button onClick={() => rovo.open({ ...AGENT, prompt: 'Which open work items conflict with our team decisions?' })}>Ask Tenet in Rovo</Button>
           <Button iconBefore="refresh" isDisabled={syncing} onClick={syncNow}>
             {syncing ? 'Syncing…' : 'Sync decisions now'}
           </Button>
           {info?.siteUrl ? (
-            <Link href={`${info.siteUrl}/issues/?jql=${encodeURIComponent('precedentConflicts > 0 ORDER BY updated DESC')}`} openNewTab>
-              JQL: precedentConflicts &gt; 0
+            <Link href={`${info.siteUrl}/issues/?jql=${encodeURIComponent('tenetConflicts > 0 ORDER BY updated DESC')}`} openNewTab>
+              JQL: tenetConflicts &gt; 0
             </Link>
           ) : null}
         </Inline>
@@ -523,7 +523,7 @@ function AtRisk({ siteUrl }) {
   }));
   return (
     <Stack space="space.150">
-      <Text>Open work items that break a team decision or touch a constrained area. Precedent re-checks them when they change and when decisions change.</Text>
+      <Text>Open work items that break a team decision or touch a constrained area. Tenet re-checks them when they change and when decisions change.</Text>
       {error ? (
         <SectionMessage appearance="error">
           <Text>{error}</Text>
@@ -551,36 +551,36 @@ function Agents({ info }) {
       <Stack space="space.100">
         <Heading size="small">Rovo agent</Heading>
         <Text>
-          The <Strong>Precedent</Strong> agent answers “what did we decide about…?”, checks work items and plans, and records new decisions. Its tools are also a
+          The <Strong>Tenet</Strong> agent answers “what did we decide about…?”, checks work items and plans, and records new decisions. Its tools are also a
           reusable Rovo skill (<Strong>decision-check</Strong>) that other agents can use.
         </Text>
         <Inline space="space.100" shouldWrap>
           <Button appearance="primary" onClick={() => rovo.open({ ...AGENT, prompt: 'What have we decided about caching?' })}>
-            Open Precedent in Rovo
+            Open Tenet in Rovo
           </Button>
           <Button onClick={() => rovo.open({ ...AGENT, prompt: 'Which open work items conflict with our team decisions?' })}>Ask what is at risk</Button>
         </Inline>
       </Stack>
       <Stack space="space.100">
         <Heading size="small">Coding agents over MCP (Claude Code, Cursor, …)</Heading>
-        <Text>Precedent exposes 8 tools through the Atlassian MCP server, so a coding agent checks its plan against your decisions before it writes code.</Text>
+        <Text>Tenet exposes 8 tools through the Atlassian MCP server, so a coding agent checks its plan against your decisions before it writes code.</Text>
         <List type="ordered">
           <ListItem>
             <Text>
-              A site admin turns on the tools: admin.atlassian.com → Apps → Sites → this site → Connected apps → Precedent → Tools → <Strong>Expose tools via external MCP endpoint</Strong>.
+              A site admin turns on the tools: admin.atlassian.com → Apps → Sites → this site → Connected apps → Tenet → Tools → <Strong>Expose tools via external MCP endpoint</Strong>.
             </Text>
           </ListItem>
           <ListItem>
             <Text>Add the server to your agent, then authenticate in the browser (OAuth). In Claude Code:</Text>
           </ListItem>
         </List>
-        <CodeBlock language="bash" text={`claude mcp add --transport http precedent ${url}\n# then run /mcp inside Claude Code to sign in`} />
+        <CodeBlock language="bash" text={`claude mcp add --transport http tenet ${url}\n# then run /mcp inside Claude Code to sign in`} />
         <Text>Cursor and other clients (mcp.json):</Text>
-        <CodeBlock language="json" text={JSON.stringify({ mcpServers: { precedent: { url } } }, null, 2)} />
+        <CodeBlock language="json" text={JSON.stringify({ mcpServers: { tenet: { url } } }, null, 2)} />
         <Text>
-          Add the open-source <Strong>SKILL.md</Strong> to your agent so it calls Precedent at the right moments:{' '}
-          <Link href="https://github.com/wanxinwanxin/precedent/tree/main/agent-skills/precedent" openNewTab>
-            agent-skills/precedent
+          Add the open-source <Strong>SKILL.md</Strong> to your agent so it calls Tenet at the right moments:{' '}
+          <Link href="https://github.com/wanxinwanxin/tenet/tree/main/agent-skills/tenet" openNewTab>
+            agent-skills/tenet
           </Link>
           .
         </Text>
@@ -636,7 +636,7 @@ function Settings({ ov, reload }) {
         <Label labelFor="spaces">Confluence spaces to watch (keys, comma-separated)</Label>
         <Textfield id="spaces" value={spaces} placeholder="ENG, ARCH" onChange={(e) => setSpaces(e.target.value)} />
         <Text size="small" color="color.text.subtle">
-          Every page in these spaces is scanned for ◇ decisions. Elsewhere, Precedent reads pages labelled decision, adr, decision-log or meeting-notes, and pages
+          Every page in these spaces is scanned for ◇ decisions. Elsewhere, Tenet reads pages labelled decision, adr, decision-log or meeting-notes, and pages
           with ADR in the title.
         </Text>
       </Stack>
@@ -677,17 +677,17 @@ const App = () => {
   return (
     <Stack space="space.200">
       <Stack space="space.050">
-        <Heading size="large">Precedent</Heading>
-        <Text color="color.text.subtle">Your team already decided. Now every ticket and every agent knows.</Text>
+        <Heading size="large">Tenet</Heading>
+        <Text color="color.text.subtle">Your team's decisions, enforced on every ticket and every coding agent.</Text>
       </Stack>
       {error ? (
-        <SectionMessage appearance="error" title="Precedent could not load">
+        <SectionMessage appearance="error" title="Tenet could not load">
           <Text>{error}</Text>
         </SectionMessage>
       ) : null}
       {!ov && !error ? <Spinner label="Loading" /> : null}
       {ov ? (
-        <Tabs id="precedent-tabs" selected={tab} onChange={setTab}>
+        <Tabs id="tenet-tabs" selected={tab} onChange={setTab}>
           <TabList>
             <Tab>Overview</Tab>
             <Tab>Decisions</Tab>

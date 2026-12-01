@@ -124,7 +124,7 @@ const SECTION_ALIASES = {
   implications: 'consequences',
   guardrail: 'guardrail',
   guardrails: 'guardrail',
-  'precedent guardrail': 'guardrail',
+  'tenet guardrail': 'guardrail',
   'applies to': 'guardrail',
   enforcement: 'guardrail',
 };
@@ -177,7 +177,7 @@ export function parseAdr(docIn, title = '') {
   };
 }
 
-// "adr 4" → "ADR-004" (ADR numbers are conventionally padded); "DEC-002" → "DEC-2" (Precedent ids are not).
+// "adr 4" → "ADR-004" (ADR numbers are conventionally padded); "DEC-002" → "DEC-2" (Tenet ids are not).
 export function normaliseRef(ref) {
   const raw = String(ref || '').trim().toUpperCase();
   const m = raw.match(/^(ADR|DEC|RFC|DR)[-\s#]?0*(\d+)$/);
