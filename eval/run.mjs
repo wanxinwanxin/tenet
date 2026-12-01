@@ -8,8 +8,16 @@ import { deriveGuard } from '../src/engine/extract.js';
 import { evaluate } from '../src/engine/match.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const file = process.argv[2] || path.join(here, 'heldout.json');
+const args = process.argv.slice(2);
+const teamArg = args.find((a) => a.startsWith('--team='))?.slice(7) || null;
+const errorsArg = args.includes('--no-errors') ? false : true;
+const file = args.find((a) => !a.startsWith('--')) || path.join(here, 'heldout.json');
 const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+// --team=Meridian restricts to one team (dev/test split).
+if (teamArg) {
+  data.decisions = data.decisions.filter((d) => d.team.startsWith(teamArg));
+  data.workItems = data.workItems.filter((w) => w.team.startsWith(teamArg));
+}
 const today = data.today || new Date().toISOString().slice(0, 10);
 const V = ['conflict', 'check', 'aligned', 'none'];
 
@@ -58,13 +66,13 @@ const pairs = V.reduce((n, g) => n + V.reduce((m, p) => m + confusion[g][p], 0),
 
 const out = [];
 out.push(`# Held-out evaluation`, '');
-out.push(`Dataset: \`${path.basename(file)}\` — ${data.decisions.length} decisions, ${data.workItems.length} work items, ${pairs} (work item, decision) pairs. ${data.description || ''}`, '');
+out.push(`Dataset: \`${path.basename(file)}\`${teamArg ? ` (team: ${teamArg})` : ''} — ${data.decisions.length} decisions, ${data.workItems.length} work items, ${pairs} (work item, decision) pairs. ${data.description || ''}`, '');
 out.push('| Verdict | Precision | Recall | F1 | TP | FP | FN |', '|---|---|---|---|---|---|---|');
 out.push(row('Conflict', conflict), row('Flagged (conflict or check)', flagged), row('Aligned', aligned), '');
 out.push('Confusion matrix (rows: gold, columns: predicted):', '', `| gold \\ pred | ${V.join(' | ')} |`, `|---|${V.map(() => '---').join('|')}|`);
 for (const g of V) out.push(`| ${g} | ${V.map((p) => confusion[g][p]).join(' | ')} |`);
-out.push('', '## Errors (all)', '');
-for (const e of errors) {
+if (errorsArg) out.push('', '## Errors (all)', '');
+for (const e of errorsArg ? errors : []) {
   out.push(`- **${e.item.id}** “${e.item.summary}” × **${e.decision.id}** “${e.decision.statement}” — gold *${e.gold}*, predicted *${e.pred}*${e.reason ? ` (${e.reason})` : ''}`);
 }
 console.log(out.join('\n'));
