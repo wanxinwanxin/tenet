@@ -586,6 +586,19 @@ function Agents({ info }) {
         </Text>
       </Stack>
       <Stack space="space.100">
+        <Heading size="small">Work handed to agents</Heading>
+        <Text>
+          When a work item is assigned to an agent account, or labelled <Strong>agent-ready</Strong>, Tenet puts the rules that bind it at the top of the
+          description and posts a brief comment, so any agent (Rovo Dev, Copilot, a remote agent) reads them even without MCP. Every agent check through
+          Tenet's tools is logged on the work item as an agent receipt.
+        </Text>
+        <Text>
+          To block review while a conflict is open, a Jira admin adds the <Strong>Tenet: no open conflicts</Strong> validator to the transitions into In
+          Review and Done (Project settings → Workflows → transition → Rules → Validate). People can acknowledge a conflict with a reason in the Tenet
+          panel; the exception is logged on the work item.
+        </Text>
+      </Stack>
+      <Stack space="space.100">
         <Heading size="small">Tools</Heading>
         <List type="unordered">
           {[

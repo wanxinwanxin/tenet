@@ -161,6 +161,7 @@ export async function stepIndex() {
       return { results, done: false };
     }
     const ev = await service.evaluateIssue(k);
+    if (ev.issue.agentHandoff) await service.ensureBrief(k, { ev });
     results.push({ key: k, summary: ev.issue.summary, counts: ev.counts, top: ev.verdicts.find((v) => !v.dismissed)?.verdict || 'clear' });
   }
   await store.setMeta('lastSyncAt', new Date().toISOString());

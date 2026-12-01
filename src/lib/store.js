@@ -123,17 +123,40 @@ export async function setMeta(name, value) {
   return kvs.set(`${META}${name}`, value);
 }
 
-// Per-issue "not relevant" dismissals: { [decisionId]: { by, at } }
+// Per-issue acknowledgements: { [decisionId]: { kind: 'exception' | 'not-relevant', reason, by, at } }.
+// An acknowledged conflict no longer counts as open (the workflow validator lets the item move on).
 export async function getDismissals(issueKey) {
   return (await kvs.get(`dismiss:${issueKey}`)) || {};
 }
 
-export async function setDismissal(issueKey, decisionId, accountId, on = true) {
+export async function setDismissal(issueKey, decisionId, accountId, on = true, { kind = 'not-relevant', reason = '' } = {}) {
   const cur = await getDismissals(issueKey);
-  if (on) cur[decisionId] = { by: accountId || null, at: new Date().toISOString() };
+  if (on) cur[decisionId] = { kind, reason: String(reason || '').slice(0, 500), by: accountId || null, at: new Date().toISOString() };
   else delete cur[decisionId];
-  await kvs.set(`dismiss:${issueKey}`, cur);
+  if (Object.keys(cur).length) await kvs.set(`dismiss:${issueKey}`, cur);
+  else await kvs.delete(`dismiss:${issueKey}`);
   return cur;
+}
+
+// Agent receipts: every agent check of a work item (Rovo or MCP), newest first, capped.
+export async function addReceipt(issueKey, receipt) {
+  const list = (await kvs.get(`receipts:${issueKey}`)) || [];
+  list.unshift({ at: new Date().toISOString(), ...receipt });
+  await kvs.set(`receipts:${issueKey}`, list.slice(0, 20));
+  return list;
+}
+
+export async function getReceipts(issueKey) {
+  return (await kvs.get(`receipts:${issueKey}`)) || [];
+}
+
+// The last brief posted for an agent handoff: { signature, at, commentId }.
+export async function getBriefState(issueKey) {
+  return kvs.get(`brief:${issueKey}`);
+}
+
+export async function setBriefState(issueKey, state) {
+  return kvs.set(`brief:${issueKey}`, state);
 }
 
 // Activity feed for the overview page (most recent first, capped).

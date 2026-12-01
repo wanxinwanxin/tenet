@@ -42,6 +42,18 @@ modules:
           type: string
           searchAlias: tenetVerdict
 
+  # Gate for review/done: an admin adds it to the "In Review" / "Done" transitions. Pure Jira
+  # expression over the issue property Tenet maintains, so it is instant and needs no function.
+  jira:workflowValidator:
+    - key: tenet-no-open-conflicts
+      name: 'Tenet: no open conflicts'
+      description: Blocks the transition while the work item has a conflict with a team decision that nobody has resolved or acknowledged.
+      expression: "(issue.properties['tenet']?.openConflictCount ?? 0) == 0"
+      errorMessage: 'Tenet: this work item conflicts with a team decision. Change the work, or acknowledge the conflict with a reason in the Tenet panel, then try again.'
+      projectTypes:
+        - company-managed
+        - team-managed
+
   # ---------------------------------------------------------------- Events
   trigger:
     - key: tenet-issue-events
@@ -139,6 +151,11 @@ modules:
           type: string
           required: false
           description: Jira work item key such as KPAY-1. Leave empty to use the work item the user is viewing.
+        agent:
+          title: Agent name
+          type: string
+          required: false
+          description: Your name as an agent (e.g. "Claude Code", "Cursor"), shown on the work item's agent receipts.
     - key: check-plan
       name: Check a plan against decisions
       function: act-check-plan
@@ -155,6 +172,16 @@ modules:
           type: string
           required: false
           description: Optional Jira project key so project-scoped decisions apply.
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item this plan is for (e.g. KPAY-1). The check is logged on it as an agent receipt.
+        agent:
+          title: Agent name
+          type: string
+          required: false
+          description: Your name as an agent (e.g. "Claude Code", "Cursor"), shown on the work item's agent receipts.
     - key: get-work-brief
       name: Get a decision brief for a work item
       function: act-get-work-brief
@@ -166,6 +193,11 @@ modules:
           type: string
           required: false
           description: Jira work item key such as KPAY-4. Leave empty to use the work item in context.
+        agent:
+          title: Agent name
+          type: string
+          required: false
+          description: Your name as an agent (e.g. "Claude Code", "Cursor"), shown on the work item's agent receipts.
     - key: record-decision
       name: Record a team decision
       function: act-record-decision

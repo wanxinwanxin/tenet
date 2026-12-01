@@ -9,7 +9,7 @@ import * as service from '../src/lib/service.js';
 import * as storeMod from '../src/lib/store.js';
 import * as actions from '../src/actions.js';
 import * as sync from '../src/lib/sync.js';
-import { sweep, onCommentEvent } from '../src/triggers.js';
+import { sweep, onCommentEvent, onIssueEvent } from '../src/triggers.js';
 import { adf } from '../src/engine/adf.js';
 import * as jiraMod from '../src/lib/jira.js';
 
@@ -280,4 +280,71 @@ test('re-seeding after storage was wiped reuses the existing sample space', asyn
   assert.equal(a.mode, 'confluence');
   assert.equal(site.pages.size, pagesBefore);
   assert.equal((await storeMod.listDecisions({ fresh: true })).length, 11);
+});
+
+// ---- Agent handoff: brief, acknowledgements, receipts --------------------------------------
+
+const commentsText = (key) => site.issues.get(key).comments.map((c) => JSON.stringify(c.body)).join('\n');
+
+test('an agent-ready work item gets a brief in its description and a comment', async () => {
+  await seedAll();
+  const issue = site.issues.get('KPAY-1');
+  const first = issue.fields.description.content[0];
+  assert.equal(first.type, 'panel');
+  assert.match(JSON.stringify(first), /Tenet · rules for this work item/);
+  assert.match(JSON.stringify(first), /Never log cardholder data/);
+  assert.match(commentsText('KPAY-1'), /Tenet brief for the agent picking up KPAY-1/);
+  // Tenet never checks its own brief text: verdicts are unchanged after re-evaluation.
+  const ev = await service.evaluateIssue('KPAY-1');
+  assert.equal(ev.counts.conflict, 1);
+  assert.equal(ev.verdicts.filter((v) => v.verdict === 'conflict').length, 1);
+  // Unchanged verdicts: no second comment.
+  const n = issue.comments.length;
+  await service.ensureBrief('KPAY-1');
+  assert.equal(issue.comments.length, n);
+  // Work items not handed to an agent get no brief.
+  assert.doesNotMatch(JSON.stringify(site.issues.get('KPAY-2').fields.description), /Tenet · rules/);
+});
+
+test('assigning a work item to an agent account triggers the brief', async () => {
+  await seedAll();
+  const issue = site.issues.get('KPAY-2');
+  issue.fields.assignee = { accountId: 'agent-1', displayName: 'Rovo Dev', accountType: 'app' };
+  await onIssueEvent({ issue: { key: 'KPAY-2' } });
+  assert.match(JSON.stringify(issue.fields.description), /Tenet · rules for this work item/);
+  assert.match(commentsText('KPAY-2'), /Postgres advisory locks or in-process cache/);
+});
+
+test('acknowledging a conflict needs a reason, clears the gate and leaves an audit trail', async () => {
+  await seedAll();
+  const id = (await service.evaluateIssue('KPAY-1')).verdicts.find((v) => v.verdict === 'conflict').decisionId;
+  await assert.rejects(service.dismiss('KPAY-1', id, site.me, true, { kind: 'exception', reason: '' }), /reason/);
+  assert.equal(site.issues.get('KPAY-1').properties.tenet.openConflictCount, 1);
+  await service.dismiss('KPAY-1', id, site.me, true, { kind: 'exception', reason: 'Security approved a 24h debug window; logs redacted at ingest.' });
+  const p = site.issues.get('KPAY-1').properties.tenet;
+  assert.equal(p.openConflictCount, 0);
+  assert.deepEqual(p.acknowledgedIds, [id]);
+  assert.match(commentsText('KPAY-1'), /Exception logged/);
+  assert.match(JSON.stringify(site.issues.get('KPAY-1').fields.description.content[0]), /Acknowledged exceptions/);
+  await service.dismiss('KPAY-1', id, site.me, false);
+  assert.equal(site.issues.get('KPAY-1').properties.tenet.openConflictCount, 1);
+});
+
+test('agent checks are logged as receipts on the work item', async () => {
+  await seedAll();
+  const ctx = { context: { accountId: site.me } };
+  await actions.checkPlan({ plan: 'Log the full card payload at INFO when the gateway times out.', issueKey: 'KPAY-1', agent: 'Claude Code', ...ctx });
+  await actions.checkPlan({ plan: 'Log the gateway request with PAN masked and CVV dropped, at INFO.', issueKey: 'KPAY-1', agent: 'Claude Code', ...ctx });
+  const receipts = await storeMod.getReceipts('KPAY-1');
+  assert.equal(receipts.length, 2);
+  assert.equal(receipts[0].version, 2);
+  assert.equal(receipts[0].counts.conflict, 0, 'plan v2 passes');
+  assert.equal(receipts[1].counts.conflict, 1, 'plan v1 conflicted');
+  assert.equal(receipts[0].agent, 'Claude Code');
+  assert.equal(receipts[0].via, 'MCP');
+  // No receipts on work items the caller cannot see.
+  site.hidden.add('KPAY-2');
+  site.userIsAdmin = false;
+  await actions.checkPlan({ plan: 'Add a Redis cache for FX rates.', issueKey: 'KPAY-2', context: { accountId: 'someone-else' } });
+  assert.equal((await storeMod.getReceipts('KPAY-2')).length, 0);
 });

@@ -13,6 +13,11 @@ export async function onIssueEvent(event) {
   try {
     const ev = await service.evaluateIssue(key);
     console.log(`checked ${key}: ${JSON.stringify(ev.counts)}`);
+    // Handed to an agent (assigned to an app account or labelled agent-ready): attach the brief.
+    if (ev.issue.agentHandoff) {
+      const b = await service.ensureBrief(key, { ev });
+      console.log(`brief ${key}: ${JSON.stringify(b)}`);
+    }
   } catch (e) {
     console.log(`check ${key} failed: ${e.message}`);
   }

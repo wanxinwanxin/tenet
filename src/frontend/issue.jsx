@@ -16,6 +16,7 @@ import ForgeReconciler, {
   ModalHeader,
   ModalTitle,
   ModalTransition,
+  RadioGroup,
   SectionMessage,
   Spinner,
   Stack,
@@ -43,15 +44,16 @@ function Summary({ counts, total }) {
   );
 }
 
-function VerdictCard({ v, onDismiss, busy }) {
+function VerdictCard({ v, onAck, onRestore, busy }) {
   const src = v.source?.url;
+  const ack = v.dismissed;
   return (
-    <Card verdict={v.dismissed ? 'related' : v.verdict}>
+    <Card verdict={ack ? 'related' : v.verdict}>
       <Stack space="space.075">
         <Row>
           <VerdictLozenge verdict={v.verdict} />
           <Text weight="bold">{v.alias ? `${v.decisionId} · ${v.alias}` : v.decisionId}</Text>
-          {v.dismissed ? <Lozenge>Marked not relevant</Lozenge> : null}
+          {ack ? <Lozenge appearance={ack.kind === 'exception' ? 'moved' : 'default'}>{ack.kind === 'exception' ? 'Exception logged' : 'Not relevant'}</Lozenge> : null}
           {v.historical ? <Lozenge>History</Lozenge> : null}
         </Row>
         <Text>{v.statement}</Text>
@@ -61,6 +63,7 @@ function VerdictCard({ v, onDismiss, busy }) {
           </Text>
         ))}
         {v.evidence?.[0] ? <Evidence snippet={v.evidence[0].snippet} /> : null}
+        {ack?.reason ? <Text size="small" color="color.text.subtle">{`Reason: ${ack.reason}`}</Text> : null}
         <Inline space="space.100" alignBlock="center" shouldWrap>
           {v.owner?.accountId ? <User accountId={v.owner.accountId} /> : null}
           {v.decidedAt ? <Text size="small" color="color.text.subtle">{`decided ${fmtDate(v.decidedAt)}`}</Text> : null}
@@ -69,14 +72,98 @@ function VerdictCard({ v, onDismiss, busy }) {
               {v.source?.title ? `Source: ${v.source.title}` : 'Source'}
             </Link>
           ) : null}
-          {v.verdict === 'conflict' || v.verdict === 'check' ? (
-            <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => onDismiss(v.decisionId, !v.dismissed)}>
-              {v.dismissed ? 'Restore' : 'Not relevant'}
+          {(v.verdict === 'conflict' || v.verdict === 'check') && !ack ? (
+            <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => onAck(v)}>
+              Acknowledge…
+            </Button>
+          ) : null}
+          {ack ? (
+            <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => onRestore(v)}>
+              Restore
             </Button>
           ) : null}
         </Inline>
       </Stack>
     </Card>
+  );
+}
+
+function AckModal({ v, onClose, onDone }) {
+  const [kind, setKind] = useState(v.verdict === 'conflict' ? 'exception' : 'not-relevant');
+  const [reason, setReason] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      onDone(await call('issue.dismiss', { decisionId: v.decisionId, kind, reason, on: true }));
+    } catch (e) {
+      setError(e.message);
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal onClose={onClose}>
+      <ModalHeader>
+        <ModalTitle>{`Acknowledge ${v.decisionId}`}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <Stack space="space.150">
+          <Text>{v.statement}</Text>
+          <RadioGroup
+            name="kind"
+            value={kind}
+            onChange={(e) => setKind(e.target.value)}
+            options={[
+              { name: 'kind', value: 'exception', label: 'Proceed with an exception (logged on this work item)' },
+              { name: 'kind', value: 'not-relevant', label: 'Not relevant to this work item' },
+            ]}
+          />
+          <Stack space="space.050">
+            <Label labelFor="reason">Reason</Label>
+            <TextArea id="reason" value={reason} placeholder="e.g. Approved by the security lead for a 24-hour debug window; logs are redacted at ingest." onChange={(e) => setReason(e.target.value)} />
+          </Stack>
+          <Text size="small" color="color.text.subtle">An audit comment is added to the work item. Acknowledged conflicts no longer block review.</Text>
+          {error ? (
+            <SectionMessage appearance="error">
+              <Text>{error}</Text>
+            </SectionMessage>
+          ) : null}
+        </Stack>
+      </ModalBody>
+      <ModalFooter>
+        <ButtonGroup>
+          <Button appearance="subtle" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button appearance="primary" isDisabled={saving || (kind === 'exception' && reason.trim().length < 5)} onClick={save}>
+            {saving ? 'Saving…' : 'Acknowledge'}
+          </Button>
+        </ButtonGroup>
+      </ModalFooter>
+    </Modal>
+  );
+}
+
+function Receipts({ receipts }) {
+  if (!receipts?.length) return null;
+  return (
+    <Stack space="space.075">
+      <Heading size="xsmall">Agent checks</Heading>
+      {receipts.slice(0, 6).map((r, i) => {
+        const passed = !r.counts?.conflict;
+        const who = r.agent || r.via || 'Agent';
+        const what = r.tool === 'check-plan' ? `plan v${r.version || 1}` : r.tool;
+        return (
+          <Row key={i}>
+            <Lozenge appearance={passed ? 'success' : 'removed'}>{passed ? 'Passed' : `${r.counts.conflict} conflict${r.counts.conflict > 1 ? 's' : ''}`}</Lozenge>
+            <Text size="small">{`${who} · ${what}${r.conflictIds?.length ? ` · ${r.conflictIds.join(', ')}` : ''}`}</Text>
+            <Text size="small" color="color.text.subtle">{new Date(r.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</Text>
+          </Row>
+        );
+      })}
+    </Stack>
   );
 }
 
@@ -148,6 +235,7 @@ const App = () => {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [acking, setAcking] = useState(null);
   const [notice, setNotice] = useState(null);
 
   const load = useCallback(
@@ -179,10 +267,23 @@ const App = () => {
     })();
   }, [load, issueKey]);
 
-  const onDismiss = async (decisionId, on) => {
+  const onRestore = async (v) => {
     setBusy(true);
     try {
-      setData(await call('issue.dismiss', { key: issueKey, decisionId, on }));
+      setData(await call('issue.dismiss', { key: issueKey, decisionId: v.decisionId, on: false }));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendBrief = async () => {
+    setBusy(true);
+    try {
+      const res = await call('issue.brief', { key: issueKey });
+      setData(res);
+      setNotice(res.briefResult?.posted ? 'Brief added to the description and posted as a comment for the agent.' : 'The brief is already up to date.');
     } catch (e) {
       setError(e.message);
     } finally {
@@ -233,7 +334,7 @@ const App = () => {
       ) : null}
 
       {live.map((v) => (
-        <VerdictCard key={v.decisionId} v={v} onDismiss={onDismiss} busy={busy} />
+        <VerdictCard key={v.decisionId} v={v} onAck={setAcking} onRestore={onRestore} busy={busy} />
       ))}
 
       {data && data.decisionCount > 0 && !live.length ? (
@@ -257,8 +358,13 @@ const App = () => {
       ) : null}
 
       {dismissed.map((v) => (
-        <VerdictCard key={`d-${v.decisionId}`} v={v} onDismiss={onDismiss} busy={busy} />
+        <VerdictCard key={`d-${v.decisionId}`} v={v} onAck={setAcking} onRestore={onRestore} busy={busy} />
       ))}
+
+      <Receipts receipts={data?.receipts} />
+      {data?.brief ? (
+        <Text size="small" color="color.text.subtle">{`Agent brief in the description, updated ${fmtDate(data.brief.at)}.`}</Text>
+      ) : null}
 
       <Inline space="space.100" shouldWrap>
         <Button iconBefore="refresh" isDisabled={busy} onClick={() => load('refresh')}>
@@ -266,6 +372,9 @@ const App = () => {
         </Button>
         <Button iconBefore="decision" onClick={() => setRecording(true)}>
           Record decision
+        </Button>
+        <Button iconBefore="send" isDisabled={busy} onClick={sendBrief}>
+          Send brief to agent
         </Button>
         <Button appearance="primary" onClick={askRovo}>
           Ask Tenet in Rovo
@@ -275,6 +384,19 @@ const App = () => {
         </Button>
       </Inline>
 
+      <ModalTransition>
+        {acking ? (
+          <AckModal
+            v={acking}
+            onClose={() => setAcking(null)}
+            onDone={(res) => {
+              setAcking(null);
+              setData(res);
+              setNotice('Acknowledged. An audit comment was added to this work item.');
+            }}
+          />
+        ) : null}
+      </ModalTransition>
       <ModalTransition>
         {recording ? (
           <RecordModal

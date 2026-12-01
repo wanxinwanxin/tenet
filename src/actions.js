@@ -11,6 +11,8 @@ import * as store from './lib/store.js';
 function who(payload, context) {
   const c = payload?.context || {};
   return {
+    // Rovo opened on a work item passes the Jira context; MCP clients do not.
+    via: c.jira ? 'Rovo' : 'MCP',
     // The platform's principal is authoritative; never take identity from LLM inputs.
     accountId: context?.principal?.accountId || c.accountId || context?.accountId || null,
     issueKey: c.jira?.issueKey || c.jira?.issue?.key || null,
@@ -40,6 +42,23 @@ function wrap(name, fn) {
       return { error: e.message || String(e) };
     }
   };
+}
+
+// An "agent receipt" on the work item: which agent checked it, when, and what Tenet answered.
+async function receipt(key, tool, w, p, res, plan = null) {
+  try {
+    const live = (res.verdicts || []).filter((v) => !v.dismissed);
+    await service.recordReceipt(key, {
+      tool,
+      via: w.via,
+      agent: p.agent || null,
+      counts: { conflict: res.counts?.conflict || 0, check: res.counts?.check || 0 },
+      conflictIds: live.filter((v) => v.verdict === 'conflict').map((v) => v.decisionId),
+      plan,
+    });
+  } catch (e) {
+    console.log(`receipt failed for ${key}: ${e.message}`);
+  }
 }
 
 const slimVerdict = (v) => ({
@@ -81,6 +100,7 @@ export const checkWorkItem = wrap('check-work-item', async (p, w) => {
   const key = issueKeyFrom(p.issueKey, w.issueKey);
   if (!key) return { error: 'Which work item? Give a key such as KPAY-1.' };
   const brief = await service.workBrief(key, { accountId: w.accountId });
+  await receipt(key, 'check-work-item', w, p, brief);
   return {
     workItem: { key: brief.workItem.key, summary: brief.workItem.summary, status: brief.workItem.status },
     counts: brief.counts,
@@ -94,6 +114,15 @@ export const checkPlan = wrap('check-plan', async (p, w) => {
   if (text.length < 10) return { error: 'Send the plan or change description to check (a few sentences).' };
   const res = await service.checkPlan(text, { projectKey: p.projectKey || w.projectKey || null });
   const verdicts = res.verdicts.map(slimVerdict);
+  const key = issueKeyFrom(p.issueKey, w.issueKey);
+  if (key) {
+    try {
+      await service.readIssueFor(key, w.accountId); // only record receipts on work items the caller can see
+      await receipt(key, 'check-plan', w, p, { counts: res.counts, verdicts: res.verdicts }, text);
+    } catch (e) {
+      console.log(`receipt skipped for ${key}: ${e.message}`);
+    }
+  }
   return {
     counts: res.counts,
     verdicts,
@@ -110,6 +139,7 @@ export const getWorkBrief = wrap('get-work-brief', async (p, w) => {
   const key = issueKeyFrom(p.issueKey, w.issueKey);
   if (!key) return { error: 'Which work item? Give a key such as KPAY-1.' };
   const brief = await service.workBrief(key, { accountId: w.accountId });
+  await receipt(key, 'get-work-brief', w, p, brief);
   return {
     workItem: brief.workItem,
     counts: brief.counts,

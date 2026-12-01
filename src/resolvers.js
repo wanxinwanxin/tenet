@@ -44,10 +44,29 @@ define('issue.evaluate', async ({ key, refresh, mode }, ctx) => {
     synced = await sync.syncIfStale().catch((e) => ({ error: e.message }));
   }
   const ev = await service.evaluateIssue(issueKey, { as: 'user', accountId: ctx.accountId });
-  return { ...ev, synced: Boolean(synced) };
+  return panelView(ev, issueKey, synced);
 });
 
-define('issue.dismiss', async ({ key, decisionId, on }, ctx) => service.dismiss(key || ctx.extension?.issue?.key, decisionId, ctx.accountId, on !== false));
+// What the issue panel needs (not the raw issue).
+async function panelView(ev, issueKey, synced = null) {
+  const { item, ...rest } = ev;
+  const [receipts, brief] = await Promise.all([store.getReceipts(issueKey), store.getBriefState(issueKey)]);
+  return { ...rest, receipts, brief: brief || null, synced: Boolean(synced) };
+}
+
+define('issue.brief', async ({ key }, ctx) => {
+  const issueKey = key || ctx.extension?.issue?.key;
+  await service.readIssueFor(issueKey, ctx.accountId); // the caller must be able to see it
+  const res = await service.ensureBrief(issueKey, { force: true });
+  const ev = await service.evaluateIssue(issueKey, { as: 'user', accountId: ctx.accountId });
+  return { ...(await panelView(ev, issueKey)), briefResult: res };
+});
+
+define('issue.dismiss', async ({ key, decisionId, on, kind, reason }, ctx) => {
+  const issueKey = key || ctx.extension?.issue?.key;
+  const ev = await service.dismiss(issueKey, decisionId, ctx.accountId, on !== false, { kind: kind || 'not-relevant', reason: reason || '' });
+  return panelView(ev, issueKey);
+});
 
 define('decision.record', async (input, ctx) =>
   service.recordDecision({ ...input, issueKey: input.issueKey || ctx.extension?.issue?.key || null }, { accountId: ctx.accountId, via: 'Jira' })

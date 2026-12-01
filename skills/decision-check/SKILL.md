@@ -11,7 +11,7 @@ Use this skill whenever work is about to start or a choice is about to be made, 
 
 1. Find the work:
    - A Jira work item key is in context or named → call `get-work-brief` with it.
-   - A plan or design described in text → call `check-plan` with the full plan text.
+   - A plan or design described in text → call `check-plan` with the full plan text (and the work item key, if there is one, so the check is logged on it).
    - A question about past choices → call `search-decisions` with the topic.
 2. Read the verdicts:
    - `conflict`: the work does something a decision rules out, or ships inside a change freeze. Treat it as blocking. Offer the decision's preferred alternative, or suggest asking the decision owner to supersede it.

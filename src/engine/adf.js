@@ -209,6 +209,29 @@ export function parseGuardrailLines(lines) {
   return g;
 }
 
+// ---------- The Tenet brief block in Jira descriptions ------------------------------------
+
+export const TENET_BLOCK_TITLE = 'Tenet · rules for this work item';
+
+function isTenetBlock(node) {
+  if (!node || node.type !== 'panel') return false;
+  const first = (node.content || [])[0];
+  return Boolean(first) && inlineText(first).trim().startsWith(TENET_BLOCK_TITLE);
+}
+
+/** The description without Tenet's own brief block (so Tenet never checks its own text). */
+export function stripTenetBlock(docIn) {
+  const doc = parseDoc(docIn);
+  if (!doc || !Array.isArray(doc.content)) return doc;
+  return { ...doc, content: doc.content.filter((n) => !isTenetBlock(n)) };
+}
+
+/** Put `panel` at the top of the description, replacing an earlier Tenet block. */
+export function withTenetBlock(docIn, panel) {
+  const doc = stripTenetBlock(docIn) || { type: 'doc', version: 1, content: [] };
+  return { type: 'doc', version: 1, content: [panel, ...(doc.content || [])] };
+}
+
 // ---------- Building (seed data and write-backs) ----------------------------------------
 
 let idCounter = 0;

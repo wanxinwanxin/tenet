@@ -64,10 +64,19 @@ function mentionIndex(sent, term) {
   return sent.toks.findIndex((t) => t.token === anchors[0]);
 }
 
+// Words right after the thing that neutralise it: "PAN masked", "card numbers redacted".
+const AFTER_CUES = new Set(
+  'masked redacted removed dropped stripped scrubbed hashed encrypted tokenised tokenized omitted excluded filtered truncated obfuscated anonymised anonymized'.split(' ')
+);
+
 function isRemoval(sent, idx, prefer = []) {
   for (let i = Math.max(0, idx - 6); i < idx; i++) {
     const raw = sent.sentence.slice(sent.toks[i].start, sent.toks[i].end).toLowerCase();
     if (REMOVAL_CUES.has(raw)) return true;
+  }
+  for (let i = idx + 1; i < Math.min(sent.toks.length, idx + 4); i++) {
+    const raw = sent.sentence.slice(sent.toks[i].start, sent.toks[i].end).toLowerCase();
+    if (AFTER_CUES.has(raw)) return true;
   }
   // "Port the build from Jenkins to GitHub Actions": leaving X for the preferred Y.
   const before = sent.toks.slice(Math.max(0, idx - 2), idx).map((t) => t.token);
