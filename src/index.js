@@ -11,3 +11,4 @@ export {
   getDecision,
   updateGuardrail,
 } from './actions.js';
+export { selftest } from './selftest.js';

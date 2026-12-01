@@ -1,0 +1,68 @@
+// Development-only diagnostics, reachable through a web trigger URL. Returns 404 in any
+// environment other than development. Removed from the manifest before production deploys.
+import { getAppContext } from '@forge/api';
+import * as confluence from './lib/confluence.js';
+import * as jira from './lib/jira.js';
+import * as store from './lib/store.js';
+import * as seed from './lib/seed.js';
+import * as service from './lib/service.js';
+import * as sync from './lib/sync.js';
+
+const json = (statusCode, body) => ({ statusCode, headers: { 'Content-Type': ['application/json'] }, body: JSON.stringify(body, null, 1) });
+
+export async function selftest(request) {
+  const ctx = getAppContext();
+  if (String(ctx?.environmentType || '').toUpperCase() !== 'DEVELOPMENT') return { statusCode: 404, body: '' };
+  const q = Object.fromEntries(Object.entries(request?.queryParameters || {}).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
+  const t0 = Date.now();
+  try {
+    let out;
+    switch (q.step) {
+      case 'probe': {
+        await store.setMeta('selftest', { at: new Date().toISOString() });
+        out = {
+          env: ctx.environmentType,
+          installation: String(ctx.installationAri || ''),
+          confluence: await confluence.isAvailable(),
+          jiraBase: await jira.baseUrl(),
+          wikiBase: await confluence.wikiBase(),
+          kvs: await store.getMeta('selftest'),
+          projects: (await jira.searchIssues('created >= -365d order by created DESC', { max: 3, fields: ['summary'] })).map((i) => i.key),
+          decisions: (await store.listDecisions({ fresh: true })).length,
+          settings: await store.getSettings(),
+        };
+        break;
+      }
+      case 'seed-decisions':
+        out = await seed.stepDecisions({ as: q.as || 'app' });
+        break;
+      case 'seed-work':
+        out = await seed.stepWorkItems({ accountId: q.account, projectKey: q.project || null, as: q.as || 'app' });
+        break;
+      case 'seed-index':
+        out = await seed.stepIndex();
+        break;
+      case 'evaluate':
+        out = await service.evaluateIssue(q.key);
+        delete out.item;
+        break;
+      case 'jql':
+        out = (await jira.searchIssues(q.jql, { max: 50, fields: ['summary'] })).map((i) => ({ key: i.key, summary: i.fields.summary, tenet: i.properties?.tenet }));
+        break;
+      case 'decisions':
+        out = (await store.listDecisions({ fresh: true })).map((d) => ({ id: d.id, alias: d.alias, status: d.status, kind: d.guard?.kind, statement: d.statement, source: d.source?.url }));
+        break;
+      case 'sync':
+        out = { confluence: await sync.syncConfluence({ full: true }), jira: await sync.syncJira({ full: true }) };
+        break;
+      case 'brief':
+        out = await service.ensureBrief?.(q.key, { force: true });
+        break;
+      default:
+        out = { steps: ['probe', 'seed-decisions', 'seed-work&account=', 'seed-index', 'evaluate&key=', 'jql&jql=', 'decisions', 'sync'] };
+    }
+    return json(200, { ok: true, ms: Date.now() - t0, out });
+  } catch (e) {
+    return json(200, { ok: false, ms: Date.now() - t0, error: e.message, stack: String(e.stack || '').split('\n').slice(0, 6) });
+  }
+}

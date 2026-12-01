@@ -62,6 +62,11 @@ modules:
       function: sweep
       interval: hour
 
+  # Development-only diagnostics (404 outside development). Remove before production deploys.
+  webtrigger:
+    - key: tenet-selftest
+      function: selftest
+
   # ---------------------------------------------------------------- Rovo
   rovo:agent:
     - key: tenet-agent
@@ -309,6 +314,8 @@ modules:
       handler: index.getDecision
     - key: act-update-guardrail
       handler: index.updateGuardrail
+    - key: selftest
+      handler: index.selftest
 
 resources:
   - key: issue-ui

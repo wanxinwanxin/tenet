@@ -34,7 +34,7 @@ async function saveSample(patch) {
 }
 
 /** Step 1: decisions. Confluence pages if Confluence is there, otherwise stored directly. */
-export async function stepDecisions() {
+export async function stepDecisions({ as = 'user' } = {}) {
   const day = service.today();
   if (!(await confluence.isAvailable())) {
     const raws = sampleLocalPages(day).flatMap((p) => decisionsFromPage(p)).map((r) => ({ ...r, source: { ...r.source, type: 'sample', url: null } }));
@@ -46,11 +46,14 @@ export async function stepDecisions() {
   let space = await confluence.findSpaceByKey(SAMPLE_SPACE.key);
   if (!space) {
     try {
-      space = await confluence.createSpace({
-        key: SAMPLE_SPACE.key,
-        name: SAMPLE_SPACE.name,
-        description: 'Sample decisions for Tenet: ADR pages and meeting notes with ◇ decisions.',
-      });
+      space = await confluence.createSpace(
+        {
+          key: SAMPLE_SPACE.key,
+          name: SAMPLE_SPACE.name,
+          description: 'Sample decisions for Tenet: ADR pages and meeting notes with ◇ decisions.',
+        },
+        as
+      );
     } catch (e) {
       // No permission to create spaces: keep going with the decisions stored in Tenet.
       console.log(`create space failed, using local sample decisions: ${e.message}`);
@@ -83,12 +86,12 @@ export async function stepDecisions() {
       }
     }
     if (!created) {
-      const res = await confluence.createPage({ spaceId, title: p.title, adfDoc: p.body, parentId: homepageId });
+      const res = await confluence.createPage({ spaceId, title: p.title, adfDoc: p.body, parentId: homepageId }, as);
       created = { id: String(res.id), webui: res._links?.webui || null, title: p.title };
       pages[p.key] = created;
       await saveSample({ spaceKey: SAMPLE_SPACE.key, spaceId, pages });
       try {
-        await confluence.addLabels(created.id, p.labels);
+        await confluence.addLabels(created.id, p.labels, as);
       } catch (e) {
         console.log(`labels for ${p.title}: ${e.message}`);
       }
@@ -112,12 +115,12 @@ export async function stepDecisions() {
 }
 
 /** Step 2: the Jira project and work items. */
-export async function stepWorkItems({ accountId, projectKey = null }) {
+export async function stepWorkItems({ accountId, projectKey = null, as = 'user' }) {
   let key = projectKey;
   if (!key) {
     const existing = await jira.getProject(SAMPLE_PROJECT.key);
     if (!existing) {
-      await jira.createProject({ key: SAMPLE_PROJECT.key, name: SAMPLE_PROJECT.name, leadAccountId: accountId, description: 'Sample work items for Tenet.' }, 'user');
+      await jira.createProject({ key: SAMPLE_PROJECT.key, name: SAMPLE_PROJECT.name, leadAccountId: accountId, description: 'Sample work items for Tenet.' }, as);
     }
     key = SAMPLE_PROJECT.key;
   }
@@ -131,10 +134,10 @@ export async function stepWorkItems({ accountId, projectKey = null }) {
     const it = items[i];
     const created = await jira.createIssue(
       { projectKey: key, issueTypeId: type.id, summary: it.summary, description: it.description, labels: it.labels, dueDate: it.dueDate },
-      'user'
+      as
     );
     keys.push(created.key);
-    if (it.comment) await jira.addComment(created.key, adf.doc([adf.p(it.comment)]), 'user');
+    if (it.comment) await jira.addComment(created.key, adf.doc([adf.p(it.comment)]), as);
     await saveSample({ projectKey: key, issueKeys: keys });
   }
   await saveSample({ projectKey: key, issueKeys: keys, steps: { workItems: 'done' } });
