@@ -1,0 +1,175 @@
+// Turns raw sources (Confluence pages, Jira comments, agent/UI input) into decision records.
+// Pure functions: callers fetch the source data and persist the results.
+
+import { extractDecisionItems, parseAdr, adfToText } from './adf.js';
+import { deriveGuard } from './extract.js';
+
+const DECISION_COMMENT = /^\s*(?:◇\s*)?(?:decision|decided|we decided(?: that)?|final decision|agreed)\s*[:\-–—]\s*(.+)$/is;
+
+function scopeFrom(appliesTo = []) {
+  const scope = { projects: [], components: [], labels: [] };
+  for (const raw of appliesTo) {
+    const v = raw.trim();
+    const m = v.match(/^(project|component|label)s?\s*[:=]?\s*(.+)$/i);
+    if (m) {
+      const k = m[1].toLowerCase();
+      scope[k === 'project' ? 'projects' : k === 'component' ? 'components' : 'labels'].push(m[2].trim());
+    } else if (/^[A-Z][A-Z0-9]{1,9}$/.test(v)) scope.projects.push(v);
+    else scope.components.push(v);
+  }
+  return scope;
+}
+
+function firstSentence(text, max = 160) {
+  const s = String(text || '').split(/(?<=[.!?])\s/)[0];
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+}
+
+/**
+ * Decisions found on one Confluence page: every native decision item, plus the page itself
+ * when it is an ADR. `page` is a Confluence v2 page with an atlas_doc_format body.
+ */
+export function decisionsFromPage(page, { baseUrl = '', spaceKey = null } = {}) {
+  const body = page?.body?.atlas_doc_format?.value ?? page?.body?.value ?? page?.body;
+  const url = page?._links?.webui ? `${baseUrl}${page._links.webui}` : page?.url || null;
+  const decidedAt = (page?.createdAt || page?.version?.createdAt || '').slice(0, 10) || null;
+  const out = [];
+  const common = {
+    source: { type: 'confluence', pageId: String(page.id), title: page.title, url, spaceKey, spaceId: page.spaceId || null },
+  };
+
+  const adr = parseAdr(body, page.title || '');
+  if (adr && adr.statement) {
+    const g = adr.guardrail;
+    out.push({
+      ...common,
+      sourceKey: `confluence:${page.id}:adr`,
+      statement: adr.statement,
+      title: page.title,
+      rationale: adr.rationale,
+      consequences: adr.consequences,
+      status: adr.status,
+      alias: adr.alias,
+      supersededByRef: adr.supersededByRef,
+      supersedesRefs: g.supersedes,
+      ownerAccountId: page.authorId || page.version?.authorId || null,
+      decidedAt,
+      reviewBy: g.reviewBy,
+      scope: scopeFrom(g.appliesTo),
+      explicit: {
+        avoid: g.avoid,
+        prefer: g.prefer,
+        requires: g.requiresWhen && g.requiresMust ? { when: g.requiresWhen, must: g.requiresMust } : null,
+      },
+      source: { ...common.source, kind: 'adr' },
+    });
+  }
+
+  for (const item of extractDecisionItems(body)) {
+    out.push({
+      ...common,
+      sourceKey: `confluence:${page.id}:${item.localId || item.text.slice(0, 40)}`,
+      statement: item.text,
+      title: firstSentence(item.text, 90),
+      rationale: item.heading ? `From “${page.title}” › ${item.heading}` : `From “${page.title}”`,
+      status: 'active',
+      ownerAccountId: item.mentions[0]?.id || page.authorId || page.version?.authorId || null,
+      decidedAt: item.dates[0] || decidedAt,
+      scope: { projects: [], components: [], labels: [] },
+      source: { ...common.source, kind: 'decision-item', localId: item.localId },
+    });
+  }
+  return out;
+}
+
+/** A Jira comment that starts with "Decision:" (or contains native decision items). */
+export function decisionsFromJiraComment(issue, comment, { baseUrl = '' } = {}) {
+  const out = [];
+  const url = `${baseUrl}/browse/${issue.key}?focusedCommentId=${comment.id}`;
+  const base = {
+    source: { type: 'jira', kind: 'comment', issueKey: issue.key, commentId: String(comment.id), url, title: issue.fields?.summary || issue.key },
+    ownerAccountId: comment.author?.accountId || null,
+    decidedAt: (comment.created || '').slice(0, 10) || null,
+    status: 'active',
+    rationale: `Decided on ${issue.key}: ${issue.fields?.summary || ''}`.trim(),
+    scope: { projects: issue.fields?.project?.key ? [] : [], components: [], labels: [] },
+  };
+  for (const item of extractDecisionItems(comment.body)) {
+    out.push({ ...base, sourceKey: `jira:${issue.key}:${comment.id}:${item.localId}`, statement: item.text, title: firstSentence(item.text, 90) });
+  }
+  if (!out.length) {
+    const text = adfToText(comment.body).trim();
+    const m = DECISION_COMMENT.exec(text);
+    if (m) {
+      const statement = m[1].replace(/\s+/g, ' ').trim();
+      out.push({ ...base, sourceKey: `jira:${issue.key}:${comment.id}`, statement, title: firstSentence(statement, 90) });
+    }
+  }
+  return out;
+}
+
+/**
+ * Build or refresh a full decision record.
+ * @param {object} raw from decisionsFromPage / decisionsFromJiraComment / agent input
+ * @param {object|null} existing the stored record with the same sourceKey (keeps id, owner name, notes)
+ */
+export function toRecord(raw, existing = null, now = new Date().toISOString()) {
+  const explicit = { ...(raw.explicit || {}) };
+  if (existing?.manualGuard) Object.assign(explicit, existing.manualGuard);
+  const guard = deriveGuard(raw.statement, { refDate: raw.decidedAt || now.slice(0, 10), explicit });
+  return {
+    id: existing?.id || raw.id || null,
+    sourceKey: raw.sourceKey,
+    alias: raw.alias || existing?.alias || null,
+    title: raw.title || firstSentence(raw.statement, 90),
+    statement: raw.statement,
+    rationale: raw.rationale || '',
+    consequences: raw.consequences || '',
+    status: existing?.statusOverride || raw.status || 'active',
+    supersededBy: existing?.supersededBy || null,
+    supersededByRef: raw.supersededByRef || null,
+    supersedesRefs: raw.supersedesRefs || existing?.supersedesRefs || [],
+    supersedes: existing?.supersedes || [],
+    owner: raw.owner || existing?.owner || (raw.ownerAccountId ? { accountId: raw.ownerAccountId } : null),
+    decidedAt: raw.decidedAt || existing?.decidedAt || now.slice(0, 10),
+    reviewBy: raw.reviewBy || guard.reviewBy || existing?.reviewBy || null,
+    scope: raw.scope || existing?.scope || { projects: [], components: [], labels: [] },
+    tags: raw.tags || existing?.tags || [],
+    guard,
+    manualGuard: existing?.manualGuard || null,
+    source: raw.source || existing?.source || { type: 'precedent' },
+    createdAt: existing?.createdAt || now,
+    updatedAt: now,
+  };
+}
+
+/** Resolve "superseded by ADR-007" / "supersedes DEC-3" references between records. */
+export function linkSupersession(records) {
+  const byRef = new Map();
+  for (const r of records) {
+    if (r.id) byRef.set(r.id.toUpperCase(), r);
+    if (r.alias) byRef.set(r.alias.toUpperCase(), r);
+  }
+  const changed = new Set();
+  for (const r of records) {
+    if (r.supersededByRef && !r.supersededBy) {
+      const newer = byRef.get(r.supersededByRef.toUpperCase());
+      if (newer) {
+        r.supersededBy = newer.id;
+        r.status = 'superseded';
+        newer.supersedes = [...new Set([...(newer.supersedes || []), r.id])];
+        changed.add(r.id).add(newer.id);
+      }
+    }
+    for (const ref of r.supersedesRefs || []) {
+      const older = byRef.get(String(ref).toUpperCase());
+      if (older && older.id !== r.id && older.supersededBy !== r.id) {
+        older.supersededBy = r.id;
+        older.status = 'superseded';
+        r.supersedes = [...new Set([...(r.supersedes || []), older.id])];
+        changed.add(r.id).add(older.id);
+      }
+    }
+  }
+  return [...changed];
+}

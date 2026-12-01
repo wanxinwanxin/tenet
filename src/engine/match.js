@@ -156,6 +156,22 @@ function inScope(d, item) {
   return true;
 }
 
+function listJoin(items, conj = 'and') {
+  const a = uniq(items);
+  if (a.length <= 1) return a.join('');
+  return `${a.slice(0, -1).join(', ')} ${conj} ${a[a.length - 1]}`;
+}
+
+// "log" → "logging", "stor" (verb key of "store") → "storing", "send" → "sending".
+function gerund(v) {
+  if (/[^aeiou]e$/.test(v) && v !== 'be') return `${v.slice(0, -1)}ing`;
+  if (/^[^aeiou]*[aeiou][^aeiouwxy]$/.test(v)) return `${v}${v[v.length - 1]}ing`;
+  return `${v}ing`;
+}
+
+// Common words that should not make two texts "related" on their own.
+const WEAK = new Set('cut call add make live need show run set put get take work use team user page time day one two way add fix update change new item support'.split(' '));
+
 function fmtDay(iso) {
   if (!iso) return '…';
   const d = new Date(`${iso}T00:00:00Z`);
@@ -217,7 +233,9 @@ export function evaluate(item, decisions, opts = {}) {
     // Freeze windows: release work due inside the window.
     if (g.kind === 'freeze' && g.window) {
       const releaseTerm = g.avoid?.[0];
-      const hits = releaseTerm ? findMentions(sents, releaseTerm) : [];
+      // Releases are named in the title or labels; descriptions mention "shipping logs" etc.
+      const scope = item.summary ? sents.filter((x) => x.field === 'summary' || x.field === 'labels') : sents;
+      const hits = releaseTerm ? findMentions(scope, releaseTerm) : [];
       if (hits.length && !item.done) {
         const due = item.dueDate || null;
         if (due && inWindow(due, g.window)) {
@@ -233,46 +251,52 @@ export function evaluate(item, decisions, opts = {}) {
     }
 
     // Prohibitions.
+    const removed = [];
+    const ruledOut = [];
     if (g.kind !== 'freeze') {
       for (const term of g.avoid || []) {
-        for (const h of findMentions(sents, term)) {
-          if (h.removal) {
-            if (!verdict || VERDICT_RANK.aligned < VERDICT_RANK[verdict]) verdict = verdict || 'aligned';
-            base.reasons.push(`Moves away from ${term.label}, as ${d.id} intends.`);
-            base.evidence.push(hitEvidence(h.sent, h.idx, term));
-          } else if (term.unless?.length) {
-            // Conditional: allowed only with/for something. Check whether the work says so.
-            const need = Math.ceil(term.unless.length / 2);
-            const have = term.unless.filter((t) => allTokens.has(t) || allVerbs.has(verbKey(t))).length;
-            if (have >= need) {
-              if (!verdict) verdict = 'aligned';
-              base.reasons.push(`Mentions ${term.label} with ${term.unlessLabel || term.unless.join(' ')}, as ${d.id} allows.`);
-            } else {
-              if (!verdict || VERDICT_RANK.check < VERDICT_RANK[verdict]) verdict = 'check';
-              base.reasons.push(`${d.id} allows ${term.label} only with ${term.unlessLabel || term.unless.join(' ')}. Not mentioned yet.`);
-            }
-            base.evidence.push(hitEvidence(h.sent, h.idx, term));
+        const h = findMentions(sents, term)[0];
+        if (!h) continue;
+        if (h.removal) {
+          removed.push(term.label);
+          base.evidence.push(hitEvidence(h.sent, h.idx, term));
+        } else if (term.unless?.length) {
+          // Conditional: allowed only with/for something. Check whether the work says so.
+          const need = Math.ceil(term.unless.length / 2);
+          const have = term.unless.filter((t) => allTokens.has(t) || allVerbs.has(verbKey(t))).length;
+          if (have >= need) {
+            if (!verdict) verdict = 'aligned';
+            base.reasons.push(`Uses ${term.label} with ${term.unlessLabel || term.unless.join(' ')}, as ${d.id} allows.`);
           } else {
-            verdict = 'conflict';
-            const pref = (g.prefer || []).map((p) => p.label);
-            base.reasons.push(
-              `Mentions ${term.label}${term.verbs?.length ? ` (${term.verbs.join('/')})` : ''}, which ${d.id} rules out.` +
-                (pref.length ? ` Preferred: ${pref.join(', ')}.` : '')
-            );
-            base.evidence.push(hitEvidence(h.sent, h.idx, term));
+            if (!verdict || VERDICT_RANK.check < VERDICT_RANK[verdict]) verdict = 'check';
+            base.reasons.push(`${d.id} allows ${term.label} only with ${term.unlessLabel || term.unless.join(' ')}. Not mentioned yet.`);
           }
-          break; // one hit per term is enough
+          base.evidence.push(hitEvidence(h.sent, h.idx, term));
+        } else {
+          verdict = 'conflict';
+          ruledOut.push(term.verbs?.length ? `${gerund(term.verbs[0])} ${term.label}` : term.label);
+          base.evidence.push(hitEvidence(h.sent, h.idx, term));
         }
       }
     }
+    if (ruledOut.length) {
+      const pref = (g.prefer || []).map((p) => p.label);
+      base.reasons.unshift(`${d.id} rules out ${listJoin(ruledOut)}.` + (pref.length ? ` Preferred: ${listJoin(pref, 'or')}.` : ''));
+    }
+    if (removed.length) {
+      if (!verdict) verdict = 'aligned';
+      base.reasons.push(`Moves away from ${listJoin(removed)}, as ${d.id} intends.`);
+    }
 
-    // Preferences followed.
-    for (const term of g.prefer || []) {
-      const hits = findMentions(sents, term);
-      if (hits.length) {
-        if (!verdict) verdict = 'aligned';
-        base.reasons.push(`Uses ${term.label}, which ${d.id} prefers.`);
-        base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, term));
+    // Preferences followed (only worth saying when the work is not in conflict).
+    if (verdict !== 'conflict') {
+      for (const term of g.prefer || []) {
+        const hits = findMentions(sents, term);
+        if (hits.length) {
+          if (!verdict) verdict = 'aligned';
+          base.reasons.push(`Uses ${term.label}, which ${d.id} prefers.`);
+          base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, term));
+        }
       }
     }
 
@@ -292,9 +316,10 @@ export function evaluate(item, decisions, opts = {}) {
     }
 
     // Plain relevance.
-    if (!verdict && r.score >= 2.2 && r.matched.length >= 2) {
+    const strong = r.matched.filter((t) => !WEAK.has(t));
+    if (!verdict && r.score >= 3 && strong.length >= 2) {
       verdict = 'related';
-      base.reasons.push(`Shares context: ${r.matched.slice(0, 4).join(', ')}.`);
+      base.reasons.push(`Shares context: ${strong.slice(0, 4).join(', ')}.`);
     }
 
     if (verdict) verdicts.push({ ...base, verdict, reasons: uniq(base.reasons) });

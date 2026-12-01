@@ -1,0 +1,244 @@
+// Atlassian Document Format (ADF) helpers: read decisions out of Confluence pages and
+// Jira fields, and build ADF for the seed data and write-backs. Pure functions.
+
+// ---------- Reading -------------------------------------------------------------------
+
+function inlineText(node) {
+  if (!node) return '';
+  switch (node.type) {
+    case 'text':
+      return node.text || '';
+    case 'mention':
+      return node.attrs?.text || '@someone';
+    case 'emoji':
+      return node.attrs?.text || node.attrs?.shortName || '';
+    case 'date': {
+      const ts = Number(node.attrs?.timestamp);
+      return Number.isFinite(ts) ? new Date(ts).toISOString().slice(0, 10) : '';
+    }
+    case 'status':
+      return node.attrs?.text || '';
+    case 'inlineCard':
+      return node.attrs?.url || '';
+    case 'hardBreak':
+      return '\n';
+    default:
+      return (node.content || []).map(inlineText).join('');
+  }
+}
+
+const BLOCKS = new Set([
+  'paragraph', 'heading', 'listItem', 'taskItem', 'decisionItem', 'blockquote', 'codeBlock', 'panel', 'tableCell',
+  'tableHeader', 'expand', 'nestedExpand', 'bulletList', 'orderedList', 'taskList', 'decisionList', 'table', 'tableRow',
+  'mediaSingle', 'rule', 'layoutSection', 'layoutColumn', 'bodiedExtension',
+]);
+
+/** Plain text of an ADF document (blocks separated by newlines). Accepts a string too. */
+export function adfToText(doc) {
+  if (!doc) return '';
+  if (typeof doc === 'string') {
+    try {
+      return adfToText(JSON.parse(doc));
+    } catch {
+      return doc;
+    }
+  }
+  const out = [];
+  const walk = (node) => {
+    if (!node) return;
+    if (['paragraph', 'heading', 'taskItem', 'decisionItem', 'codeBlock'].includes(node.type)) {
+      const t = inlineText(node).trim();
+      if (t) out.push(t);
+      return;
+    }
+    if (node.type === 'text') {
+      out.push(node.text);
+      return;
+    }
+    for (const c of node.content || []) walk(c);
+  };
+  walk(doc);
+  return out.join('\n');
+}
+
+function parseDoc(doc) {
+  if (!doc) return null;
+  if (typeof doc === 'string') {
+    try {
+      return JSON.parse(doc);
+    } catch {
+      return null;
+    }
+  }
+  return doc;
+}
+
+/**
+ * Find native Confluence/Jira decision items (the ◇ "Decision" element).
+ * Returns [{ localId, text, mentions: [{id, text}], dates: [iso], heading }] for DECIDED items.
+ */
+export function extractDecisionItems(docIn) {
+  const doc = parseDoc(docIn);
+  if (!doc) return [];
+  const out = [];
+  let heading = '';
+  const walk = (node) => {
+    if (!node) return;
+    if (node.type === 'heading') heading = inlineText(node).trim();
+    if (node.type === 'decisionItem') {
+      const state = node.attrs?.state || 'DECIDED';
+      const text = inlineText(node).replace(/\s+/g, ' ').trim();
+      if (state === 'DECIDED' && text) {
+        const mentions = [];
+        const dates = [];
+        const scan = (n) => {
+          if (n.type === 'mention' && n.attrs?.id) mentions.push({ id: n.attrs.id, text: n.attrs.text || '' });
+          if (n.type === 'date' && n.attrs?.timestamp) {
+            const ts = Number(n.attrs.timestamp);
+            if (Number.isFinite(ts)) dates.push(new Date(ts).toISOString().slice(0, 10));
+          }
+          (n.content || []).forEach(scan);
+        };
+        scan(node);
+        out.push({ localId: node.attrs?.localId || null, text, mentions, dates, heading });
+      }
+      return;
+    }
+    for (const c of node.content || []) walk(c);
+  };
+  walk(doc);
+  return out;
+}
+
+// Section headings recognised on ADR (architecture decision record) pages.
+const SECTION_ALIASES = {
+  status: 'status',
+  context: 'context',
+  background: 'context',
+  problem: 'context',
+  'problem statement': 'context',
+  decision: 'decision',
+  'decision outcome': 'decision',
+  outcome: 'decision',
+  consequences: 'consequences',
+  implications: 'consequences',
+  guardrail: 'guardrail',
+  guardrails: 'guardrail',
+  'precedent guardrail': 'guardrail',
+  'applies to': 'guardrail',
+  enforcement: 'guardrail',
+};
+
+/**
+ * Parse an ADR-style page into sections. Returns null when the page is not an ADR.
+ * { status, statement, rationale, consequences, guardrail: {avoid, prefer, appliesTo, reviewBy, supersedes} }
+ */
+export function parseAdr(docIn, title = '') {
+  const doc = parseDoc(docIn);
+  if (!doc) return null;
+  const sections = {};
+  let current = null;
+  for (const block of doc.content || []) {
+    if (block.type === 'heading') {
+      const h = inlineText(block).trim().toLowerCase().replace(/[:.]$/, '');
+      current = SECTION_ALIASES[h] || null;
+      if (current && !sections[current]) sections[current] = [];
+      continue;
+    }
+    if (current) {
+      const t = adfToText(block).trim();
+      if (t) sections[current].push(t);
+    }
+  }
+  const titleLooksAdr = /^\s*(?:ADR|RFC|DR)[-\s#]?\d+/i.test(title);
+  if (!sections.decision || !(titleLooksAdr || sections.context || sections.status)) return null;
+
+  const statusText = (sections.status || []).join(' ').trim();
+  let status = 'active';
+  let supersededByRef = null;
+  if (/supersed|replaced/i.test(statusText)) {
+    status = 'superseded';
+    const m = statusText.match(/\b((?:ADR|DEC|RFC|DR)[-\s#]?\d+)/i);
+    if (m) supersededByRef = normaliseRef(m[1]);
+  } else if (/deprecat|rejected|withdrawn|revoked|retired/i.test(statusText)) status = 'retired';
+  else if (/propos|draft|review|discussion/i.test(statusText)) status = 'proposed';
+
+  const guardrail = parseGuardrailLines(sections.guardrail || []);
+  // "Decision" sections often begin with "We will…" — the first paragraph is the statement.
+  const statement = (sections.decision || []).join(' ').replace(/\s+/g, ' ').trim();
+  return {
+    status,
+    supersededByRef,
+    statement,
+    rationale: (sections.context || []).join('\n').trim(),
+    consequences: (sections.consequences || []).join('\n').trim(),
+    guardrail,
+    alias: (title.match(/\b((?:ADR|RFC|DR)[-\s#]?\d+)/i) || [])[1] ? normaliseRef(title.match(/\b((?:ADR|RFC|DR)[-\s#]?\d+)/i)[1]) : null,
+  };
+}
+
+export function normaliseRef(ref) {
+  const m = String(ref).toUpperCase().match(/^(ADR|DEC|RFC|DR)[-\s#]?0*(\d+)$/);
+  return m ? `${m[1]}-${m[2].padStart(3, '0')}` : String(ref).toUpperCase();
+}
+
+/** Lines such as "Avoid: Redis, Memcached" / "Prefer: Postgres" / "Applies to: PAY, checkout". */
+export function parseGuardrailLines(lines) {
+  const g = { avoid: [], prefer: [], appliesTo: [], reviewBy: null, supersedes: [], requiresWhen: null, requiresMust: null };
+  const list = (s) =>
+    s
+      .split(/\s*(?:,|;|\bor\b)\s*/i)
+      .map((x) => x.trim())
+      .filter(Boolean);
+  for (const raw of lines.flatMap((l) => l.split('\n'))) {
+    const m = raw.match(/^\s*[-•*]?\s*([A-Za-z ]+?)\s*:\s*(.+)$/);
+    if (!m) continue;
+    const key = m[1].toLowerCase().trim();
+    const val = m[2].trim();
+    if (/^(avoid|forbid|forbids|forbidden|do not use|don't use|banned|no)$/.test(key)) g.avoid.push(...list(val));
+    else if (/^(prefer|prefers|use|use instead|standard)$/.test(key)) g.prefer.push(...list(val));
+    else if (/^(applies to|scope|projects?|components?)$/.test(key)) g.appliesTo.push(...list(val));
+    else if (/^(review by|revisit by|review|expires|valid until)$/.test(key)) g.reviewBy = val;
+    else if (/^(supersedes|replaces)$/.test(key)) g.supersedes.push(...list(val).map(normaliseRef));
+    else if (/^(requires when|when)$/.test(key)) g.requiresWhen = val;
+    else if (/^(requires|must)$/.test(key)) g.requiresMust = val;
+  }
+  return g;
+}
+
+// ---------- Building (seed data and write-backs) ----------------------------------------
+
+let idCounter = 0;
+function localId(prefix = 'p') {
+  idCounter += 1;
+  return `${prefix}-${Date.now().toString(36)}-${idCounter.toString(36)}`;
+}
+
+export const adf = {
+  doc: (content) => ({ type: 'doc', version: 1, content: content.filter(Boolean) }),
+  text: (text, marks) => (marks ? { type: 'text', text, marks } : { type: 'text', text }),
+  strong: (text) => ({ type: 'text', text, marks: [{ type: 'strong' }] }),
+  link: (text, href) => ({ type: 'text', text, marks: [{ type: 'link', attrs: { href } }] }),
+  p: (...parts) => ({
+    type: 'paragraph',
+    content: parts.flat().map((x) => (typeof x === 'string' ? { type: 'text', text: x } : x)),
+  }),
+  h: (level, text) => ({ type: 'heading', attrs: { level }, content: [{ type: 'text', text }] }),
+  bullets: (items) => ({
+    type: 'bulletList',
+    content: items.map((t) => ({ type: 'listItem', content: [adf.p(t)] })),
+  }),
+  decisions: (items) => ({
+    type: 'decisionList',
+    attrs: { localId: localId('dl') },
+    content: items.map((t) => ({
+      type: 'decisionItem',
+      attrs: { localId: localId('di'), state: 'DECIDED' },
+      content: (Array.isArray(t) ? t : [t]).map((x) => (typeof x === 'string' ? { type: 'text', text: x } : x)),
+    })),
+  }),
+  mention: (id, text) => ({ type: 'mention', attrs: { id, text: text ? `@${text}` : '' } }),
+  date: (iso) => ({ type: 'date', attrs: { timestamp: String(Date.parse(`${iso}T00:00:00Z`)) } }),
+  panel: (panelType, content) => ({ type: 'panel', attrs: { panelType }, content }),
+  rule: () => ({ type: 'rule' }),
+};

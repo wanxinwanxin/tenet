@@ -142,7 +142,7 @@ const FREEZE = /\b(?:change|code|deploy(?:ment)?|release|production|prod)\s+free
 const NO_DEPLOYS = /\bno\s+(?:production\s+|prod\s+)?(?:deploy|deploys|deployments|releases|changes|launches|rollouts)\b/i;
 const REVIEW = /\b(?:revisit|review|reconsider|re-?evaluate|reassess|sunset|expires?)\b/i;
 
-const RELEASE_ACTIVITY = ['deploy', 'release', 'ship', 'launch', 'rollout', 'roll', 'go-live', 'golive', 'migrate', 'cutover'];
+const RELEASE_ACTIVITY = ['deploy', 'release', 'ship', 'launch', 'rollout', 'roll', 'golive', 'cutover'];
 
 /**
  * Derive a guardrail from a decision statement.
@@ -177,10 +177,11 @@ export function deriveGuard(statement, opts = {}) {
       if (term) avoid.push(term);
     }
   };
+  // Preferred things must be named in full ("platform flag service", not just "flag").
   const addPrefer = (raw) => {
     for (const item of splitList(raw)) {
-      const term = makeTerm(item);
-      if (term) prefer.push(term);
+      const toks = contentTokens(item).filter((t) => !/^[0-9.]+$/.test(t));
+      if (toks.length) prefer.push({ label: item, anchors: uniq(toks), verbs: [], context: [] });
     }
   };
 
