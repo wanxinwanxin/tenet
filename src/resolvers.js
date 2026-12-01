@@ -7,6 +7,7 @@ import * as sync from './lib/sync.js';
 import * as seed from './lib/seed.js';
 import * as store from './lib/store.js';
 import * as jira from './lib/jira.js';
+import { tryOwn } from './lib/tryit.js';
 
 const resolver = new Resolver();
 
@@ -117,6 +118,9 @@ define('seed.index', async () => {
   await requireAdmin();
   return seed.stepIndex();
 });
+
+// "Try your own": pure check of pasted decisions against a pasted ticket or plan. Writes nothing.
+define('tryit', async ({ decisions, work, dueDate, useIndex }) => tryOwn({ decisions, work, dueDate, index: useIndex ? await store.listDecisions() : [] }));
 
 define('projects.list', async () => jira.listProjects('user'));
 

@@ -239,3 +239,16 @@ test('technology families: a standard rules out its alternatives', () => {
   assert.notEqual(v('Tune Postgres autovacuum', 'F-1')?.verdict, 'conflict');
   assert.equal(v('Add a CircleCI pipeline for the driver app', 'F-3').verdict, 'check');
 });
+
+import { tryOwn, splitDecisions } from '../src/lib/tryit.js';
+
+test('try your own: pasted decisions against a pasted ticket', () => {
+  assert.deepEqual(splitDecisions('- We standardise on Postgres.\n\n2) Never log PHI.\nok'), ['We standardise on Postgres.', 'Never log PHI.']);
+  const r = tryOwn({ decisions: 'We standardise on Postgres.\nNever log patient names.', work: 'Store visit notes in MongoDB\nAlso log patient names for debugging.' });
+  assert.equal(r.interpreted.length, 2);
+  assert.equal(r.interpreted[0].kind, 'standard');
+  assert.equal(r.counts.conflict, 2);
+  assert.ok(r.verdicts.every((v) => v.rule && v.reasons.length));
+  const none = tryOwn({ decisions: 'Never log patient names.', work: 'Fix the login button colour' });
+  assert.equal(none.verdicts.length, 0);
+});
