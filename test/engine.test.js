@@ -192,3 +192,34 @@ test('review dates are parsed and not treated as rules', () => {
   assert.equal(more[6].guard.reviewBy, '2027-04-01');
   assert.deepEqual(more[6].guard.prefer.map((t) => t.label), ['monolith']);
 });
+
+test('more real-world phrasings', () => {
+  const k = (s) => deriveGuard(s, { refDate: '2026-12-01' });
+  assert.deepEqual(k('We agreed not to support Internet Explorer 11.').avoid[0].anchors, ['internet', 'explorer']);
+  assert.deepEqual(k("Let's not add any more cron jobs; use the scheduler service.").avoid[0].anchors, ['cron', 'job']);
+  assert.equal(k('Going forward, all services must emit OpenTelemetry traces.').kind, 'requirement');
+  const mv = k('We are moving from Jenkins to GitHub Actions.');
+  assert.deepEqual(mv.avoid[0].anchors, ['jenkins']);
+  assert.equal(mv.prefer[0].label, 'GitHub Actions');
+  assert.deepEqual(k("We won't be using MongoDB for new services.").avoid[0].anchors, ['mongodb']);
+  assert.deepEqual(k('Kafka over RabbitMQ for event streaming.').avoid[0].anchors, ['rabbitmq']);
+  const pii = k('PII must never be stored in analytics events.');
+  assert.deepEqual(pii.avoid[0].verbs, ['stor']);
+  assert.equal(k('We chose Stripe as our payment processor.').prefer[0].label, 'Stripe');
+  assert.deepEqual(k('We will deprecate the XML export by March 2027.').avoid[0].anchors, ['xml', 'export']);
+  assert.equal(k('Code freeze for the 3.0 release starts January 12 and ends January 19.').kind, 'freeze');
+});
+
+test('more real-world matches', () => {
+  const ds = [
+    D('R-1', 'PII must never be stored in analytics events.'),
+    D('R-2', 'Every PR needs two approvals before merge.'),
+    D('R-3', 'We are moving from Jenkins to GitHub Actions.'),
+    D('R-4', 'No Friday deploys.'),
+  ];
+  const v = (summary, id) => evaluate({ summary }, ds, { today }).verdicts.find((x) => x.decisionId === id)?.verdict;
+  assert.equal(v('Store user email (PII) in the analytics events table', 'R-1'), 'conflict');
+  assert.equal(v('Add a Jenkins job for nightly builds', 'R-3'), 'conflict');
+  assert.equal(v('Port the nightly build from Jenkins to GitHub Actions', 'R-3'), 'aligned');
+  assert.equal(v('Deploy the pricing change on Friday', 'R-4'), 'conflict');
+});

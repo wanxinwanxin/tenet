@@ -64,12 +64,16 @@ function mentionIndex(sent, term) {
   return sent.toks.findIndex((t) => t.token === anchors[0]);
 }
 
-function isRemoval(sent, idx) {
+function isRemoval(sent, idx, prefer = []) {
   for (let i = Math.max(0, idx - 6); i < idx; i++) {
     const raw = sent.sentence.slice(sent.toks[i].start, sent.toks[i].end).toLowerCase();
     if (REMOVAL_CUES.has(raw)) return true;
   }
-  // "... from Redis" after a migrate verb earlier in the sentence ("move sessions off Redis")
+  // "Port the build from Jenkins to GitHub Actions": leaving X for the preferred Y.
+  const before = sent.toks.slice(Math.max(0, idx - 2), idx).map((t) => t.token);
+  if (before.some((t) => ['from', 'instead', 'replacing', 'than', 'of'].includes(t))) {
+    return prefer.some((p) => p.anchors.every((a) => sent.set.has(a)));
+  }
   return false;
 }
 
@@ -81,11 +85,11 @@ function hitEvidence(sent, idx, term) {
   return { field: sent.field, snippet: snippet(sent.sentence, anchorTok.start, end), term: term.label };
 }
 
-function findMentions(sents, term) {
+function findMentions(sents, term, prefer = []) {
   const hits = [];
   for (const s of sents) {
     const idx = mentionIndex(s, term);
-    if (idx >= 0) hits.push({ sent: s, idx, removal: isRemoval(s, idx) });
+    if (idx >= 0) hits.push({ sent: s, idx, removal: isRemoval(s, idx, prefer) });
   }
   return hits;
 }
@@ -255,7 +259,7 @@ export function evaluate(item, decisions, opts = {}) {
     const ruledOut = [];
     if (g.kind !== 'freeze') {
       for (const term of g.avoid || []) {
-        const h = findMentions(sents, term)[0];
+        const h = findMentions(sents, term, g.prefer || [])[0];
         if (!h) continue;
         if (h.removal) {
           removed.push(term.label);

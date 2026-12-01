@@ -9,7 +9,7 @@ const STOPWORDS = new Set(
     'us was we were what when where which while who whom why will with would you your all any each few more most ' +
     'other some such only own same just also very should must shall may might about above after again against ' +
     'below between both during further here how once out over under until up down off via per new use using used ' +
-    'make made get got let lets want need needs please able across within without'
+    'make made get got let lets want need needs please able across within without two three four five six seven eight nine ten'
   ).split(' ')
 );
 
@@ -74,6 +74,9 @@ const ALIASES = {
   'next.js': 'nextjs',
   'node.js': 'nodejs',
   node: 'nodejs',
+  db: 'database',
+  dbs: 'database',
+  databases: 'database',
   own: 'homegrown',
   'in-house': 'homegrown',
   inhouse: 'homegrown',

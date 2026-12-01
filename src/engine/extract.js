@@ -13,7 +13,7 @@ import { findWindow, findDates } from './dates.js';
 // Verbs that just mean "bring this thing in". A prohibition with one of these forbids the
 // thing itself, wherever it is mentioned.
 const ADOPT_VERBS = new Set(
-  'use add introduce adopt create build run spin stand provision depend rely take bring pull install deploy start ship launch write choose pick implement integrate set be have roll'
+  'use add introduce adopt create build run spin stand provision depend rely take bring pull install deploy start ship launch write choose pick implement integrate set be have roll support allow accept offer maintain keep enable buy'
     .split(' ')
     .map(verbKey)
 );
@@ -100,13 +100,13 @@ function verbToken(v) {
 }
 
 const MODAL_NOT =
-  '(?:will\\s+not|won[\'’]t|shall\\s+not|must\\s+not|mustn[\'’]t|should\\s+not|shouldn[\'’]t|cannot|can[\'’]t|may\\s+not|are\\s+not\\s+to|is\\s+not\\s+to)';
+  '(?:(?:will|shall|must|should|can|may)\\s+(?:not|never)|won[\'’]t|mustn[\'’]t|shouldn[\'’]t|cannot|can[\'’]t|are\\s+not\\s+to|is\\s+not\\s+to|(?:are|is|am)\\s+not\\s+going\\s+to|(?:agreed|decided|chose|choose|opted)\\s+not\\s+to|let[\'’]?s\\s+not|let\\s+us\\s+not)';
 
 // Passive: "Customer emails must not be sent from personal Gmail accounts"
 const PASSIVE = new RegExp(`^(.+?)\\s+${MODAL_NOT}\\s+be\\s+(\\w+)\\s*(.*)$`, 'i');
 const PROHIBITIONS = [
   // we will not / we won't / must not / should not <verb> X
-  new RegExp(`\\b(?:we\\s+)?${MODAL_NOT}\\s+(\\w+)(?:\\s+(?:up|in|on|out))?\\s+(.+)`, 'i'),
+  new RegExp(`\\b(?:we\\s+)?${MODAL_NOT}\\s+(?:be\\s+)?(\\w+)(?:\\s+(?:up|in|on|out))?\\s+(.+)`, 'i'),
   // do not / don't / never / no longer <verb> X
   /\b(?:do\s+not|don['’]t|never|no\s+longer|stop|cease)\s+(\w+)(?:\s+(?:up|in|on|out))?\s+(.+)/i,
 ];
@@ -127,16 +127,19 @@ const PREFER_PATTERNS = [
   // replace X with Y
   { re: /\breplace\s+(.+?)\s+with\s+(.+)/i, prefer: 2, avoid: 1 },
   // migrate / move / switch from X to Y
-  { re: /\b(?:migrate|move|switch|transition)\s+(?:away\s+)?(?:from|off(?:\s+of)?)\s+(.+?)\s+(?:to|onto)\s+(.+)/i, prefer: 2, avoid: 1 },
+  { re: /\b(?:migrat\w*|mov\w*|switch\w*|transition\w*)\s+(?:away\s+)?(?:from|off(?:\s+of)?)\s+(.+?)\s+(?:to|onto)\s+(.+)/i, prefer: 2, avoid: 1 },
+  // "Kafka over RabbitMQ for event streaming" (short noun phrases only)
+  { re: /^((?:\S+\s+){0,2}\S+)\s+over\s+((?:\S+\s+){0,3}\S+?)(?:\s+for\s+.+)?$/i, prefer: 1, avoid: 2 },
   // "Store secrets in Vault, not in environment variables"
   { re: /^\w+\s+.+?\s+(?:in|on|with|via|through|using)\s+(.+?),?\s+not\s+(?:in|on|with|via|through|using)?\s*(.+)$/i, prefer: 1, avoid: 2 },
 ];
 const STANDARDIZE =
-  /\b(?:standardi[sz]e[sd]?\s+on|(?:we\s+)?(?:will\s+)?(?:use|adopt|keep|stick\s+with|stay\s+on)|default\s+to|go\s+with|continue\s+(?:to\s+use|using)|(?:lives?|belongs?|go|goes|stays?|remains?)\s+(?:in|on|with)?|(?:is|are)\s+(?:kept|stored|managed|hosted)\s+(?:in|on|with))\s+(.+)/i;
+  /\b(?:standardi[sz]e[sd]?\s+on|(?:we\s+)?(?:will\s+)?(?:use|adopt|keep|stick\s+with|stay\s+on)|(?:chose|chosen|choose|picked|selected|settled\s+on|decided\s+on|went\s+with)|default\s+to|go\s+with|continue\s+(?:to\s+use|using)|(?:lives?|belongs?|go|goes|stays?|remains?)\s+(?:in|on|with)?|(?:is|are)\s+(?:kept|stored|managed|hosted)\s+(?:in|on|with))\s+(.+)/i;
 
 // "All new public endpoints must use OAuth 2.1 with PKCE"
 const REQUIREMENT =
-  /\b(?:all|every|each|any)?\s*(?:new\s+)?(.+?)\s+(?:must|shall|need\s+to|needs\s+to|have\s+to|has\s+to|are\s+required\s+to|is\s+required\s+to)\s+(?:use|have|include|go\s+through|be|support|pass|ship\s+with|run|require|get|undergo|stay|remain)\s+(.+)/i;
+  /\b(?:all|every|each|any)?\s*(?:new\s+)?(.+?)\s+(?:(?:must|shall|need\s+to|needs\s+to|have\s+to|has\s+to|are\s+required\s+to|is\s+required\s+to|should\s+always|must\s+always)\s+(?:use|have|include|go\s+through|be|support|pass|ship\s+with|run|require|get|undergo|stay|remain|emit|expose|follow|carry|contain|log|send|call|implement|meet|provide|record|link|reference|\w+)|needs?|requires?)\s+(.+)/i;
+const DEPRECATE = /\b(?:will\s+|are\s+going\s+to\s+|plan\s+to\s+)?(?:deprecate|sunset|retire|remove|phase\s+out|decommission|drop|kill)\s+(.+)/i;
 
 const FREEZE = /\b(?:change|code|deploy(?:ment)?|release|production|prod)\s+freeze\b|\bfreeze\s+(?:on|for)\s+(?:deploy|release|change)/i;
 const NO_DEPLOYS = /\bno\s+(?:production\s+|prod\s+)?(?:deploy|deploys|deployments|releases|changes|launches|rollouts)\b/i;
@@ -203,13 +206,14 @@ export function deriveGuard(statement, opts = {}) {
 
   // 3. Clause-level rules (review clauses such as "and revisit in Q2" are not part of the rule).
   for (const rawClause of sentences(text)) {
-    const clause = rawClause
+    let clause = rawClause
       .replace(
         /(?:,\s*|\s+and\s+|\s+but\s+|^)(?:we(?:'ll| will)\s+)?(?:revisit|review|reconsider|re-?evaluate|reassess)\s+(?:it\s+|this\s+)?(?:in|by|on|after|at|before|next|every|each|again|quarterly|annually)\b.*$/i,
         ''
       )
       .trim();
     if (!clause) continue;
+    clause = clause.replace(/^(?:going\s+forward|from\s+now\s+on|effective\s+immediately|as\s+of\s+today|moving\s+forward|in\s+future|in\s+the\s+future|decision|decided|agreed)\s*[,:]?\s*/i, '');
     let matched = false;
     for (const p of PREFER_PATTERNS) {
       const m = p.re.exec(clause);
@@ -230,7 +234,7 @@ export function deriveGuard(statement, opts = {}) {
         continue;
       }
       const pas = PASSIVE.exec(clause);
-      if (pas) {
+      if (pas && /(?:ed|en|wn|t)$/i.test(pas[2]) && !/^(?:we|i|you|they|it|he|she|teams?)$/i.test(pas[1].trim())) {
         const { phrase, context } = splitContext(cleanPhrase(pas[1]));
         const where = cleanPhrase(pas[3]);
         const term = makeTerm(phrase, [verbToken(pas[2])].filter(Boolean), [...context, ...(where ? anchorTokens(where) : [])]);
@@ -254,6 +258,11 @@ export function deriveGuard(statement, opts = {}) {
       const av = AVOID_X.exec(clause);
       if (av) {
         addAvoid(av[1]);
+        continue;
+      }
+      const dep = DEPRECATE.exec(clause);
+      if (dep && !/\b(?:remove|drop)\s+(?:the\s+)?(?:need|requirement|restriction|limit)/i.test(clause)) {
+        addAvoid(dep[1]);
         continue;
       }
       const no = NO_X.exec(clause);
