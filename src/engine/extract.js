@@ -482,7 +482,30 @@ export function deriveGuard(statement, opts = {}) {
   }
   const haveAvoid = new Set(avoid.map((t) => norm(t.label)));
   const havePrefer = new Set(prefer.map((t) => norm(t.label)));
-  for (const a of ex.avoid || []) if (!haveAvoid.has(norm(a))) addAvoid(a, null, [], null, 'scope', 'item');
+  // Explicit items (from an ADR's Guardrail section, a person, or an agent recording the decision)
+  // supply the vocabulary; the parsed sentence supplies the structure. An item with no context of
+  // its own inherits the context and verb of the parsed rule it expands ("patient name" under
+  // "PHI must never be sent to logs or analytics" only counts in logs or analytics).
+  const parsedCtx = uniq(avoid.filter((t) => !t.any).flatMap((t) => t.context || []));
+  const parsedVerbs = uniq(avoid.filter((t) => !t.any).flatMap((t) => t.verbs || []));
+  const parsedUnless = avoid.find((t) => t.unless);
+  for (const a of ex.avoid || []) {
+    if (haveAvoid.has(norm(a))) continue;
+    const before = avoid.length;
+    addAvoid(a, null, [], null, 'scope', 'item');
+    for (const t of avoid.slice(before)) {
+      if (!t.context.length && parsedCtx.length) t.context = parsedCtx;
+      if (!t.verbs.length && parsedVerbs.length) {
+        t.verbs = parsedVerbs;
+        t.verbWords = avoid.find((x) => x.verbWords)?.verbWords;
+      }
+      if (!t.unless && parsedUnless) {
+        t.unless = parsedUnless.unless;
+        t.unlessLabel = parsedUnless.unlessLabel;
+        t.unlessKind = parsedUnless.unlessKind;
+      }
+    }
+  }
   for (const p of ex.prefer || []) if (!havePrefer.has(norm(p))) addPrefer(p);
   if (ex.requires && ex.requires.when && ex.requires.must) {
     requires = {

@@ -11,6 +11,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const teamArg = args.find((a) => a.startsWith('--team='))?.slice(7) || null;
 const errorsArg = args.includes('--no-errors') ? false : true;
+// --guardrails=eval/ai-guardrails.json: guardrails written by an agent from the decision text alone
+// (the workflow where Rovo/Claude records a decision with what it rules out and prefers).
+const guardFile = args.find((a) => a.startsWith('--guardrails='))?.slice(13) || null;
+const guardById = new Map(guardFile ? JSON.parse(fs.readFileSync(guardFile, 'utf8')).map((g) => [g.id, g]) : []);
 const file = args.find((a) => !a.startsWith('--')) || path.join(here, 'heldout.json');
 const data = JSON.parse(fs.readFileSync(file, 'utf8'));
 // --team=Meridian restricts to one team (dev/test split).
@@ -23,7 +27,13 @@ const V = ['conflict', 'check', 'aligned', 'none'];
 
 const decisionsByTeam = new Map();
 for (const d of data.decisions) {
-  const rec = { id: d.id, statement: d.statement, title: d.statement, status: 'active', guard: deriveGuard(d.statement, { refDate: today }) };
+  const g = guardById.get(d.id);
+  const explicit = g
+    ? { avoid: g.avoid || [], prefer: g.prefer || [], requires: g.requiresWhen && g.requiresMust ? { when: g.requiresWhen, must: g.requiresMust } : null }
+    : undefined;
+  const guard = deriveGuard(d.statement, { refDate: today, explicit });
+  if (g?.standard) guard.standard = true;
+  const rec = { id: d.id, statement: d.statement, title: d.statement, status: 'active', guard };
   if (!decisionsByTeam.has(d.team)) decisionsByTeam.set(d.team, []);
   decisionsByTeam.get(d.team).push(rec);
 }
@@ -66,7 +76,7 @@ const pairs = V.reduce((n, g) => n + V.reduce((m, p) => m + confusion[g][p], 0),
 
 const out = [];
 out.push(`# Held-out evaluation`, '');
-out.push(`Dataset: \`${path.basename(file)}\`${teamArg ? ` (team: ${teamArg})` : ''} — ${data.decisions.length} decisions, ${data.workItems.length} work items, ${pairs} (work item, decision) pairs. ${data.description || ''}`, '');
+out.push(`Dataset: \`${path.basename(file)}\`${teamArg ? ` (team: ${teamArg})` : ''}${guardFile ? ` with guardrails from \`${path.basename(guardFile)}\`` : ''} — ${data.decisions.length} decisions, ${data.workItems.length} work items, ${pairs} (work item, decision) pairs. ${data.description || ''}`, '');
 out.push('| Verdict | Precision | Recall | F1 | TP | FP | FN |', '|---|---|---|---|---|---|---|');
 out.push(row('Conflict', conflict), row('Flagged (conflict or check)', flagged), row('Aligned', aligned), '');
 out.push('Confusion matrix (rows: gold, columns: predicted):', '', `| gold \\ pred | ${V.join(' | ')} |`, `|---|${V.map(() => '---').join('|')}|`);
