@@ -26,15 +26,20 @@ function appIdFrom(ctx) {
   return m ? m[1] : null;
 }
 
-define('issue.evaluate', async ({ key, refresh }, ctx) => {
+// mode: 'fast' (no sync: first paint), 'stale' (sync if the index is old), 'refresh' (sync now).
+define('issue.evaluate', async ({ key, refresh, mode }, ctx) => {
   const issueKey = key || ctx.extension?.issue?.key;
-  if (refresh) {
+  const m = refresh ? 'refresh' : mode || 'stale';
+  let synced = null;
+  if (m === 'refresh') {
     await store.setMeta('lastSyncAt', new Date().toISOString());
-    await Promise.all([sync.syncConfluence().catch((e) => console.log(e.message)), sync.syncJira().catch((e) => console.log(e.message))]);
-  } else {
-    await sync.syncIfStale().catch((e) => console.log(`lazy sync: ${e.message}`));
+    const [c, j] = await Promise.all([sync.syncConfluence().catch((e) => ({ error: e.message })), sync.syncJira().catch((e) => ({ error: e.message }))]);
+    synced = { confluence: c, jira: j };
+  } else if (m === 'stale') {
+    synced = await sync.syncIfStale().catch((e) => ({ error: e.message }));
   }
-  return service.evaluateIssue(issueKey, { as: 'user', accountId: ctx.accountId });
+  const ev = await service.evaluateIssue(issueKey, { as: 'user', accountId: ctx.accountId });
+  return { ...ev, synced: Boolean(synced) };
 });
 
 define('issue.dismiss', async ({ key, decisionId, on }, ctx) => service.dismiss(key || ctx.extension?.issue?.key, decisionId, ctx.accountId, on !== false));

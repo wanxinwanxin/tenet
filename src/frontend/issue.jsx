@@ -151,12 +151,12 @@ const App = () => {
   const [notice, setNotice] = useState(null);
 
   const load = useCallback(
-    async (refresh = false) => {
+    async (mode = 'stale') => {
       if (!issueKey) return;
       setBusy(true);
       setError(null);
       try {
-        setData(await call('issue.evaluate', { key: issueKey, refresh }));
+        setData(await call('issue.evaluate', { key: issueKey, mode }));
       } catch (e) {
         setError(e.message);
       } finally {
@@ -167,8 +167,17 @@ const App = () => {
   );
 
   useEffect(() => {
-    load(false);
-  }, [load]);
+    // Paint from the index first, then pick up decisions added since the last sync.
+    (async () => {
+      await load('fast');
+      try {
+        const fresh = await call('issue.evaluate', { key: issueKey, mode: 'stale' });
+        if (fresh.synced) setData(fresh);
+      } catch {
+        /* the fast result is still shown */
+      }
+    })();
+  }, [load, issueKey]);
 
   const onDismiss = async (decisionId, on) => {
     setBusy(true);
@@ -252,7 +261,7 @@ const App = () => {
       ))}
 
       <Inline space="space.100" shouldWrap>
-        <Button iconBefore="refresh" isDisabled={busy} onClick={() => load(true)}>
+        <Button iconBefore="refresh" isDisabled={busy} onClick={() => load('refresh')}>
           {busy ? 'Checking…' : 'Re-check'}
         </Button>
         <Button iconBefore="decision" onClick={() => setRecording(true)}>
@@ -274,7 +283,7 @@ const App = () => {
             onSaved={(res) => {
               setRecording(false);
               setNotice(`Recorded ${res.decision.id}. ${res.writeBacks.map((w) => (w.type === 'confluence' ? `Added to “${w.title}” in Confluence.` : 'Commented on this work item.')).join(' ')}`);
-              load(false);
+              load('fast');
             }}
           />
         ) : null}
