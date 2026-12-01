@@ -3,7 +3,8 @@
 import * as confluence from './confluence.js';
 import * as jira from './jira.js';
 import * as store from './store.js';
-import { decisionsFromPage, decisionsFromJiraComment, toRecord, linkSupersession } from '../engine/records.js';
+import { decisionsFromPage, decisionsFromJiraComment, toRecord, linkSupersession, mergeExplicit } from '../engine/records.js';
+import { deriveGuard } from '../engine/extract.js';
 import { hasTime } from './memo.js';
 
 // Pages likely to hold decisions. Native decision items on other pages are picked up when
@@ -151,8 +152,28 @@ export async function syncJira({ full = false } = {}) {
   return { issues: done, changed, remaining: issues.length - done };
 }
 
+// Bump when the guardrail extractor changes, so stored guardrails are re-derived after an upgrade.
+export const ENGINE_VERSION = 3;
+
+/** Re-derive every stored guardrail if they were derived by an older engine. */
+export async function migrateIfNeeded() {
+  const v = Number((await store.getMeta('engineVersion')) || 0);
+  if (v >= ENGINE_VERSION) return 0;
+  const all = await store.listDecisions({ fresh: true });
+  for (const d of all) {
+    const status = d.status;
+    d.guard = deriveGuard(d.statement, { refDate: d.decidedAt, explicit: mergeExplicit(d.sourceGuard, d.manualGuard) });
+    d.status = status;
+    await store.saveDecision(d);
+  }
+  await store.setMeta('engineVersion', ENGINE_VERSION);
+  if (all.length) await store.setMeta('decisionsChangedAt', new Date().toISOString());
+  return all.length;
+}
+
 /** Sync both sources if the last sync is older than `maxAgeMs` (lazy refresh on reads). */
 export async function syncIfStale(maxAgeMs = 5 * 60 * 1000) {
+  await migrateIfNeeded();
   const last = await store.getMeta('lastSyncAt');
   if (last && Date.now() - Date.parse(last) < maxAgeMs) return null;
   await store.setMeta('lastSyncAt', new Date().toISOString());

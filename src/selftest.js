@@ -55,6 +55,21 @@ export async function selftest(request) {
       case 'sync':
         out = { confluence: await sync.syncConfluence({ full: true }), jira: await sync.syncJira({ full: true }) };
         break;
+      case 'issue': {
+        const i = await jira.getIssue(q.key);
+        const comments = await jira.getComments(q.key);
+        out = {
+          key: i.key,
+          descriptionFirst: JSON.stringify(i.fields.description?.content?.[0] || null).slice(0, 600),
+          comments: comments.map((c) => JSON.stringify(c.body).slice(0, 160)),
+          property: i.properties?.tenet,
+        };
+        break;
+      }
+      case 'migrate':
+        await store.setMeta('engineVersion', 0);
+        out = { rederived: await sync.migrateIfNeeded() };
+        break;
       case 'brief':
         out = await service.ensureBrief?.(q.key, { force: true });
         break;

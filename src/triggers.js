@@ -42,6 +42,7 @@ export async function onCommentEvent(event) {
 /** Hourly: pull new decisions from Confluence and Jira, then re-check open work if anything changed. */
 export async function sweep() {
   const started = new Date().toISOString();
+  await sync.migrateIfNeeded();
   const [c, j] = await Promise.all([sync.syncConfluence().catch((e) => ({ error: e.message })), sync.syncJira().catch((e) => ({ error: e.message }))]);
   await store.setMeta('lastSyncAt', started);
   const lastSweep = await store.getMeta('lastSweepAt');
