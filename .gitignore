@@ -6,3 +6,4 @@ coverage/
 video/*.mp4
 video/raw/
 .forge-tunnel/
+.venv/
