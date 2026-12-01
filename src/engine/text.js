@@ -9,7 +9,7 @@ const STOPWORDS = new Set(
     'us was we were what when where which while who whom why will with would you your all any each few more most ' +
     'other some such only own same just also very should must shall may might about above after again against ' +
     'below between both during further here how once out over under until up down off via per new use using used ' +
-    'make made get got let lets want need needs please able across within without two three four five six seven eight nine ten'
+    'make made get got let lets want need needs please able across within without before two three four five six seven eight nine ten'
   ).split(' ')
 );
 
@@ -77,7 +77,6 @@ const ALIASES = {
   db: 'database',
   dbs: 'database',
   databases: 'database',
-  own: 'homegrown',
   'in-house': 'homegrown',
   inhouse: 'homegrown',
   'home-grown': 'homegrown',
@@ -125,9 +124,14 @@ export function tokenizeWithOffsets(text) {
   const re = /[A-Za-z0-9][A-Za-z0-9.+#-]*[A-Za-z0-9+#]|[A-Za-z0-9]/g;
   let m;
   const src = String(text || '');
+  let prevRaw = '';
   while ((m = re.exec(src))) {
-    const token = canonical(m[0]);
+    let token = canonical(m[0]);
+    const raw = m[0].toLowerCase();
+    // "our own flag service" / "roll our own" mean homegrown; "its own database" does not.
+    if (raw === 'own' && ['our', 'my', 'roll', 'build'].includes(prevRaw)) token = 'homegrown';
     if (token) out.push({ token, start: m.index, end: m.index + m[0].length });
+    prevRaw = raw;
   }
   return out;
 }

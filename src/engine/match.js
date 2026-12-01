@@ -174,7 +174,9 @@ function gerund(v) {
 }
 
 // Common words that should not make two texts "related" on their own.
-const WEAK = new Set('cut call add make live need show run set put get take work use team user page time day one two way add fix update change new item support'.split(' '));
+const WEAK = new Set(
+  'cut call add make live need show run set put get take work use team user page time day one two way add fix update change new item support data full before payment payments system service'.split(' ')
+);
 
 function fmtDay(iso) {
   if (!iso) return '…';
@@ -278,7 +280,7 @@ export function evaluate(item, decisions, opts = {}) {
           base.evidence.push(hitEvidence(h.sent, h.idx, term));
         } else {
           verdict = 'conflict';
-          ruledOut.push(term.verbs?.length ? `${gerund(term.verbs[0])} ${term.label}` : term.label);
+          ruledOut.push(term.verbs?.length ? `${gerund(term.verbWords?.[0] || term.verbs[0])} ${term.label}` : term.label);
           base.evidence.push(hitEvidence(h.sent, h.idx, term));
         }
       }

@@ -29,24 +29,24 @@ async function seedAll() {
 test('sample team seeds Confluence + Jira and flags the right work items', async () => {
   const { a, b, c } = await seedAll();
   assert.equal(a.mode, 'confluence');
-  assert.equal(a.decisions, 9);
-  assert.equal(b.issueKeys.length, 12);
-  assert.equal(site.pages.size, 8); // 7 sample pages + space home
+  assert.equal(a.decisions, 11);
+  assert.equal(b.issueKeys.length, 13);
+  assert.equal(site.pages.size, 10); // 9 sample pages + space home
   const tops = Object.fromEntries(c.results.map((r) => [r.key, r.top]));
-  assert.equal(tops['KPAY-1'], 'conflict');
-  assert.equal(tops['KPAY-4'], 'check');
-  assert.equal(tops['KPAY-7'], 'aligned');
+  assert.equal(tops['KPAY-2'], 'conflict');
+  assert.equal(tops['KPAY-7'], 'check');
+  assert.equal(tops['KPAY-10'], 'aligned');
   const decisions = await storeMod.listDecisions({ fresh: true });
-  assert.equal(decisions.length, 10, 'nine Confluence decisions + one from a Jira comment');
+  assert.equal(decisions.length, 12, 'eleven Confluence decisions + one from a Jira comment');
   assert.ok(decisions.some((d) => d.source.type === 'jira' && /exponential backoff/.test(d.statement)));
-  assert.equal(site.issues.get('KPAY-1').properties.tenet.conflictCount, 1);
+  assert.equal(site.issues.get('KPAY-2').properties.tenet.conflictCount, 1);
 });
 
 test('seeding twice does not duplicate anything', async () => {
   await seedAll();
   await seedAll();
-  assert.equal(site.issues.size, 12);
-  assert.equal((await storeMod.listDecisions({ fresh: true })).length, 10);
+  assert.equal(site.issues.size, 13);
+  assert.equal((await storeMod.listDecisions({ fresh: true })).length, 12);
 });
 
 test('without Confluence the sample decisions are stored directly', async () => {
@@ -62,12 +62,12 @@ test('conflicts list, overview and decision detail', async () => {
   assert.ok(rows.length >= 8);
   const ov = await service.overview();
   assert.equal(ov.workItems.conflicts, 5);
-  assert.equal(ov.workItems.checks, 3);
+  assert.equal(ov.workItems.checks, 4);
   assert.equal(ov.decisions.superseded, 1);
   const all = await storeMod.listDecisions();
   const redis = all.find((d) => d.alias === 'ADR-001');
   const detail = await service.decisionDetail(redis.id);
-  assert.deepEqual(detail.impacted.map((i) => i.key).sort(), ['KPAY-1', 'KPAY-7']);
+  assert.deepEqual(detail.impacted.map((i) => i.key).sort(), ['KPAY-10', 'KPAY-2']);
   const byAlias = await service.decisionDetail('ADR-001');
   assert.equal(byAlias.id, redis.id);
 });
@@ -75,7 +75,7 @@ test('conflicts list, overview and decision detail', async () => {
 test('MCP/Rovo actions: brief, plan check, record with write-back, supersede', async () => {
   await seedAll();
   const ctx = { context: { accountId: site.me } };
-  const brief = await actions.getWorkBrief({ issueKey: 'KPAY-1', ...ctx });
+  const brief = await actions.getWorkBrief({ issueKey: 'KPAY-2', ...ctx });
   assert.equal(brief.counts.conflict, 1);
   assert.match(brief.nextSteps[0], /Postgres advisory locks or in-process cache/);
 
@@ -88,7 +88,7 @@ test('MCP/Rovo actions: brief, plan check, record with write-back, supersede', a
   const rec = await actions.recordDecision({
     statement: 'Partner reporting uses GraphQL through the partner gateway; REST stays for writes.',
     rationale: 'Partners asked for flexible reads.',
-    issueKey: 'KPAY-5',
+    issueKey: 'KPAY-8',
     prefer: 'partner gateway',
     supersedes: 'ADR-004',
     ...ctx,
@@ -97,7 +97,7 @@ test('MCP/Rovo actions: brief, plan check, record with write-back, supersede', a
   assert.equal(rec.writtenTo.length, 2);
   const logPage = [...site.pages.values()].find((p) => p.title === 'Decision log');
   assert.match(logPage.body.atlas_doc_format.value, /partner gateway/);
-  assert.ok(site.issues.get('KPAY-5').comments.some((c) => JSON.stringify(c.body).includes(rec.recorded)));
+  assert.ok(site.issues.get('KPAY-8').comments.some((c) => JSON.stringify(c.body).includes(rec.recorded)));
   const adr4 = await storeMod.getDecision('ADR-004');
   assert.equal(adr4.status, 'superseded');
   assert.equal(adr4.supersededBy, rec.recorded);
@@ -113,9 +113,9 @@ test('MCP/Rovo actions: brief, plan check, record with write-back, supersede', a
 test('external MCP client without user consent: app fallback still respects permissions', async () => {
   await seedAll();
   site.denyUser = true;
-  const ok = await actions.checkWorkItem({ issueKey: 'KPAY-2', context: { accountId: site.me } });
+  const ok = await actions.checkWorkItem({ issueKey: 'KPAY-1', context: { accountId: site.me } });
   assert.equal(ok.counts.conflict, 1);
-  const denied = await actions.checkWorkItem({ issueKey: 'KPAY-2', context: { accountId: 'someone-else' } });
+  const denied = await actions.checkWorkItem({ issueKey: 'KPAY-1', context: { accountId: 'someone-else' } });
   assert.match(denied.error, /cannot see it/);
 });
 
@@ -129,16 +129,16 @@ test('Jira decision comment is harvested by the comment trigger', async () => {
 
 test('editing a Confluence decision changes verdicts after the sweep', async () => {
   await seedAll();
-  // Someone deletes the Moment.js decision from the meeting notes page.
+  // Someone deletes the card-storage decision from the meeting notes page.
   const notes = [...site.pages.values()].find((p) => p.title.startsWith('Payments platform sync'));
   const doc = JSON.parse(notes.body.atlas_doc_format.value);
-  doc.content = doc.content.filter((n) => !(n.type === 'decisionList' && JSON.stringify(n).includes('Moment.js')));
+  doc.content = doc.content.filter((n) => !(n.type === 'decisionList' && JSON.stringify(n).includes('raw card numbers')));
   notes.body.atlas_doc_format.value = JSON.stringify(doc);
   await storeMod.setMeta('lastConfluenceSync', undefined);
   await sweep();
-  const moment = (await storeMod.listDecisions({ fresh: true })).find((d) => /Moment\.js/.test(d.statement));
-  assert.equal(moment.status, 'retired');
-  assert.equal(site.issues.get('KPAY-6').properties.tenet.conflictCount, 0);
+  const removed = (await storeMod.listDecisions({ fresh: true })).find((d) => /raw card numbers/.test(d.statement));
+  assert.equal(removed.status, 'retired');
+  assert.equal(site.issues.get('KPAY-4').properties.tenet.conflictCount, 0);
 });
 
 test('guardrail correction and dismissal', async () => {
@@ -172,10 +172,10 @@ test('seeding resumes across short invocations (function time limit)', async () 
   const b = await run(seed.stepWorkItems, { accountId: site.me });
   const c = await run(seed.stepIndex);
   assert.ok(a.calls + b.calls + c.calls > 3, 'expected batching');
-  assert.equal(site.issues.size, 12);
-  assert.equal(c.out.results.length, 12);
+  assert.equal(site.issues.size, 13);
+  assert.equal(c.out.results.length, 13);
   assert.equal(c.out.results.find((r) => r.key === 'KPAY-1').top, 'conflict');
-  assert.equal((await storeMod.listDecisions({ fresh: true })).length, 10);
+  assert.equal((await storeMod.listDecisions({ fresh: true })).length, 12);
 });
 
 // ---- Regression tests for the review findings ------------------------------------------
@@ -184,12 +184,12 @@ test('editing only "applies to" keeps conditions, requirements and freezes', asy
   await seedAll();
   const verdict = async (key) => (await service.evaluateIssue(key)).verdicts.find((v) => !v.dismissed)?.verdict;
   await service.updateGuardrail('ADR-004', { appliesTo: 'KPAY' }, { accountId: site.me });
-  assert.equal(await verdict('KPAY-11'), 'aligned', 'GraphQL for the mobile BFF stays allowed');
+  assert.equal(await verdict('KPAY-12'), 'aligned', 'GraphQL for the mobile BFF stays allowed');
   await service.updateGuardrail('ADR-003', { avoid: 'API keys', replace: true }, { accountId: site.me });
   assert.equal((await storeMod.getDecision('ADR-003')).guard.requires.must.includes('oauth'), true);
   const freeze = (await storeMod.listDecisions()).find((d) => d.guard.kind === 'freeze');
   await service.updateGuardrail(freeze.id, { avoid: '', prefer: '', replace: true }, { accountId: site.me });
-  assert.equal(await verdict('KPAY-3'), 'conflict', 'freeze still applies');
+  assert.equal(await verdict('KPAY-5'), 'conflict', 'freeze still applies');
 });
 
 test('update-guardrail keeps the ADR page guardrail (Avoid: Memcached)', async () => {
@@ -264,7 +264,7 @@ test('a lazy sync that finds new decisions tells the sweep to re-check open work
 
 test('older decision comments are not retired on busy work items', async () => {
   await seedAll();
-  const key = 'KPAY-12';
+  const key = 'KPAY-13';
   for (let i = 0; i < 60; i++) await jiraMod.addComment(key, adf.doc([adf.p(`status update ${i}`)]), 'user');
   await sync.syncJiraIssueComments(key);
   const retry = (await storeMod.listDecisions({ fresh: true })).find((d) => /exponential backoff/.test(d.statement));
@@ -279,5 +279,5 @@ test('re-seeding after storage was wiped reuses the existing sample space', asyn
   const a = await seed.stepDecisions();
   assert.equal(a.mode, 'confluence');
   assert.equal(site.pages.size, pagesBefore);
-  assert.equal((await storeMod.listDecisions({ fresh: true })).length, 9);
+  assert.equal((await storeMod.listDecisions({ fresh: true })).length, 11);
 });

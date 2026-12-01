@@ -19,7 +19,7 @@ test('sample pages yield the expected decisions', () => {
   const statements = recs.map((r) => r.statement);
   assert.ok(statements.includes('We will not add new Redis clusters; use Postgres advisory locks or an in-process cache.'));
   assert.ok(statements.some((s) => s.startsWith('Change freeze from')));
-  assert.equal(recs.length, 9);
+  assert.equal(recs.length, 11);
   const adr2 = recs.find((r) => r.alias === 'ADR-002');
   const adr4 = recs.find((r) => r.alias === 'ADR-004');
   assert.equal(adr2.status, 'superseded');
@@ -31,7 +31,7 @@ test('sample pages yield the expected decisions', () => {
 
 test('every sample issue gets the intended verdict', () => {
   const recs = buildSample();
-  const expected = ['conflict', 'conflict', 'conflict', 'check', 'check', 'conflict', 'aligned', 'check', 'aligned', 'conflict', 'aligned', null];
+  const expected = ['conflict', 'conflict', 'conflict', 'conflict', 'conflict', 'check', 'check', 'check', 'check', 'aligned', 'aligned', 'aligned', null];
   const issues = sampleIssues(today);
   issues.forEach((iss, i) => {
     const r = evaluate({ summary: iss.summary, description: adfToText(iss.description), labels: iss.labels, dueDate: iss.dueDate }, recs, { today });
@@ -43,7 +43,7 @@ test('every sample issue gets the intended verdict', () => {
 });
 
 test('decision comments in Jira are harvested', () => {
-  const issue = { key: 'KPAY-12', fields: { summary: 'Retry policy' } };
+  const issue = { key: 'KPAY-13', fields: { summary: 'Retry policy' } };
   const comment = { id: '100', created: '2026-11-20T10:00:00.000Z', author: { accountId: 'abc' }, body: adf.doc([adf.p('Decision: Payment retries use exponential backoff with jitter, at most 5 attempts.')]) };
   const out = decisionsFromJiraComment(issue, comment, { baseUrl: 'https://x.atlassian.net' });
   assert.equal(out.length, 1);

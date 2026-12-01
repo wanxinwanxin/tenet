@@ -24,7 +24,10 @@ const GENERIC = new Set(
 );
 
 // Qualifiers that do not narrow a requirement's subject much ("database migrations" ≈ "migrations").
-const SOFT_QUALIFIERS = new Set('database db new all any production prod service app application code team schema'.split(' '));
+const SOFT_QUALIFIERS = new Set('database db new all any service app application code team schema'.split(' '));
+
+// Adjectives that do not identify the thing itself ("raw card numbers" ≈ "card numbers").
+const MODIFIERS = new Set('raw plain full entire whole complete actual real'.split(' '));
 
 // Leading words dropped from an object phrase.
 const LEADING = /^(?:a|an|the|any|new|more|additional|further|extra|our|another|other|separate|its|their|your|from|in|into|on|with|via|through|using)\s+/i;
@@ -68,7 +71,8 @@ function splitList(raw) {
 // The tokens that must appear for a phrase to count as mentioned. Generic heads are
 // dropped ("Redis clusters" → ["redis"]) unless nothing specific is left.
 export function anchorTokens(phrase) {
-  const toks = contentTokens(phrase).filter((t) => !/^[0-9.]+$/.test(t));
+  const all = contentTokens(phrase).filter((t) => !/^[0-9.]+$/.test(t));
+  const toks = all.filter((t) => !MODIFIERS.has(t)).length ? all.filter((t) => !MODIFIERS.has(t)) : all;
   const specific = toks.filter((t) => !GENERIC.has(t));
   return specific.length ? specific : toks;
 }
@@ -92,6 +96,18 @@ function splitContext(phrase) {
 }
 
 const IRREGULAR = { sent: 'send', built: 'build', ran: 'run', written: 'write', wrote: 'write', made: 'make', kept: 'keep', held: 'hold', put: 'put', shared: 'share', spun: 'spin', stood: 'stand', brought: 'bring', taken: 'take', chosen: 'choose', given: 'give' };
+
+// "stored" → "store", "logged" → "log", "sent" → "send": a readable base form for messages.
+function baseVerb(word) {
+  const w = String(word || '').toLowerCase();
+  if (IRREGULAR[w]) return IRREGULAR[w];
+  if (/([b-df-hj-np-tv-z])\1ed$/.test(w) && !/ssed$/.test(w)) return w.slice(0, -3);
+  if (/ied$/.test(w)) return `${w.slice(0, -3)}y`;
+  if (/ssed$/.test(w)) return w.slice(0, -2);
+  if (/[aeiou][^aeiou]ed$/.test(w)) return w.slice(0, -1);
+  if (/ed$/.test(w)) return w.slice(0, -2);
+  return w;
+}
 
 function verbToken(v) {
   if (!v) return null;
@@ -177,7 +193,11 @@ export function deriveGuard(statement, opts = {}) {
       const vt = verbToken(verb);
       const v = vt && !ADOPT_VERBS.has(vt) ? [vt] : [];
       const term = makeTerm(phrase, v, [...context, ...extraContext], unless && unless.length ? unless : null, unlessLabel);
-      if (term) avoid.push(term);
+      if (term) {
+        if (context.length) term.label = item; // "EU data in us-east-1", not just "EU data"
+        if (v.length) term.verbWords = [baseVerb(verb)];
+        avoid.push(term);
+      }
     }
   };
   // Preferred things must be named in full ("platform flag service", not just "flag").
@@ -238,7 +258,10 @@ export function deriveGuard(statement, opts = {}) {
         const { phrase, context } = splitContext(cleanPhrase(pas[1]));
         const where = cleanPhrase(pas[3]);
         const term = makeTerm(phrase, [verbToken(pas[2])].filter(Boolean), [...context, ...(where ? anchorTokens(where) : [])]);
-        if (term) avoid.push(term);
+        if (term) {
+          term.verbWords = [baseVerb(pas[2])];
+          avoid.push(term);
+        }
         continue;
       }
       let pm = null;
