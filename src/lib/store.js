@@ -4,6 +4,7 @@
 
 import { kvs, WhereConditions } from '@forge/kvs';
 import { memo, forget } from './memo.js';
+import { normaliseRef } from '../engine/adf.js';
 
 const DECISION = 'decision:';
 const SOURCE = 'src:';
@@ -49,33 +50,42 @@ function idNum(id) {
 
 export async function getDecision(id) {
   if (!id) return null;
-  const key = String(id).toUpperCase().trim();
-  const direct = await kvs.get(`${DECISION}${key}`);
-  if (direct) return direct;
-  // Allow lookups by alias (ADR-001) or by number only.
+  const ref = normaliseRef(id);
+  if (/^DEC-\d+$/.test(ref)) return (await kvs.get(`${DECISION}${ref}`)) || null;
   const all = await listDecisions();
-  return all.find((d) => d.alias === key || d.id === `DEC-${key.replace(/\D/g, '')}`) || null;
+  const byAlias = all.find((d) => d.alias && normaliseRef(d.alias) === ref);
+  if (byAlias) return byAlias;
+  // Bare numbers mean DEC ids ("3" → DEC-3).
+  if (/^\d+$/.test(ref)) return (await kvs.get(`${DECISION}DEC-${Number(ref)}`)) || null;
+  return null;
 }
 
 export async function idForSource(sourceKey) {
   return kvs.get(`${SOURCE}${hashKey(sourceKey)}`);
 }
 
-async function nextId() {
-  let n = Number((await kvs.get(`${META}seq`)) || 0);
-  // Guard against concurrent writers: skip ids that already exist.
-  for (;;) {
-    n += 1;
-    const exists = await kvs.get(`${DECISION}DEC-${n}`);
-    if (!exists) break;
-  }
-  await kvs.set(`${META}seq`, n);
-  return `DEC-${n}`;
-}
-
+/**
+ * Save a decision. New records get the next free DEC id; the create uses FAIL_IF_EXISTS so two
+ * concurrent syncs can never write different decisions under the same id.
+ */
 export async function saveDecision(rec) {
-  if (!rec.id) rec.id = await nextId();
-  await kvs.set(`${DECISION}${rec.id}`, rec);
+  if (!rec.id) {
+    let n = Number((await kvs.get(`${META}seq`)) || 0);
+    for (let attempt = 0; ; attempt++) {
+      n += 1;
+      const id = `DEC-${n}`;
+      try {
+        await kvs.set(`${DECISION}${id}`, { ...rec, id }, { keyPolicy: 'FAIL_IF_EXISTS' });
+        rec.id = id;
+        break;
+      } catch (e) {
+        if (attempt > 50) throw e;
+      }
+    }
+    await kvs.set(`${META}seq`, n);
+  } else {
+    await kvs.set(`${DECISION}${rec.id}`, rec);
+  }
   if (rec.sourceKey) await kvs.set(`${SOURCE}${hashKey(rec.sourceKey)}`, rec.id);
   invalidate();
   return rec;
@@ -109,6 +119,7 @@ export async function getMeta(name) {
 }
 
 export async function setMeta(name, value) {
+  if (value === null || value === undefined) return kvs.delete(`${META}${name}`);
   return kvs.set(`${META}${name}`, value);
 }
 

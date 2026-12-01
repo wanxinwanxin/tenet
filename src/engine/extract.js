@@ -294,17 +294,26 @@ export function deriveGuard(statement, opts = {}) {
     if (std) addPrefer(std[1]);
   }
 
-  // 4. Explicit structure always wins over (and adds to) the heuristics. With `replace`,
-  //    the explicit lists are the whole guardrail (used when someone corrects a wrong guess).
+  // 4. Explicit structure always wins over (and adds to) the heuristics. With `replace`, the
+  //    explicit avoid/prefer lists replace the derived ones (used when someone corrects a wrong
+  //    guess). Requirements, freeze windows and conditions ("only with platform review") are kept,
+  //    as are derived terms whose label is still in the explicit list.
   const ex = opts.explicit || {};
+  const norm = (x) => String(x || '').trim().toLowerCase();
   if (ex.replace) {
+    const keepAvoid = new Set((ex.avoid || []).map(norm));
+    const keepPrefer = new Set((ex.prefer || []).map(norm));
+    const keptA = avoid.filter((t) => t.any || keepAvoid.has(norm(t.label)));
+    const keptP = prefer.filter((t) => keepPrefer.has(norm(t.label)));
     avoid.length = 0;
+    avoid.push(...keptA);
     prefer.length = 0;
-    requires = null;
-    if (kind !== 'freeze') kind = 'note';
+    prefer.push(...keptP);
   }
-  for (const a of ex.avoid || []) addAvoid(a);
-  for (const p of ex.prefer || []) addPrefer(p);
+  const haveAvoid = new Set(avoid.map((t) => norm(t.label)));
+  const havePrefer = new Set(prefer.map((t) => norm(t.label)));
+  for (const a of ex.avoid || []) if (!haveAvoid.has(norm(a))) addAvoid(a);
+  for (const p of ex.prefer || []) if (!havePrefer.has(norm(p))) addPrefer(p);
   if (ex.requires && ex.requires.when && ex.requires.must) {
     requires = {
       when: uniq(splitList(ex.requires.when).flatMap(anchorTokens)),

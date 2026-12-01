@@ -1,7 +1,7 @@
 // Turns raw sources (Confluence pages, Jira comments, agent/UI input) into decision records.
 // Pure functions: callers fetch the source data and persist the results.
 
-import { extractDecisionItems, parseAdr, adfToText } from './adf.js';
+import { extractDecisionItems, parseAdr, adfToText, normaliseRef } from './adf.js';
 import { deriveGuard } from './extract.js';
 
 const DECISION_COMMENT = /^\s*(?:◇\s*)?(?:decision|decided|we decided(?: that)?|final decision|agreed)\s*[:\-–—]\s*(.+)$/is;
@@ -113,11 +113,29 @@ export function decisionsFromJiraComment(issue, comment, { baseUrl = '' } = {}) 
  * @param {object} raw from decisionsFromPage / decisionsFromJiraComment / agent input
  * @param {object|null} existing the stored record with the same sourceKey (keeps id, owner name, notes)
  */
+/**
+ * Combine the guardrail written in the source (an ADR's "Guardrail" section) with corrections
+ * made in Precedent. Corrections add to the source unless they say `replace`.
+ */
+export function mergeExplicit(source, manual) {
+  const src = source || {};
+  const man = manual || {};
+  const list = (a, b) => [...new Set([...(a || []), ...(b || [])])];
+  return {
+    avoid: man.replace && man.avoid ? man.avoid : list(src.avoid, man.avoid),
+    prefer: man.replace && man.prefer ? man.prefer : list(src.prefer, man.prefer),
+    requires: man.requires || src.requires || null,
+    window: man.window || src.window || null,
+    replace: Boolean(man.replace),
+  };
+}
+
 export function toRecord(raw, existing = null, now = new Date().toISOString()) {
   // Fields set by people or agents in Precedent survive re-harvesting the source.
   const manual = existing?.manual || raw.manual || {};
-  const explicit = { ...(raw.explicit || {}) };
-  if (existing?.manualGuard) Object.assign(explicit, existing.manualGuard);
+  const manualGuard = existing?.manualGuard || raw.manualGuard || null;
+  const sourceGuard = raw.explicit || null;
+  const explicit = mergeExplicit(sourceGuard, manualGuard);
   const guard = deriveGuard(raw.statement, { refDate: raw.decidedAt || now.slice(0, 10), explicit });
   return {
     id: existing?.id || raw.id || null,
@@ -138,7 +156,8 @@ export function toRecord(raw, existing = null, now = new Date().toISOString()) {
     scope: manual.scope || raw.scope || existing?.scope || { projects: [], components: [], labels: [] },
     tags: raw.tags || existing?.tags || [],
     guard,
-    manualGuard: existing?.manualGuard || null,
+    manualGuard,
+    sourceGuard,
     manual,
     source: raw.source || existing?.source || { type: 'precedent' },
     createdAt: existing?.createdAt || now,
@@ -150,13 +169,13 @@ export function toRecord(raw, existing = null, now = new Date().toISOString()) {
 export function linkSupersession(records) {
   const byRef = new Map();
   for (const r of records) {
-    if (r.id) byRef.set(r.id.toUpperCase(), r);
-    if (r.alias) byRef.set(r.alias.toUpperCase(), r);
+    if (r.id) byRef.set(normaliseRef(r.id), r);
+    if (r.alias) byRef.set(normaliseRef(r.alias), r);
   }
   const changed = new Set();
   for (const r of records) {
     if (r.supersededByRef && !r.supersededBy) {
-      const newer = byRef.get(r.supersededByRef.toUpperCase());
+      const newer = byRef.get(normaliseRef(r.supersededByRef));
       if (newer) {
         r.supersededBy = newer.id;
         r.status = 'superseded';
@@ -165,7 +184,7 @@ export function linkSupersession(records) {
       }
     }
     for (const ref of r.supersedesRefs || []) {
-      const older = byRef.get(String(ref).toUpperCase());
+      const older = byRef.get(normaliseRef(ref));
       if (older && older.id !== r.id && older.supersededBy !== r.id) {
         older.supersededBy = r.id;
         older.status = 'superseded';

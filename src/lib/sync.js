@@ -15,16 +15,19 @@ function cqlFor(settings, sinceISO) {
   const spaces = settings.watchedSpaces || [];
   if (spaces.length) cql = `(${cql}) OR (type = page AND space in (${spaces.map((s) => `"${s}"`).join(', ')}))`;
   if (sinceISO) {
-    // CQL wants "yyyy-MM-dd HH:mm" in the site time zone; a day of overlap is harmless.
-    const d = new Date(Date.parse(sinceISO) - 24 * 3600 * 1000);
-    const stamp = d.toISOString().slice(0, 16).replace('T', ' ');
-    cql = `(${cql}) AND lastmodified >= "${stamp}"`;
+    // Relative windows avoid time-zone mistakes (absolute CQL/JQL dates use the user's zone).
+    cql = `(${cql}) AND lastmodified >= now("-${minutesSince(sinceISO)}m")`;
   }
   return cql;
 }
 
+// Minutes since an ISO time, plus an hour of overlap; at least 60.
+function minutesSince(iso) {
+  return Math.max(60, Math.ceil((Date.now() - Date.parse(iso)) / 60000) + 60);
+}
+
 /** Upsert raw decisions (from one source) and retire ones that disappeared from it. */
-export async function upsertRaw(raws, { sourcePrefix = null } = {}) {
+export async function upsertRaw(raws, { sourcePrefix = null, complete = true } = {}) {
   const all = await store.listDecisions({ fresh: true });
   const bySource = new Map(all.filter((d) => d.sourceKey).map((d) => [d.sourceKey, d]));
   const touched = [];
@@ -38,7 +41,7 @@ export async function upsertRaw(raws, { sourcePrefix = null } = {}) {
     touched.push(rec);
   }
   // A decision item deleted from its page is retired, not deleted: history matters.
-  if (sourcePrefix) {
+  if (sourcePrefix && complete) {
     for (const d of all) {
       if (d.sourceKey?.startsWith(sourcePrefix) && !seen.has(d.sourceKey) && d.status !== 'retired') {
         d.status = 'retired';
@@ -49,7 +52,11 @@ export async function upsertRaw(raws, { sourcePrefix = null } = {}) {
       }
     }
   }
-  if (touched.length) await relink();
+  if (touched.length) {
+    await relink();
+    // Tells the hourly sweep to re-check open work, so JQL and the panel agree.
+    await store.setMeta('decisionsChangedAt', new Date().toISOString());
+  }
   return touched;
 }
 
@@ -91,33 +98,36 @@ export async function syncConfluence({ full = false } = {}) {
   const ids = await confluence.searchPageIds(cqlFor(settings, last), { max: full ? 300 : 100 });
   let changed = 0;
   let done = 0;
+  let failedPages = 0;
   for (const id of ids) {
     if (!hasTime(9000)) break; // the next sync continues from the last completed sync time
     done += 1;
     try {
       changed += (await syncPage(id)).length;
     } catch (e) {
+      failedPages += 1;
       console.log(`sync page ${id} failed: ${e.message}`);
     }
   }
   // Only advance the high-water mark when every page was processed.
-  if (done === ids.length) await store.setMeta('lastConfluenceSync', startedAt);
+  if (done === ids.length && !failedPages) await store.setMeta('lastConfluenceSync', startedAt);
   return { available: true, pages: done, changed, remaining: ids.length - done };
 }
 
 /** Decisions written as Jira comments ("Decision: …" or native ◇ decision items). */
 export async function syncJiraIssueComments(issueKey) {
   const issue = await jira.getIssue(issueKey);
-  const comments = await jira.getComments(issueKey);
+  const { comments, complete } = await jira.getAllComments(issueKey);
   const base = await jira.baseUrl();
   const raws = comments.flatMap((c) => decisionsFromJiraComment(issue, c, { baseUrl: base }));
-  return upsertRaw(raws, { sourcePrefix: `jira:${issueKey}:` });
+  // Only retire decisions missing from the comments when we saw every comment.
+  return upsertRaw(raws, { sourcePrefix: `jira:${issueKey}:`, complete });
 }
 
 export async function syncJira({ full = false } = {}) {
   const last = full ? null : await store.getMeta('lastJiraSync');
   const startedAt = new Date().toISOString();
-  const since = last ? ` AND updated >= "${new Date(Date.parse(last) - 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ')}"` : '';
+  const since = last ? ` AND updated >= -${minutesSince(last)}m` : '';
   let issues = [];
   try {
     issues = await jira.searchIssues(`comment ~ "decision"${since} ORDER BY updated DESC`, { max: full ? 100 : 50, fields: ['summary'] });
@@ -125,16 +135,20 @@ export async function syncJira({ full = false } = {}) {
     console.log(`jira decision search failed: ${e.message}`);
   }
   let changed = 0;
+  let done = 0;
+  let failed = false;
   for (const i of issues) {
     if (!hasTime(9000)) break;
+    done += 1;
     try {
       changed += (await syncJiraIssueComments(i.key)).length;
     } catch (e) {
+      failed = true;
       console.log(`sync comments ${i.key} failed: ${e.message}`);
     }
   }
-  await store.setMeta('lastJiraSync', startedAt);
-  return { issues: issues.length, changed };
+  if (done === issues.length && !failed) await store.setMeta('lastJiraSync', startedAt);
+  return { issues: done, changed, remaining: issues.length - done };
 }
 
 /** Sync both sources if the last sync is older than `maxAgeMs` (lazy refresh on reads). */

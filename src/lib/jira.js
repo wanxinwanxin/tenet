@@ -77,6 +77,48 @@ export async function getComments(key, as = 'app') {
   return res?.comments || [];
 }
 
+/** Every comment (paged), up to `max`. `complete` is false if the work item has more. */
+export async function getAllComments(key, { as = 'app', max = 500 } = {}) {
+  const comments = [];
+  let startAt = 0;
+  let total = 0;
+  for (;;) {
+    const res = await call(as, route`/rest/api/3/issue/${key}/comment?startAt=${startAt}&maxResults=100`, {}, 'get comments');
+    const page = res?.comments || [];
+    comments.push(...page);
+    total = res?.total ?? comments.length;
+    startAt += page.length;
+    if (!page.length || startAt >= total || comments.length >= max) break;
+  }
+  return { comments, complete: comments.length >= total };
+}
+
+/** Jira global admin? Checked as the user (UI and Rovo); false when there is no user context. */
+export async function isAdmin() {
+  try {
+    const res = await call('user', route`/rest/api/3/mypermissions?permissions=ADMINISTER`, {}, 'my permissions');
+    return Boolean(res?.permissions?.ADMINISTER?.havePermission);
+  } catch {
+    return false;
+  }
+}
+
+/** Of these issue ids, the ones `accountId` can browse (one bulk permission check, as the app). */
+export async function filterBrowsable(accountId, issueIds) {
+  if (!accountId || !issueIds.length) return new Set();
+  try {
+    const res = await call(
+      'app',
+      route`/rest/api/3/permissions/check`,
+      { method: 'POST', body: JSON.stringify({ accountId, projectPermissions: [{ permissions: ['BROWSE_PROJECTS'], issues: issueIds.map(Number) }] }) },
+      'permission check'
+    );
+    return new Set((res?.projectPermissions?.[0]?.issues || []).map(String));
+  } catch {
+    return new Set();
+  }
+}
+
 export async function getComment(key, id, as = 'app') {
   return call(as, route`/rest/api/3/issue/${key}/comment/${id}`, {}, 'get comment');
 }

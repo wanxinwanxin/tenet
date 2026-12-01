@@ -177,9 +177,12 @@ export function parseAdr(docIn, title = '') {
   };
 }
 
+// "adr 4" → "ADR-004" (ADR numbers are conventionally padded); "DEC-002" → "DEC-2" (Precedent ids are not).
 export function normaliseRef(ref) {
-  const m = String(ref).toUpperCase().match(/^(ADR|DEC|RFC|DR)[-\s#]?0*(\d+)$/);
-  return m ? `${m[1]}-${m[2].padStart(3, '0')}` : String(ref).toUpperCase();
+  const raw = String(ref || '').trim().toUpperCase();
+  const m = raw.match(/^(ADR|DEC|RFC|DR)[-\s#]?0*(\d+)$/);
+  if (!m) return raw;
+  return m[1] === 'DEC' ? `DEC-${Number(m[2])}` : `${m[1]}-${m[2].padStart(3, '0')}`;
 }
 
 /** Lines such as "Avoid: Redis, Memcached" / "Prefer: Postgres" / "Applies to: PAY, checkout". */
@@ -219,9 +222,13 @@ export const adf = {
   text: (text, marks) => (marks ? { type: 'text', text, marks } : { type: 'text', text }),
   strong: (text) => ({ type: 'text', text, marks: [{ type: 'strong' }] }),
   link: (text, href) => ({ type: 'text', text, marks: [{ type: 'link', attrs: { href } }] }),
+  // Empty strings are dropped: ADF text nodes must not be empty.
   p: (...parts) => ({
     type: 'paragraph',
-    content: parts.flat().map((x) => (typeof x === 'string' ? { type: 'text', text: x } : x)),
+    content: parts
+      .flat()
+      .filter((x) => x !== null && x !== undefined && x !== '' && x !== false)
+      .map((x) => (typeof x === 'string' ? { type: 'text', text: x } : x)),
   }),
   h: (level, text) => ({ type: 'heading', attrs: { level }, content: [{ type: 'text', text }] }),
   bullets: (items) => ({

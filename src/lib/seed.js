@@ -45,16 +45,25 @@ export async function stepDecisions() {
 
   let space = await confluence.findSpaceByKey(SAMPLE_SPACE.key);
   if (!space) {
-    space = await confluence.createSpace({
-      key: SAMPLE_SPACE.key,
-      name: SAMPLE_SPACE.name,
-      description: 'Sample decisions for Precedent: ADR pages and meeting notes with ◇ decisions.',
-    });
+    try {
+      space = await confluence.createSpace({
+        key: SAMPLE_SPACE.key,
+        name: SAMPLE_SPACE.name,
+        description: 'Sample decisions for Precedent: ADR pages and meeting notes with ◇ decisions.',
+      });
+    } catch (e) {
+      // No permission to create spaces: keep going with the decisions stored in Precedent.
+      console.log(`create space failed, using local sample decisions: ${e.message}`);
+      const raws = sampleLocalPages(day).flatMap((p) => decisionsFromPage(p)).map((r) => ({ ...r, source: { ...r.source, type: 'sample', url: null } }));
+      await sync.upsertRaw(raws);
+      await saveSample({ steps: { decisions: 'local' }, note: `Could not create a Confluence space (${e.message.slice(0, 120)}).` });
+      return { mode: 'local', done: true, decisions: raws.length };
+    }
   }
   const spaceId = String(space.id);
   const homepageId = space.homepageId ? String(space.homepageId) : null;
   const base = await confluence.wikiBase();
-  const existing = (await store.getSettings()).sample?.pages || {};
+  const existing = { ...((await store.getSettings()).sample?.pages || {}) };
   const pages = { ...existing };
   const raws = [];
   for (const p of samplePages(day)) {
@@ -63,6 +72,15 @@ export async function stepDecisions() {
       // Out of time: save progress; the page calls this step again to continue.
       await saveSample({ spaceKey: SAMPLE_SPACE.key, spaceId, pages });
       return { mode: 'confluence', done: false, created: Object.keys(pages).length };
+    }
+    if (!created) {
+      // A previous install may have left the page behind: reuse it instead of failing on the title.
+      const found = await confluence.findPageByTitle(spaceId, p.title).catch(() => null);
+      if (found) {
+        created = { id: String(found.id), webui: found._links?.webui || null, title: p.title };
+        pages[p.key] = created;
+        existing[p.key] = created;
+      }
     }
     if (!created) {
       const res = await confluence.createPage({ spaceId, title: p.title, adfDoc: p.body, parentId: homepageId });

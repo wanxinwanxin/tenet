@@ -46,23 +46,18 @@ export async function findSpaceByKey(key, as = 'app') {
 }
 
 export async function createSpace({ key, name, description }, as = 'user') {
-  try {
-    return await call(
-      as,
-      route`/wiki/api/v2/spaces`,
-      { method: 'POST', body: JSON.stringify({ key, name, description: { value: description, representation: 'plain' } }) },
-      'create space'
-    );
-  } catch (e) {
-    // Fall back to the v1 endpoint, still widely enabled.
-    const v1 = await call(
-      as,
-      route`/wiki/rest/api/space`,
-      { method: 'POST', body: JSON.stringify({ key, name, description: { plain: { value: description, representation: 'plain' } } }) },
-      'create space (v1)'
-    );
-    return { id: String(v1.id), key: v1.key, name: v1.name, homepageId: v1.homepage?.id ? String(v1.homepage.id) : null };
-  }
+  const res = await call(
+    as,
+    route`/wiki/api/v2/spaces`,
+    { method: 'POST', body: JSON.stringify({ key, name, description: { value: description, representation: 'plain' } }) },
+    'create space'
+  );
+  return { id: String(res.id), key: res.key, name: res.name, homepageId: res.homepageId ? String(res.homepageId) : null };
+}
+
+export async function findPageByTitle(spaceId, title, as = 'app') {
+  const res = await call(as, route`/wiki/api/v2/spaces/${spaceId}/pages?title=${title}&limit=5`, {}, 'find page');
+  return (res?.results || []).find((p) => p.title === title) || null;
 }
 
 export async function createPage({ spaceId, title, adfDoc, parentId }, as = 'user') {
