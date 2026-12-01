@@ -1,0 +1,207 @@
+// In-memory stand-in for @forge/api: a tiny fake Jira + Confluence site (tests only).
+
+export function route(strings, ...values) {
+  return strings.reduce((acc, s, i) => acc + s + (i < values.length ? encodeURIComponent(String(values[i])) : ''), '');
+}
+
+let invocation = 0;
+export function newInvocation() {
+  invocation += 1;
+}
+export function getAppContext() {
+  return { invocationId: `inv-${invocation}` };
+}
+
+export const site = {
+  baseUrl: 'https://example.atlassian.net',
+  me: 'acc-judge',
+  confluence: true,
+  denyUser: false, // simulate an external MCP client without user consent
+  projects: new Map(),
+  issues: new Map(),
+  spaces: new Map(),
+  pages: new Map(),
+  seq: { issue: 0, comment: 100, page: 1000, space: 1 },
+  calls: [],
+};
+
+export function resetSite() {
+  newInvocation();
+  site.projects.clear();
+  site.issues.clear();
+  site.spaces.clear();
+  site.pages.clear();
+  site.seq = { issue: 0, comment: 100, page: 1000, space: 1 };
+  site.calls = [];
+  site.confluence = true;
+  site.denyUser = false;
+}
+
+const json = (status, body) => ({
+  status,
+  ok: status >= 200 && status < 300,
+  async text() {
+    return body === undefined ? '' : JSON.stringify(body);
+  },
+  async json() {
+    return body;
+  },
+});
+
+function issueView(i, fields) {
+  const f = { ...i.fields };
+  return { id: i.id, key: i.key, fields: fields ? Object.fromEntries(Object.entries(f).filter(([k]) => fields.includes(k))) : f, properties: { ...i.properties } };
+}
+
+function matchJql(jql, i) {
+  const p = i.properties.precedent || {};
+  let ok = true;
+  const proj = jql.match(/project = "([^"]+)"/);
+  if (proj) ok = ok && i.fields.project.key === proj[1];
+  if (/statusCategory != Done/.test(jql)) ok = ok && i.fields.status.statusCategory.key !== 'done';
+  if (/\(issue\.property\[precedent\]\.conflictCount > 0 OR issue\.property\[precedent\]\.checkCount > 0\)/.test(jql)) ok = ok && ((p.conflictCount || 0) > 0 || (p.checkCount || 0) > 0);
+  else if (/issue\.property\[precedent\]\.conflictCount > 0/.test(jql)) ok = ok && (p.conflictCount || 0) > 0;
+  const dec = jql.match(/decisionIds = "([^"]+)"/);
+  if (dec) ok = ok && (p.decisionIds || []).includes(dec[1]);
+  if (/comment ~ "decision"/.test(jql)) ok = ok && i.comments.some((c) => JSON.stringify(c.body).toLowerCase().includes('decision'));
+  return ok;
+}
+
+function jira(method, path, body, as) {
+  const url = new URL(path, site.baseUrl);
+  const p = url.pathname;
+  let m;
+  if (as === 'user' && site.denyUser) return json(401, { message: 'no consent' });
+  if (p === '/rest/api/3/serverInfo') return json(200, { baseUrl: site.baseUrl });
+  if (p === '/rest/api/3/myself') return json(200, { accountId: site.me });
+  if (p === '/rest/api/3/search/jql' && method === 'POST') {
+    const all = [...site.issues.values()].filter((i) => matchJql(body.jql, i)).reverse();
+    return json(200, { issues: all.slice(0, body.maxResults || 50).map((i) => issueView(i)), isLast: true });
+  }
+  if (p === '/rest/api/3/permissions/check') {
+    const ids = body.projectPermissions[0].issues;
+    return json(200, { projectPermissions: [{ permission: 'BROWSE_PROJECTS', issues: body.accountId === site.me ? ids : [] }] });
+  }
+  if ((m = p.match(/^\/rest\/api\/3\/project\/search$/))) return json(200, { values: [...site.projects.values()] });
+  if ((m = p.match(/^\/rest\/api\/3\/project\/([^/]+)$/))) {
+    const pr = site.projects.get(decodeURIComponent(m[1]));
+    return pr ? json(200, pr) : json(404, { errorMessages: ['No project'] });
+  }
+  if (p === '/rest/api/3/project' && method === 'POST') {
+    if (!body.leadAccountId) return json(400, { errors: { lead: 'required' } });
+    site.projects.set(body.key, { id: String(10000 + site.projects.size), key: body.key, name: body.name });
+    return json(201, { id: 1, key: body.key });
+  }
+  if ((m = p.match(/^\/rest\/api\/3\/issue\/createmeta\/([^/]+)\/issuetypes$/))) return json(200, { issueTypes: [{ id: '10001', name: 'Task', subtask: false }] });
+  if (p === '/rest/api/3/issue' && method === 'POST') {
+    const pk = body.fields.project.key;
+    const n = [...site.issues.values()].filter((i) => i.fields.project.key === pk).length + 1;
+    const key = `${pk}-${n}`;
+    const issue = {
+      id: String(20000 + ++site.seq.issue),
+      key,
+      fields: { ...body.fields, project: { key: pk }, duedate: body.fields.duedate || null, components: [], status: { name: 'To Do', statusCategory: { key: 'new' } } },
+      properties: {},
+      comments: [],
+    };
+    site.issues.set(key, issue);
+    return json(201, { id: issue.id, key });
+  }
+  if ((m = p.match(/^\/rest\/api\/3\/issue\/([^/]+)\/properties\/precedent$/))) {
+    const i = site.issues.get(decodeURIComponent(m[1]));
+    if (!i) return json(404, {});
+    if (method === 'PUT') {
+      i.properties.precedent = body;
+      return json(200, {});
+    }
+    return i.properties.precedent ? json(200, { key: 'precedent', value: i.properties.precedent }) : json(404, {});
+  }
+  if ((m = p.match(/^\/rest\/api\/3\/issue\/([^/]+)\/comment\/([^/]+)$/))) {
+    const i = site.issues.get(decodeURIComponent(m[1]));
+    return json(200, i.comments.find((c) => c.id === m[2]));
+  }
+  if ((m = p.match(/^\/rest\/api\/3\/issue\/([^/]+)\/comment$/))) {
+    const i = site.issues.get(decodeURIComponent(m[1]));
+    if (!i) return json(404, {});
+    if (method === 'POST') {
+      const c = { id: String(++site.seq.comment), body: body.body, created: new Date().toISOString(), author: { accountId: as === 'app' ? 'app-user' : site.me } };
+      i.comments.push(c);
+      return json(201, c);
+    }
+    return json(200, { comments: [...i.comments].reverse() });
+  }
+  if ((m = p.match(/^\/rest\/api\/3\/issue\/([^/]+)$/))) {
+    const i = site.issues.get(decodeURIComponent(m[1]));
+    if (!i) return json(404, { errorMessages: ['Issue does not exist'] });
+    if (method === 'PUT') {
+      Object.assign(i.fields, body.fields);
+      return json(204);
+    }
+    return json(200, issueView(i));
+  }
+  return json(404, { errorMessages: [`fake jira: no route ${method} ${p}`] });
+}
+
+function confluence(method, path, body) {
+  if (!site.confluence) return json(404, { message: 'Confluence not installed' });
+  const url = new URL(path, site.baseUrl);
+  const p = url.pathname;
+  let m;
+  if (p === '/wiki/api/v2/spaces' && method === 'GET') {
+    const keys = url.searchParams.get('keys');
+    const list = [...site.spaces.values()].filter((s) => !keys || s.key === keys);
+    return json(200, { results: list, _links: { base: `${site.baseUrl}/wiki` } });
+  }
+  if (p === '/wiki/api/v2/spaces' && method === 'POST') {
+    const id = String(++site.seq.space);
+    const homeId = String(++site.seq.page);
+    site.pages.set(homeId, { id: homeId, title: `${body.name} Home`, spaceId: id, version: { number: 1 }, body: { atlas_doc_format: { value: '{"type":"doc","version":1,"content":[]}' } }, labels: [] });
+    const s = { id, key: body.key, name: body.name, homepageId: homeId };
+    site.spaces.set(id, s);
+    return json(200, s);
+  }
+  if (p === '/wiki/api/v2/pages' && method === 'POST') {
+    const id = String(++site.seq.page);
+    const page = { id, title: body.title, spaceId: body.spaceId, parentId: body.parentId, version: { number: 1 }, createdAt: new Date().toISOString(), body: { atlas_doc_format: { value: body.body.value } }, labels: [], _links: { webui: `/spaces/X/pages/${id}` } };
+    site.pages.set(id, page);
+    return json(200, { id, title: body.title, _links: page._links });
+  }
+  if ((m = p.match(/^\/wiki\/api\/v2\/pages\/([^/]+)$/))) {
+    const page = site.pages.get(m[1]);
+    if (!page) return json(404, {});
+    if (method === 'PUT') {
+      if (body.version.number !== page.version.number + 1) return json(409, { message: 'version conflict' });
+      page.version = { number: body.version.number };
+      page.body = { atlas_doc_format: { value: body.body.value } };
+      return json(200, page);
+    }
+    return json(200, page);
+  }
+  if ((m = p.match(/^\/wiki\/rest\/api\/content\/([^/]+)\/label$/))) {
+    site.pages.get(m[1]).labels.push(...body.map((l) => l.name));
+    return json(200, {});
+  }
+  if (p === '/wiki/rest/api/search') {
+    const results = [...site.pages.values()].filter((pg) => pg.labels.some((l) => ['decision', 'adr', 'decision-log', 'meeting-notes'].includes(l)) || /ADR/.test(pg.title));
+    return json(200, { results: results.map((pg) => ({ content: { id: pg.id, type: 'page' } })), totalSize: results.length, size: results.length });
+  }
+  return json(404, { message: `fake confluence: no route ${method} ${p}` });
+}
+
+function client(as) {
+  return {
+    async requestJira(path, init = {}) {
+      const body = init.body ? JSON.parse(init.body) : undefined;
+      site.calls.push(['jira', as, init.method || 'GET', path]);
+      return jira(init.method || 'GET', path, body, as);
+    },
+    async requestConfluence(path, init = {}) {
+      const body = init.body ? JSON.parse(init.body) : undefined;
+      site.calls.push(['confluence', as, init.method || 'GET', path]);
+      return confluence(init.method || 'GET', path, body, as);
+    },
+  };
+}
+
+const api = { asUser: () => client('user'), asApp: () => client('app') };
+export default api;
