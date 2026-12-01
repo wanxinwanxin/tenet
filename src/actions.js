@@ -11,7 +11,8 @@ import * as store from './lib/store.js';
 function who(payload, context) {
   const c = payload?.context || {};
   return {
-    accountId: c.accountId || context?.principal?.accountId || context?.accountId || null,
+    // The platform's principal is authoritative; never take identity from LLM inputs.
+    accountId: context?.principal?.accountId || c.accountId || context?.accountId || null,
     issueKey: c.jira?.issueKey || c.jira?.issue?.key || null,
     projectKey: c.jira?.projectKey || c.jira?.project?.key || null,
   };
@@ -145,12 +146,13 @@ export const recordDecision = wrap('record-decision', async (p, w) => {
     statement: res.decision.statement,
     guardrail: res.decision.guardrail,
     supersedes: res.decision.supersedes.map((s) => s.id),
+    notSuperseded: res.notSuperseded?.length ? `${res.notSuperseded.join(', ')}: only the owner or a Jira admin can supersede these.` : undefined,
     writtenTo: res.writeBacks,
   };
 });
 
 export const listConflicts = wrap('list-conflicts', async (p, w) => {
-  const rows = await service.conflicts({ projectKey: p.projectKey || null, includeChecks: p.includeChecks !== false });
+  const rows = await service.conflicts({ projectKey: p.projectKey || null, includeChecks: p.includeChecks !== false, accountId: w.accountId });
   return {
     count: rows.length,
     workItems: rows.map((r) => ({
@@ -165,8 +167,8 @@ export const listConflicts = wrap('list-conflicts', async (p, w) => {
   };
 });
 
-export const getDecision = wrap('get-decision', async (p) => {
-  const d = await service.decisionDetail(p.decisionId);
+export const getDecision = wrap('get-decision', async (p, w) => {
+  const d = await service.decisionDetail(p.decisionId, { accountId: w.accountId });
   if (!d) return { error: `No decision ${p.decisionId}. Use search-decisions to find one.` };
   return {
     id: d.id,

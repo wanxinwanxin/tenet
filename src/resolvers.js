@@ -21,6 +21,11 @@ const define = (name, fn) =>
     }
   });
 
+// Site-wide changes (settings, loading the sample team) are for Jira admins.
+async function requireAdmin() {
+  if (!(await jira.isAdmin())) throw new Error('Only Jira admins can do this.');
+}
+
 function appIdFrom(ctx) {
   const m = String(ctx.localId || '').match(/extension\/([0-9a-f-]{36})\//i);
   return m ? m[1] : null;
@@ -48,7 +53,11 @@ define('decision.record', async (input, ctx) =>
   service.recordDecision({ ...input, issueKey: input.issueKey || ctx.extension?.issue?.key || null }, { accountId: ctx.accountId, via: 'Jira' })
 );
 
-define('decision.detail', async ({ id }) => service.decisionDetail(id));
+define('decision.detail', async ({ id }, ctx) => {
+  const d = await service.decisionDetail(id, { accountId: ctx.accountId });
+  if (d) d.canEdit = await service.canManage({ owner: d.owner }, ctx.accountId);
+  return d;
+});
 
 define('decision.update', async ({ id, ...input }, ctx) => {
   const view = await service.updateGuardrail(id, input, { accountId: ctx.accountId, via: 'Jira' });
@@ -60,12 +69,13 @@ define('decisions.list', async ({ query, includeHistory }) =>
   query ? service.searchDecisionList(query, { includeHistory, limit: 50 }) : service.listAllDecisions()
 );
 
-define('overview', async () => {
+define('overview', async (_p, ctx) => {
   await sync.syncIfStale().catch((e) => console.log(`lazy sync: ${e.message}`));
-  return service.overview();
+  const ov = await service.overview({ accountId: ctx.accountId });
+  return { ...ov, isAdmin: await jira.isAdmin() };
 });
 
-define('conflicts', async ({ projectKey }) => service.conflicts({ projectKey: projectKey || null }));
+define('conflicts', async ({ projectKey }, ctx) => service.conflicts({ projectKey: projectKey || null, accountId: ctx.accountId }));
 
 define('sync.now', async () => {
   await store.setMeta('lastSyncAt', new Date().toISOString());
@@ -76,13 +86,23 @@ define('sync.now', async () => {
 });
 
 define('seed.status', async () => seed.status());
-define('seed.decisions', async () => seed.stepDecisions());
-define('seed.workItems', async ({ projectKey }, ctx) => seed.stepWorkItems({ accountId: ctx.accountId, projectKey }));
-define('seed.index', async () => seed.stepIndex());
+define('seed.decisions', async () => {
+  await requireAdmin();
+  return seed.stepDecisions();
+});
+define('seed.workItems', async ({ projectKey }, ctx) => {
+  await requireAdmin();
+  return seed.stepWorkItems({ accountId: ctx.accountId, projectKey });
+});
+define('seed.index', async () => {
+  await requireAdmin();
+  return seed.stepIndex();
+});
 
 define('projects.list', async () => jira.listProjects('user'));
 
 define('settings.save', async (patch) => {
+  await requireAdmin();
   const allowed = {};
   if (patch.autoCheck !== undefined) allowed.autoCheck = Boolean(patch.autoCheck);
   if (patch.watchedSpaces !== undefined) allowed.watchedSpaces = String(patch.watchedSpaces).split(/[\s,]+/).filter(Boolean);

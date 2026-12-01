@@ -7,7 +7,7 @@ import * as confluence from './confluence.js';
 import * as sync from './sync.js';
 import { evaluate, search as searchDecisions, isActive } from '../engine/match.js';
 import { describeGuard, deriveGuard } from '../engine/extract.js';
-import { toRecord, scopeFrom } from '../engine/records.js';
+import { toRecord, scopeFrom, mergeExplicit } from '../engine/records.js';
 import { adf, normaliseRef } from '../engine/adf.js';
 import { addDays } from '../engine/dates.js';
 import { hasTime } from './memo.js';
@@ -81,6 +81,28 @@ export async function readIssueFor(key, accountId) {
     if (!(await jira.userCanBrowse(accountId, issue.id))) throw new Error(`Work item ${key} was not found, or you cannot see it.`);
     return { issue, as: 'app' };
   }
+}
+
+/**
+ * JQL search that only returns work items the caller can see: as the user, or (when there is no
+ * usable user context, e.g. an external MCP client) as the app filtered by a permission check.
+ */
+export async function searchVisible(jql, opts, accountId) {
+  try {
+    return await jira.searchIssues(jql, { ...opts, as: 'user' });
+  } catch (e) {
+    if (e.status === 400) throw e;
+    if (!accountId) return [];
+    const issues = await jira.searchIssues(jql, { ...opts, as: 'app' });
+    const ok = await jira.filterBrowsable(accountId, issues.map((i) => i.id));
+    return issues.filter((i) => ok.has(String(i.id)));
+  }
+}
+
+/** Owners and Jira admins may change how a decision is enforced. */
+export async function canManage(decision, accountId) {
+  if (accountId && decision?.owner?.accountId === accountId) return true;
+  return jira.isAdmin();
 }
 
 // ---------- Evaluate ----------------------------------------------------------------------
@@ -182,14 +204,14 @@ export async function searchDecisionList(query, { includeHistory = false, limit 
   return res.map((r) => ({ ...decisionView(r.decision, byId), score: r.score, matched: r.matched }));
 }
 
-export async function decisionDetail(id) {
+export async function decisionDetail(id, { accountId = null } = {}) {
   const d = await store.getDecision(id);
   if (!d) return null;
   const decisions = await store.listDecisions();
   const byId = new Map(decisions.map((x) => [x.id, x]));
   let impacted = [];
   try {
-    const issues = await jira.searchIssues(`issue.property[precedent].decisionIds = "${d.id}" ORDER BY updated DESC`, { max: 25, fields: ['summary', 'status'] });
+    const issues = await searchVisible(`issue.property[precedent].decisionIds = "${d.id}" ORDER BY updated DESC`, { max: 25, fields: ['summary', 'status'] }, accountId);
     impacted = issues.map((i) => {
       const p = i.properties?.precedent || {};
       const verdict = p.conflictIds?.includes(d.id) ? 'conflict' : 'check-or-aligned';
@@ -207,10 +229,10 @@ export async function listAllDecisions() {
   return decisions.map((d) => decisionView(d, byId));
 }
 
-export async function conflicts({ projectKey = null, includeChecks = true, max = 50 } = {}) {
+export async function conflicts({ projectKey = null, includeChecks = true, max = 50, accountId = null } = {}) {
   const parts = [includeChecks ? '(issue.property[precedent].conflictCount > 0 OR issue.property[precedent].checkCount > 0)' : 'issue.property[precedent].conflictCount > 0', 'statusCategory != Done'];
   if (projectKey) parts.unshift(`project = "${projectKey}"`);
-  const issues = await jira.searchIssues(`${parts.join(' AND ')} ORDER BY updated DESC`, { max, fields: ['summary', 'status', 'duedate', 'assignee'] });
+  const issues = await searchVisible(`${parts.join(' AND ')} ORDER BY updated DESC`, { max, fields: ['summary', 'status', 'duedate', 'assignee'] }, accountId);
   const decisions = await store.listDecisions();
   const byId = new Map(decisions.map((d) => [d.id, d]));
   return issues.map((i) => {
@@ -248,12 +270,24 @@ export async function recordDecision(input, { accountId = null, via = 'Precedent
     ownerAccountId: accountId,
     decidedAt,
     scope: scopeFrom(csv(input.appliesTo)),
-    explicit: { avoid: csv(input.avoid), prefer: csv(input.prefer) },
-    supersedesRefs: supersedes,
+    supersedesRefs: [],
     reviewBy: input.reviewBy || null,
     source: { type: 'precedent', kind: 'recorded', via, issueKey: input.issueKey || null },
-    manual: { rationale: String(input.rationale || '').trim() || undefined },
+    // Kept as "manual" so re-reading the decision log page never drops them.
+    manualGuard: csv(input.avoid).length || csv(input.prefer).length ? { avoid: csv(input.avoid), prefer: csv(input.prefer) } : null,
+    manual: {
+      rationale: String(input.rationale || '').trim() || undefined,
+      scope: csv(input.appliesTo).length ? scopeFrom(csv(input.appliesTo)) : undefined,
+      reviewBy: input.reviewBy || undefined,
+    },
   };
+  // Only decisions the caller may manage can be superseded.
+  const notSuperseded = [];
+  for (const ref of supersedes) {
+    const old = await store.getDecision(ref);
+    if (old && (await canManage(old, accountId))) raw.supersedesRefs.push(old.id);
+    else notSuperseded.push(ref);
+  }
   const writeBacks = [];
 
   // 1. Confluence decision log: a native ◇ decision item, so the decision lives in Confluence.
@@ -280,23 +314,31 @@ export async function recordDecision(input, { accountId = null, via = 'Precedent
   await store.saveDecision(rec);
   await sync.relink();
 
-  // 2. Jira: a comment on the work item where the decision was made.
+  // 2. Jira: a comment on the work item where the decision was made — as the user, or as the
+  //    app only after checking the caller can see that work item.
   if (input.issueKey) {
+    const body = adf.doc([
+      adf.panel('note', [
+        adf.p(adf.strong(`◇ ${rec.id} recorded by Precedent`), ` (via ${via})`),
+        adf.p(statement),
+        raw.rationale ? adf.p(`Why: ${raw.rationale}`) : null,
+      ].filter(Boolean)),
+    ]);
     try {
-      await jira.addComment(
-        input.issueKey,
-        adf.doc([
-          adf.panel('note', [
-            adf.p(adf.strong(`◇ ${rec.id} recorded by Precedent`), ` (via ${via})`),
-            adf.p(statement),
-            raw.rationale ? adf.p(`Why: ${raw.rationale}`) : null,
-          ].filter(Boolean)),
-        ]),
-        'app'
-      );
+      await jira.addComment(input.issueKey, body, 'user');
       writeBacks.push({ type: 'jira', issueKey: input.issueKey });
     } catch (e) {
-      console.log(`jira write-back failed: ${e.message}`);
+      if (e.status !== 404) {
+        try {
+          const issue = await jira.getIssue(input.issueKey, 'app');
+          if (await jira.userCanBrowse(accountId, issue.id)) {
+            await jira.addComment(input.issueKey, body, 'app');
+            writeBacks.push({ type: 'jira', issueKey: input.issueKey });
+          }
+        } catch (e2) {
+          console.log(`jira write-back failed: ${e2.message}`);
+        }
+      }
     }
     try {
       await evaluateIssue(input.issueKey);
@@ -305,14 +347,16 @@ export async function recordDecision(input, { accountId = null, via = 'Precedent
     }
   }
   await store.logActivity({ type: 'recorded', decisionId: rec.id, title: rec.title, via, by: accountId });
+  await store.setMeta('decisionsChangedAt', new Date().toISOString());
   const fresh = await store.getDecision(rec.id);
-  return { decision: decisionView(fresh || rec), writeBacks };
+  return { decision: decisionView(fresh || rec), writeBacks, notSuperseded };
 }
 
 /** Correct or extend the guardrail Precedent derived for a decision. */
 export async function updateGuardrail(id, input, { accountId = null, via = 'Precedent' } = {}) {
   const d = await store.getDecision(id);
   if (!d) throw new Error(`No decision ${id}.`);
+  if (!(await canManage(d, accountId))) throw new Error(`Only the owner of ${d.id} or a Jira admin can change how it is enforced.`);
   const mg = { ...(d.manualGuard || {}) };
   if (input.avoid !== undefined) mg.avoid = csv(input.avoid);
   if (input.prefer !== undefined) mg.prefer = csv(input.prefer);
@@ -324,7 +368,7 @@ export async function updateGuardrail(id, input, { accountId = null, via = 'Prec
   if (input.reviewBy !== undefined) d.manual.reviewBy = input.reviewBy || undefined;
   if (input.rationale) d.manual.rationale = input.rationale;
   if (input.status) d.statusOverride = input.status === 'active' ? null : input.status;
-  d.guard = deriveGuard(d.statement, { refDate: d.decidedAt, explicit: mg });
+  d.guard = deriveGuard(d.statement, { refDate: d.decidedAt, explicit: mergeExplicit(d.sourceGuard, mg) });
   if (d.manual.scope) d.scope = d.manual.scope;
   if (d.manual.reviewBy) d.reviewBy = d.manual.reviewBy;
   if (d.manual.rationale) d.rationale = d.manual.rationale;
@@ -332,6 +376,7 @@ export async function updateGuardrail(id, input, { accountId = null, via = 'Prec
   d.updatedAt = new Date().toISOString();
   await store.saveDecision(d);
   await store.logActivity({ type: 'guardrail', decisionId: d.id, title: d.title, via, by: accountId });
+  await store.setMeta('decisionsChangedAt', new Date().toISOString());
   return decisionView(d);
 }
 
@@ -358,14 +403,14 @@ export async function recheckOpenWork({ max = 100, projectKey = null } = {}) {
 
 // ---------- Overview ----------------------------------------------------------------------
 
-export async function overview() {
+export async function overview({ accountId = null } = {}) {
   const [decisions, settings, activity, lastSync] = await Promise.all([store.listDecisions(), store.getSettings(), store.getActivity(), store.getMeta('lastSyncAt')]);
   const t = today();
   const active = decisions.filter((d) => isActive(d, t));
   let conflictCount = null;
   let checkCount = null;
   try {
-    const c = await conflicts({ includeChecks: true, max: 100 });
+    const c = await conflicts({ includeChecks: true, max: 100, accountId });
     conflictCount = c.filter((x) => x.conflictCount > 0).length;
     checkCount = c.filter((x) => x.conflictCount === 0 && x.checkCount > 0).length;
   } catch (e) {

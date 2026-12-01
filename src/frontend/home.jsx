@@ -89,10 +89,11 @@ function SampleLoader({ onDone }) {
           try {
             out = await call(SEED_STEPS[i].fn, { projectKey });
           } catch (e) {
-            if (attempts >= 3) throw e;
+            if (attempts >= 3 || /admin/i.test(e.message)) throw e;
             out = { done: false };
           }
         }
+        if (out.done === false) throw new Error(`“${SEED_STEPS[i].label}” did not finish. Click Load again to continue where it stopped.`);
         if (SEED_STEPS[i].id === 'index') setResults(out.results);
       }
       setStage(SEED_STEPS.length);
@@ -201,7 +202,12 @@ function Overview({ ov, reload, info, goTo }) {
           ))}
         </SectionMessage>
       ) : null}
-      {!seeded && d.total === 0 ? <SampleLoader onDone={reload} /> : null}
+      {!seeded && d.total === 0 && ov.isAdmin ? <SampleLoader onDone={reload} /> : null}
+      {!seeded && d.total === 0 && !ov.isAdmin ? (
+        <SectionMessage appearance="information" title="No decisions yet">
+          <Text>Ask a Jira admin to load the sample team, or add ◇ decisions or ADR pages in Confluence and click Sync decisions now.</Text>
+        </SectionMessage>
+      ) : null}
       {seeded || d.total > 0 ? (
         <Inline space="space.100" shouldWrap>
           <Button appearance="primary" onClick={() => goTo(2)}>
@@ -223,7 +229,7 @@ function Overview({ ov, reload, info, goTo }) {
           <Text>{msg}</Text>
         </SectionMessage>
       ) : null}
-      {seeded ? <SampleLoader onDone={reload} /> : null}
+      {seeded && ov.isAdmin ? <SampleLoader onDone={reload} /> : null}
       <Stack space="space.100">
         <Heading size="small">Recent activity</Heading>
         {ov.activity?.length ? (
@@ -250,19 +256,36 @@ function DecisionModal({ id, onClose, onChanged, siteUrl }) {
   const [d, setD] = useState(null);
   const [error, setError] = useState(null);
   const [edit, setEdit] = useState(null);
+  const [orig, setOrig] = useState(null);
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     call('decision.detail', { id })
       .then((x) => {
         setD(x);
-        setEdit({ avoid: x.avoid.join(', '), prefer: x.prefer.join(', '), appliesTo: [...(x.scope?.projects || []), ...(x.scope?.components || [])].join(', ') });
+        const e = { avoid: x.avoid.join(', '), prefer: x.prefer.join(', '), appliesTo: [...(x.scope?.projects || []), ...(x.scope?.components || [])].join(', ') };
+        setEdit(e);
+        setOrig(e);
       })
       .catch((e) => setError(e.message));
   }, [id]);
   const save = async () => {
     setSaving(true);
     try {
-      await call('decision.update', { id, avoid: edit.avoid, prefer: edit.prefer, appliesTo: edit.appliesTo, replace: true });
+      // Send only what changed; "replace" only applies to the avoid/prefer lists.
+      const patch = { id };
+      if (edit.avoid !== orig.avoid) patch.avoid = edit.avoid;
+      if (edit.prefer !== orig.prefer) patch.prefer = edit.prefer;
+      if (edit.appliesTo !== orig.appliesTo) patch.appliesTo = edit.appliesTo;
+      if (patch.avoid !== undefined || patch.prefer !== undefined) {
+        patch.replace = true;
+        if (patch.avoid === undefined) patch.avoid = edit.avoid;
+        if (patch.prefer === undefined) patch.prefer = edit.prefer;
+      }
+      if (Object.keys(patch).length === 1) {
+        onClose();
+        return;
+      }
+      await call('decision.update', patch);
       onChanged();
       onClose();
     } catch (e) {
@@ -348,7 +371,7 @@ function DecisionModal({ id, onClose, onChanged, siteUrl }) {
           <Button appearance="subtle" onClick={onClose}>
             Close
           </Button>
-          {d ? (
+          {d && d.canEdit ? (
             <Button appearance="primary" isDisabled={saving} onClick={save}>
               {saving ? 'Saving…' : 'Save guardrail'}
             </Button>
