@@ -13,6 +13,17 @@ export async function onIssueEvent(event) {
   try {
     const ev = await service.evaluateIssue(key);
     console.log(`checked ${key}: ${JSON.stringify(ev.counts)}`);
+    // Status changes go into the change-control history, with the conflicts open at the time.
+    const st = (event?.changelog?.items || []).find((i) => i.field === 'status');
+    if (st) {
+      await store.addTransition(key, {
+        from: st.fromString || null,
+        to: st.toString || null,
+        toCategory: ev.item?.done ? 'done' : null,
+        by: event?.atlassianId || null,
+        openConflicts: ev.counts.conflict,
+      });
+    }
     // Handed to an agent (assigned to an app account or labelled agent-ready): attach the brief.
     if (ev.issue.agentHandoff) {
       const b = await service.ensureBrief(key, { ev });
@@ -52,4 +63,31 @@ export async function sweep() {
   if (changed) recheck = await service.recheckOpenWork({ max: 100 });
   await store.setMeta('lastSweepAt', started);
   console.log(`sweep: confluence=${JSON.stringify(c)} jira=${JSON.stringify(j)} recheck=${JSON.stringify(recheck)}`);
+}
+
+/**
+ * Review gate (jira:workflowValidator): blocks a transition while the work item has an open
+ * conflict, and records each block for the change-control evidence. If Tenet cannot read the
+ * work item's state it lets the transition through (it never locks a team out) and logs why.
+ */
+export async function reviewGate(payload) {
+  const key = payload?.issue?.key;
+  try {
+    const p = await service.readGateState(key);
+    if (!p || !p.openConflictCount) return { result: true };
+    let toName = null;
+    try {
+      toName = await service.statusName(payload?.transition?.to?.id);
+    } catch {
+      /* name is cosmetic */
+    }
+    await store.addBlock(key, { to: payload?.transition?.to?.id || null, toName, by: payload?.user?.accountId || null, conflictIds: p.conflictIds || [] });
+    return {
+      result: false,
+      errorMessage: `Tenet: ${key} conflicts with ${p.conflictIds?.join(', ') || 'a team decision'}. Change the work, or acknowledge the conflict with a reason in the Tenet panel, then try again.`,
+    };
+  } catch (e) {
+    console.log(`review gate ${key}: could not read state (${e.message}); allowing`);
+    return { result: true };
+  }
 }

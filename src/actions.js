@@ -243,3 +243,10 @@ export const addAlias = wrap('add-alias', async (p, w) => {
   const view = await service.addAlias(p.decisionId, p.phrase, { accountId: w.accountId, via: w.via === 'Rovo' ? 'Rovo' : 'MCP', issueKey });
   return { learned: p.phrase, decision: view.id, guardrail: view.guardrail, loggedOn: issueKey || null };
 });
+
+export const generateEvidence = wrap('generate-evidence', async (p, w) => {
+  const res = await service.generateEvidence({ projectKey: p.projectKey || w.projectKey, from: p.from || null, to: p.to || null, spaceKey: p.spaceKey || null, accountId: w.accountId, via: w.via });
+  return res.written
+    ? { page: res.url, title: res.title, totals: res.totals, note: 'Evidence collected by Tenet for a change-control review; it is not an attestation of compliance.' }
+    : { written: false, reason: res.reason, totals: res.totals };
+});

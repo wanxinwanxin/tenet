@@ -374,3 +374,50 @@ test('try your own: a miss shows the closest decisions and aliases fix it', asyn
   const fixed = tryOwn({ decisions: 'We will not add new Redis clusters.', work: 'Use Valkey for the session cache', aliases: { 'T-1': ['Valkey'] } });
   assert.equal(fixed.counts.conflict, 1);
 });
+
+// ---- Change-control evidence -------------------------------------------------------------
+
+test('review gate blocks open conflicts, logs the block, and lets acknowledged work through', async () => {
+  const { reviewGate } = await import('../src/triggers.js');
+  await seedAll();
+  const blocked = await reviewGate({ issue: { key: 'KPAY-2' }, transition: { to: { id: '10002' } }, user: { accountId: site.me } });
+  assert.equal(blocked.result, false);
+  assert.match(blocked.errorMessage, /KPAY-2 conflicts with/);
+  assert.equal((await storeMod.getBlocks('KPAY-2'))[0].toName, 'Done');
+  const ok = await reviewGate({ issue: { key: 'KPAY-10' }, transition: { to: { id: '10002' } } });
+  assert.equal(ok.result, true);
+  const unknown = await reviewGate({ issue: { key: 'NOPE-1' }, transition: { to: { id: '10002' } } });
+  assert.equal(unknown.result, true, 'fails open when the state cannot be read');
+});
+
+test('evidence pack: a dated Confluence page with exceptions, blocks, transitions and agent checks', async () => {
+  const { reviewGate } = await import('../src/triggers.js');
+  await seedAll();
+  const ctx = { context: { accountId: site.me } };
+  const id = (await service.evaluateIssue('KPAY-1')).verdicts.find((v) => v.verdict === 'conflict').decisionId;
+  await actions.checkPlan({ plan: 'Log the full card payload at INFO on gateway timeouts.', issueKey: 'KPAY-1', agent: 'Claude Code', ...ctx });
+  await reviewGate({ issue: { key: 'KPAY-1' }, transition: { to: { id: '10002' } }, user: { accountId: site.me } });
+  await service.dismiss('KPAY-1', id, site.me, true, { kind: 'exception', reason: 'Security approved a 24h debug window; logs redacted at ingest.' });
+  site.issues.get('KPAY-1').fields.status = { name: 'Done', statusCategory: { key: 'done' } };
+  await onIssueEvent({ issue: { key: 'KPAY-1' }, atlassianId: site.me, changelog: { items: [{ field: 'status', fromString: 'In Progress', toString: 'Done' }] } });
+  const res = await service.generateEvidence({ projectKey: 'KPAY', accountId: site.me });
+  assert.equal(res.written, true);
+  assert.match(res.title, /^Change-control evidence: KPAY, /);
+  const page = [...site.pages.values()].find((p) => p.title === res.title);
+  const parent = site.pages.get(page.parentId);
+  assert.equal(parent.title, 'Change-control evidence');
+  const body = page.body.atlas_doc_format.value;
+  for (const needle of ['KPAY-1', 'Exception', 'Security approved a 24h debug window', 'Blocked move to Done', 'In Progress → Done', 'Claude Code', 'not an attestation', 'ADR-007']) {
+    assert.ok(body.includes(needle), `missing: ${needle}`);
+  }
+  assert.ok(res.totals.workItems >= 13);
+  assert.equal(res.totals.exceptions, 1);
+  assert.equal(res.totals.gateBlocks, 1);
+  assert.equal(res.totals.agentChecks, 1);
+  assert.equal(res.totals.reachedDoneWithOpenConflicts, 0);
+  // A second pack for the same period is a new dated page, not an overwrite.
+  await new Promise((r) => setTimeout(r, 1100));
+  const again = await service.generateEvidence({ projectKey: 'KPAY', accountId: site.me });
+  assert.notEqual(again.title, res.title);
+  await assert.rejects(service.generateEvidence({ projectKey: 'not a key' }), /project key/);
+});

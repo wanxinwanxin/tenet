@@ -132,6 +132,10 @@ define('decision.alias', async ({ decisionId, phrase, issueKey }, ctx) => {
   return { decision: view, panel: await panelView(ev, issueKey) };
 });
 
+define('evidence.generate', async ({ projectKey, from, to, spaceKey }, ctx) =>
+  service.generateEvidence({ projectKey, from: from || null, to: to || null, spaceKey: spaceKey || null, accountId: ctx.accountId, via: 'Jira' })
+);
+
 define('projects.list', async () => jira.listProjects('user'));
 
 define('settings.save', async (patch) => {

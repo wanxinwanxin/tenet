@@ -682,6 +682,82 @@ function TryOwn() {
   );
 }
 
+// ---------------------------------------------------------------- Evidence
+
+function EvidenceTab({ ov }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [projectKey, setProjectKey] = useState(ov?.settings?.sample?.projectKey || '');
+  const [from, setFrom] = useState(new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10));
+  const [to, setTo] = useState(today);
+  const [spaceKey, setSpaceKey] = useState(ov?.settings?.sample?.spaceKey || '');
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState(null);
+  const [error, setError] = useState(null);
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setRes(await call('evidence.generate', { projectKey, from, to, spaceKey }));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const t = res?.totals;
+  return (
+    <Stack space="space.200">
+      <Text>
+        Tenet collects evidence for change-control reviews. For a project and period it writes a dated Confluence page: each checked work item, the
+        decisions it touched, conflicts found, acknowledgements and exceptions with their reasons (who and when), review-gate blocks, status changes and
+        agent checks. It is a record of checks and decisions, not an attestation of compliance.
+      </Text>
+      <Inline space="space.150" shouldWrap>
+        <Stack space="space.050">
+          <Label labelFor="ev-project">Project key</Label>
+          <Textfield id="ev-project" value={projectKey} placeholder="KPAY" onChange={(e) => setProjectKey(e.target.value.toUpperCase())} />
+        </Stack>
+        <Stack space="space.050">
+          <Label labelFor="ev-from">From</Label>
+          <Textfield id="ev-from" value={from} onChange={(e) => setFrom(e.target.value)} />
+        </Stack>
+        <Stack space="space.050">
+          <Label labelFor="ev-to">To</Label>
+          <Textfield id="ev-to" value={to} onChange={(e) => setTo(e.target.value)} />
+        </Stack>
+        <Stack space="space.050">
+          <Label labelFor="ev-space">Confluence space key</Label>
+          <Textfield id="ev-space" value={spaceKey} placeholder="decision log's space" onChange={(e) => setSpaceKey(e.target.value.toUpperCase())} />
+        </Stack>
+      </Inline>
+      <Inline space="space.100">
+        <Button appearance="primary" isDisabled={busy || !projectKey} onClick={run}>
+          {busy ? 'Collecting…' : 'Generate change-control evidence'}
+        </Button>
+      </Inline>
+      {error ? (
+        <SectionMessage appearance="error">
+          <Text>{error}</Text>
+        </SectionMessage>
+      ) : null}
+      {res ? (
+        <SectionMessage appearance={res.written ? 'success' : 'warning'} title={res.written ? 'Evidence page written' : 'Not written'}>
+          {res.written ? (
+            <Link href={res.url} openNewTab>
+              {res.title}
+            </Link>
+          ) : (
+            <Text>{res.reason}</Text>
+          )}
+          {t ? (
+            <Text>{`${t.workItems} work items checked · ${t.withConflicts} with conflicts · ${t.exceptions} exceptions · ${t.openConflicts} still open · ${t.gateBlocks} gate blocks · ${t.agentChecks} agent checks`}</Text>
+          ) : null}
+        </SectionMessage>
+      ) : null}
+    </Stack>
+  );
+}
+
 // ---------------------------------------------------------------- Agents
 
 function Agents({ info }) {
@@ -703,7 +779,7 @@ function Agents({ info }) {
       </Stack>
       <Stack space="space.100">
         <Heading size="small">Coding agents over MCP (Claude Code, Cursor, …)</Heading>
-        <Text>Tenet exposes 9 tools through the Atlassian MCP server, so a coding agent checks its plan against your decisions before it writes code.</Text>
+        <Text>Tenet exposes 10 tools through the Atlassian MCP server, so a coding agent checks its plan against your decisions before it writes code.</Text>
         <List type="ordered">
           <ListItem>
             <Text>
@@ -751,6 +827,7 @@ function Agents({ info }) {
             ['record-decision', 'capture a new decision; written to Confluence and Jira'],
             ['update-guardrail', 'correct how a decision is enforced'],
             ['add-alias', 'teach a decision the team’s wording (“this should conflict”)'],
+            ['generate-evidence', 'write a dated change-control evidence page for a project and period'],
           ].map(([k, v]) => (
             <ListItem key={k}>
               <Text>
@@ -847,6 +924,7 @@ const App = () => {
             <Tab>Try your own</Tab>
             <Tab>Decisions</Tab>
             <Tab>At risk</Tab>
+            <Tab>Evidence</Tab>
             <Tab>Connect agents</Tab>
             <Tab>Settings</Tab>
           </TabList>
@@ -868,6 +946,11 @@ const App = () => {
           <TabPanel>
             <Box paddingBlock="space.200">
               <AtRisk siteUrl={info?.siteUrl} />
+            </Box>
+          </TabPanel>
+          <TabPanel>
+            <Box paddingBlock="space.200">
+              <EvidenceTab ov={ov} />
             </Box>
           </TabPanel>
           <TabPanel>

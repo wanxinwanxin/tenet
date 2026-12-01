@@ -7,6 +7,7 @@ import * as store from './lib/store.js';
 import * as seed from './lib/seed.js';
 import * as service from './lib/service.js';
 import * as sync from './lib/sync.js';
+import { reviewGate } from './triggers.js';
 
 const json = (statusCode, body) => ({ statusCode, headers: { 'Content-Type': ['application/json'] }, body: JSON.stringify(body, null, 1) });
 
@@ -70,6 +71,13 @@ export async function selftest(request) {
         await store.setMeta('engineVersion', 0);
         out = { rederived: await sync.migrateIfNeeded() };
         break;
+      case 'evidence':
+        out = await service.generateEvidence({ projectKey: q.project || 'KPAY', from: q.from || null, to: q.to || null, accountId: q.account || null, as: 'app', via: 'selftest' });
+        break;
+      case 'gate': {
+        out = await reviewGate({ issue: { key: q.key }, transition: { to: { id: q.to || '10002' } }, user: { accountId: q.account || null } });
+        break;
+      }
       case 'brief':
         out = await service.ensureBrief?.(q.key, { force: true });
         break;

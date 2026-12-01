@@ -224,3 +224,8 @@ export async function userCanBrowse(accountId, issueId) {
     return false;
   }
 }
+
+export async function statusName(id) {
+  const res = await call('app', route`/rest/api/3/status/${id}`, {}, 'status');
+  return res?.name || null;
+}

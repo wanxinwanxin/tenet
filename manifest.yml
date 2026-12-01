@@ -47,9 +47,8 @@ modules:
   jira:workflowValidator:
     - key: tenet-no-open-conflicts
       name: 'Tenet: no open conflicts'
-      description: Blocks the transition while the work item has a conflict with a team decision that nobody has resolved or acknowledged.
-      expression: "(issue.properties['tenet']?.openConflictCount ?? 0) == 0"
-      errorMessage: 'Tenet: this work item conflicts with a team decision. Change the work, or acknowledge the conflict with a reason in the Tenet panel, then try again.'
+      description: Blocks the transition while the work item has a conflict with a team decision that nobody has resolved or acknowledged, and records each block as change-control evidence.
+      function: review-gate
       projectTypes:
         - company-managed
         - team-managed
@@ -102,6 +101,7 @@ modules:
         - get-decision
         - update-guardrail
         - add-alias
+        - generate-evidence
       skills:
         - decision-check
 
@@ -129,6 +129,7 @@ modules:
         - get-decision
         - update-guardrail
         - add-alias
+        - generate-evidence
 
   action:
     - key: search-decisions
@@ -342,6 +343,33 @@ modules:
           required: false
           description: The work item where the miss happened; the change is logged there.
 
+    - key: generate-evidence
+      name: Generate change-control evidence
+      function: act-generate-evidence
+      actionVerb: CREATE
+      description: 'Write a dated Confluence page of change-control evidence for a project and period: checked work items, decisions touched, conflicts, exceptions with reasons, gate blocks and agent checks. Evidence, not an attestation.'
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: Jira project key, e.g. KPAY.
+        from:
+          title: From
+          type: string
+          required: false
+          description: First day of the period, YYYY-MM-DD. Default 30 days ago.
+        to:
+          title: To
+          type: string
+          required: false
+          description: Last day of the period, YYYY-MM-DD. Default today.
+        spaceKey:
+          title: Confluence space key
+          type: string
+          required: false
+          description: Where to write the page. Default the decision log's space.
+
   # ---------------------------------------------------------------- Functions
   function:
     - key: resolver
@@ -372,6 +400,10 @@ modules:
       handler: index.updateGuardrail
     - key: act-add-alias
       handler: index.addAlias
+    - key: act-generate-evidence
+      handler: index.generateEvidence
+    - key: review-gate
+      handler: index.reviewGate
     - key: selftest
       handler: index.selftest
 

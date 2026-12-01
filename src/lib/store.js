@@ -150,6 +150,17 @@ export async function getReceipts(issueKey) {
   return (await kvs.get(`receipts:${issueKey}`)) || [];
 }
 
+// Change-control history per work item: status transitions and review-gate blocks (capped).
+async function pushCapped(key, entry, cap = 50) {
+  const list = (await kvs.get(key)) || [];
+  list.unshift({ at: new Date().toISOString(), ...entry });
+  await kvs.set(key, list.slice(0, cap));
+}
+export const addTransition = (issueKey, entry) => pushCapped(`history:${issueKey}`, entry);
+export const getTransitions = async (issueKey) => (await kvs.get(`history:${issueKey}`)) || [];
+export const addBlock = (issueKey, entry) => pushCapped(`blocks:${issueKey}`, entry);
+export const getBlocks = async (issueKey) => (await kvs.get(`blocks:${issueKey}`)) || [];
+
 // The last brief posted for an agent handoff: { signature, at, commentId }.
 export async function getBriefState(issueKey) {
   return kvs.get(`brief:${issueKey}`);

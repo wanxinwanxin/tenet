@@ -93,6 +93,7 @@ function jira(method, path, body, as) {
     const visible = ids.filter((id) => body.accountId === site.me && ![...site.hidden].some((k) => site.issues.get(k)?.id === String(id)));
     return json(200, { projectPermissions: [{ permission: 'BROWSE_PROJECTS', issues: visible }] });
   }
+  if ((m = p.match(/^\/rest\/api\/3\/status\/([^/]+)$/))) return json(200, { id: m[1], name: m[1] === '10002' ? 'Done' : 'In Review' });
   if ((m = p.match(/^\/rest\/api\/3\/project\/search$/))) return json(200, { values: [...site.projects.values()] });
   if ((m = p.match(/^\/rest\/api\/3\/project\/([^/]+)$/))) {
     const pr = site.projects.get(decodeURIComponent(m[1]));
@@ -187,6 +188,7 @@ function confluence(method, path, body) {
   }
   if (body?.body?.value && hasEmptyText(JSON.parse(body.body.value))) return json(400, { message: 'INVALID_ADF: empty text node' });
   if (p === '/wiki/api/v2/pages' && method === 'POST') {
+    if ([...site.pages.values()].some((pg) => pg.spaceId === body.spaceId && pg.title === body.title)) return json(400, { message: 'A page with this title already exists' });
     const id = String(++site.seq.page);
     const page = { id, title: body.title, spaceId: body.spaceId, parentId: body.parentId, version: { number: 1 }, createdAt: new Date().toISOString(), body: { atlas_doc_format: { value: body.body.value } }, labels: [], _links: { webui: `/spaces/X/pages/${id}` } };
     site.pages.set(id, page);

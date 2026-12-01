@@ -12,6 +12,7 @@ import { adf, normaliseRef } from '../engine/adf.js';
 import { addDays } from '../engine/dates.js';
 import { hasTime } from './memo.js';
 import { buildBrief, isAgentHandoff } from './brief.js';
+import { evidenceDoc, evidenceTotals } from './evidence.js';
 import { withTenetBlock } from '../engine/adf.js';
 
 export const today = () => new Date().toISOString().slice(0, 10);
@@ -595,4 +596,112 @@ export async function overview({ accountId = null } = {}) {
       .filter((d) => d.guard?.kind === 'freeze' && d.guard.window?.from && d.guard.window.from >= addDays(t, -30))
       .map((d) => ({ id: d.id, title: d.title, window: d.guard.window })),
   };
+}
+
+// ---------- Change-control evidence -------------------------------------------------------
+
+const isoDay = (d) => new Date(d).toISOString().slice(0, 10);
+
+/**
+ * Gather the evidence for a project and period: every work item updated in the period that Tenet
+ * checked, with decisions, conflicts, acknowledgements, gate blocks, transitions and agent checks.
+ * Only work items the caller can see are included.
+ */
+export async function collectEvidence({ projectKey, from = null, to = null, accountId = null, max = 200 }) {
+  const key = String(projectKey || '').trim().toUpperCase();
+  if (!/^[A-Z][A-Z0-9_]{1,9}$/.test(key)) throw new Error('Give a Jira project key, e.g. KPAY.');
+  const end = to || today();
+  const start = from || addDays(end, -30);
+  const jql = `project = "${key}" AND updated >= "${start}" AND updated < "${addDays(end, 1)}" ORDER BY updated DESC`;
+  const issues = await searchVisible(jql, { max, fields: ['summary', 'status'] }, accountId);
+  const base = await jira.baseUrl();
+  const decisions = await store.listDecisions();
+  const byId = new Map(decisions.map((d) => [d.id, d]));
+  const items = [];
+  const touched = new Set();
+  for (const i of issues) {
+    if (!hasTime(6000)) break;
+    const p = i.properties?.tenet || null;
+    const [acks, receipts, blocks, transitions, brief] = await Promise.all([
+      store.getDismissals(i.key),
+      store.getReceipts(i.key),
+      store.getBlocks(i.key),
+      store.getTransitions(i.key),
+      store.getBriefState(i.key),
+    ]);
+    const inPeriod = (x) => !x.at || (x.at.slice(0, 10) >= start && x.at.slice(0, 10) <= end);
+    const acknowledgements = Object.entries(acks).map(([decisionId, a]) => ({ decisionId, ...a, verdict: 'conflict' })).filter(inPeriod);
+    if (!p && !acknowledgements.length && !receipts.length && !blocks.length) continue;
+    const ids = [...(p?.decisionIds || []), ...(p?.acknowledgedIds || [])];
+    ids.forEach((id) => touched.add(id));
+    const conflictIds = p?.conflictIds || [];
+    items.push({
+      key: i.key,
+      summary: i.fields?.summary || '',
+      status: i.fields?.status?.name || null,
+      url: `${base}/browse/${i.key}`,
+      decisions: [...new Set(ids)].map((id) => ({
+        id,
+        verdict: conflictIds.includes(id) ? 'conflict' : (p?.acknowledgedIds || []).includes(id) ? 'conflict (acknowledged)' : 'check or aligned',
+      })),
+      conflicts: conflictIds,
+      openConflicts: p?.openConflictCount ?? conflictIds.length,
+      acknowledgements,
+      receipts: receipts.filter(inPeriod),
+      blocks: blocks.filter(inPeriod),
+      transitions: transitions.filter(inPeriod),
+      brief: brief || null,
+    });
+  }
+  const relevant = decisions.filter((d) => touched.has(d.id) || (d.status || 'active') === 'active');
+  return {
+    project: key,
+    from: start,
+    to: end,
+    generatedAt: new Date().toISOString(),
+    generatedBy: accountId,
+    items,
+    decisions: relevant.map((d) => ({ id: d.id, alias: d.alias, statement: d.statement, ownerLabel: d.ownerLabel || null, owner: d.owner || null, status: d.status || 'active', source: d.source || null })),
+    truncated: items.length < issues.length && !hasTime(6000),
+    byIdSize: byId.size,
+  };
+}
+
+/** Write the evidence pack as a dated Confluence page (under "Change-control evidence"). */
+export async function generateEvidence({ projectKey, from, to, spaceKey = null, accountId = null, via = 'Tenet', as = 'user' }) {
+  const model = await collectEvidence({ projectKey, from, to, accountId });
+  const totals = evidenceTotals(model);
+  const doc = evidenceDoc(model);
+  if (!(await confluence.isAvailable())) return { written: false, reason: 'Confluence is not available on this site.', totals, model };
+  const settings = await store.getSettings();
+  let spaceId = null;
+  if (spaceKey) spaceId = (await confluence.findSpaceByKey(spaceKey))?.id || null;
+  if (!spaceId && settings.sample?.spaceId) spaceId = settings.sample.spaceId;
+  if (!spaceId && settings.evidenceSpaceId) spaceId = settings.evidenceSpaceId;
+  if (!spaceId) throw new Error('Choose a Confluence space for the evidence (space key).');
+  let parent = await confluence.findPageByTitle(spaceId, 'Change-control evidence', as).catch(() => null);
+  if (!parent) {
+    parent = await confluence.createPage(
+      { spaceId, title: 'Change-control evidence', adfDoc: adf.doc([adf.p('Evidence packs generated by Tenet for change-control reviews, one page per project and period.')]) },
+      as
+    );
+  }
+  // Titles are unique per space: the generation time (to the second) keeps every pack.
+  const title = `Change-control evidence: ${model.project}, ${model.from} to ${model.to} (generated ${model.generatedAt.slice(0, 19).replace('T', ' ')} UTC)`;
+  const page = await confluence.createPage({ spaceId, title, adfDoc: doc, parentId: parent.id }, as);
+  const wiki = await confluence.wikiBase();
+  const url = page?._links?.webui ? `${wiki}${page._links.webui}` : null;
+  await store.logActivity({ type: 'evidence', title: `Evidence pack for ${model.project} (${model.from} to ${model.to}): ${totals.workItems} work items`, via, by: accountId });
+  return { written: true, url, title, totals };
+}
+
+/** The issue property the review gate reads (as the app). */
+export async function readGateState(key) {
+  const issue = await jira.getIssue(key, 'app');
+  return issue?.properties?.tenet || null;
+}
+
+export async function statusName(id) {
+  if (!id) return null;
+  return jira.statusName(id);
 }
