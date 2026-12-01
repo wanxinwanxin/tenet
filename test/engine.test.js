@@ -160,7 +160,7 @@ const verdictFor = (summary, id) => evaluate({ summary }, more, { today }).verdi
 
 test('allowed-only-for decisions', () => {
   assert.equal(verdictFor('Add a GraphQL endpoint for the internal mobile BFF', 'M-1'), 'aligned');
-  assert.equal(verdictFor('Add a GraphQL API for partner reporting', 'M-1'), 'check');
+  assert.equal(verdictFor('Add a GraphQL API for partner reporting', 'M-1'), 'conflict');
 });
 
 test('homegrown alias and standard', () => {
@@ -222,4 +222,33 @@ test('more real-world matches', () => {
   assert.equal(v('Add a Jenkins job for nightly builds', 'R-3'), 'conflict');
   assert.equal(v('Port the nightly build from Jenkins to GitHub Actions', 'R-3'), 'aligned');
   assert.equal(v('Deploy the pricing change on Friday', 'R-4'), 'conflict');
+});
+
+test('technology families: a standard rules out its alternatives', () => {
+  const ds = [
+    D('F-1', 'We standardise on Postgres for all new services.'),
+    D('F-2', 'Use SQS for async jobs.'),
+    D('F-3', 'We are moving from Jenkins to GitHub Actions.'),
+  ];
+  const v = (summary, id) => evaluate({ summary }, ds, { today }).verdicts.find((x) => x.decisionId === id);
+  assert.equal(v('Store driver events in MongoDB', 'F-1').verdict, 'conflict');
+  assert.match(v('Store driver events in mongo', 'F-1').reasons[0], /standardised on Postgres/);
+  assert.equal(v('Add a Kafka topic for shipment events', 'F-2').verdict, 'conflict');
+  assert.equal(v('Publish shipment events to RabbitMQ', 'F-2').verdict, 'conflict');
+  assert.equal(v('Migrate the audit store from MongoDB to Postgres', 'F-1')?.verdict, 'aligned');
+  assert.notEqual(v('Tune Postgres autovacuum', 'F-1')?.verdict, 'conflict');
+  assert.equal(v('Add a CircleCI pipeline for the driver app', 'F-3').verdict, 'check');
+});
+
+import { tryOwn, splitDecisions } from '../src/lib/tryit.js';
+
+test('try your own: pasted decisions against a pasted ticket', () => {
+  assert.deepEqual(splitDecisions('- We standardise on Postgres.\n\n2) Never log PHI.\nok'), ['We standardise on Postgres.', 'Never log PHI.']);
+  const r = tryOwn({ decisions: 'We standardise on Postgres.\nNever log patient names.', work: 'Store visit notes in MongoDB\nAlso log patient names for debugging.' });
+  assert.equal(r.interpreted.length, 2);
+  assert.equal(r.interpreted[0].kind, 'standard');
+  assert.equal(r.counts.conflict, 2);
+  assert.ok(r.verdicts.every((v) => v.rule && v.reasons.length));
+  const none = tryOwn({ decisions: 'Never log patient names.', work: 'Fix the login button colour' });
+  assert.equal(none.verdicts.length, 0);
 });

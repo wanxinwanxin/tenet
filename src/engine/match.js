@@ -58,16 +58,28 @@ function mentionIndex(sent, term) {
     const i = sent.toks.findIndex((t) => anchors.includes(t.token) || anchors.includes(verbKey(t.token)));
     return i;
   }
-  if (!anchors.every((a) => sent.set.has(a))) return -1;
+  // The named thing, or (for a class such as PHI) any concrete member of it.
+  let hit = anchors.every((a) => sent.set.has(a)) ? anchors : null;
+  if (!hit && term.alts) hit = term.alts.find((alt) => alt.every((a) => sent.set.has(a))) || null;
+  if (!hit) return -1;
   if (term.verbs?.length && !term.verbs.some((v) => sent.verbs.has(v))) return -1;
   if (term.context?.length && !term.context.some((c) => sent.set.has(c) || sent.verbs.has(verbKey(c)))) return -1;
-  return sent.toks.findIndex((t) => t.token === anchors[0]);
+  return sent.toks.findIndex((t) => t.token === hit[0]);
 }
+
+// Words right after the thing that neutralise it: "PAN masked", "card numbers redacted".
+const AFTER_CUES = new Set(
+  'masked redacted removed dropped stripped scrubbed hashed encrypted tokenised tokenized omitted excluded filtered truncated obfuscated anonymised anonymized'.split(' ')
+);
 
 function isRemoval(sent, idx, prefer = []) {
   for (let i = Math.max(0, idx - 6); i < idx; i++) {
     const raw = sent.sentence.slice(sent.toks[i].start, sent.toks[i].end).toLowerCase();
     if (REMOVAL_CUES.has(raw)) return true;
+  }
+  for (let i = idx + 1; i < Math.min(sent.toks.length, idx + 4); i++) {
+    const raw = sent.sentence.slice(sent.toks[i].start, sent.toks[i].end).toLowerCase();
+    if (AFTER_CUES.has(raw)) return true;
   }
   // "Port the build from Jenkins to GitHub Actions": leaving X for the preferred Y.
   const before = sent.toks.slice(Math.max(0, idx - 2), idx).map((t) => t.token);
@@ -81,7 +93,8 @@ function hitEvidence(sent, idx, term) {
   const anchorTok = sent.toks[idx];
   // Extend the highlight across consecutive anchor tokens ("card number").
   let end = anchorTok.end;
-  for (let j = idx + 1; j < sent.toks.length && term.anchors?.includes(sent.toks[j].token); j++) end = sent.toks[j].end;
+  const words = new Set([...(term.anchors || []), ...(term.alts || []).flat()]);
+  for (let j = idx + 1; j < sent.toks.length && words.has(sent.toks[j].token); j++) end = sent.toks[j].end;
   return { field: sent.field, snippet: snippet(sent.sentence, anchorTok.start, end), term: term.label };
 }
 
@@ -147,6 +160,7 @@ export function bm25(index, queryTokens) {
 export function isActive(d, today) {
   if (d.status && d.status !== 'active') return false;
   if (d.guard?.kind === 'freeze' && d.guard.window?.until && today && d.guard.window.until < today) return false;
+  if (d.guard?.expires && today && d.guard.expires < today) return false;
   return true;
 }
 
@@ -241,14 +255,22 @@ export function evaluate(item, decisions, opts = {}) {
       const releaseTerm = g.avoid?.[0];
       // Releases are named in the title or labels; descriptions mention "shipping logs" etc.
       const scope = item.summary ? sents.filter((x) => x.field === 'summary' || x.field === 'labels') : sents;
-      const hits = releaseTerm ? findMentions(scope, releaseTerm) : [];
+      // Production work counts too ("apply the Terraform module in prod"); staging/QA work does not.
+      const prodTerm = { label: 'production', anchors: ['production'], verbs: [], context: [], any: true };
+      let hits = releaseTerm ? findMentions(scope, releaseTerm) : [];
+      const releaseWork = hits.length > 0;
+      if (!hits.length) hits = findMentions(scope, prodTerm);
+      // Work aimed at staging/QA ("restore a prod snapshot to staging") is not a production change.
+      const scopeTokens = new Set(scope.flatMap((x) => [...x.set]));
+      const NON_PROD = ['staging', 'qa', 'dev', 'uat', 'sandbox', 'preprod', 'non-production', 'load-test'];
+      if (NON_PROD.some((t) => scopeTokens.has(t))) hits = [];
       if (hits.length && !item.done) {
         const due = item.dueDate || null;
         if (due && inWindow(due, g.window)) {
           verdict = 'conflict';
           base.reasons.push(`Due ${fmtDay(due)}, inside the freeze (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}).`);
           base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, releaseTerm));
-        } else if (!due && (!g.window.until || g.window.until >= today) && (!g.window.from || addDays(g.window.from, -21) <= today)) {
+        } else if (!due && releaseWork && (!g.window.until || g.window.until >= today) && (!g.window.from || addDays(g.window.from, -21) <= today)) {
           verdict = 'check';
           base.reasons.push(`Release work with no due date while a freeze is near (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}). Set a date outside it.`);
           base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, releaseTerm));
@@ -268,11 +290,15 @@ export function evaluate(item, decisions, opts = {}) {
           base.evidence.push(hitEvidence(h.sent, h.idx, term));
         } else if (term.unless?.length) {
           // Conditional: allowed only with/for something. Check whether the work says so.
-          const need = Math.ceil(term.unless.length / 2);
+          const need = Math.min(2, Math.ceil(term.unless.length / 2));
           const have = term.unless.filter((t) => allTokens.has(t) || allVerbs.has(verbKey(t))).length;
           if (have >= need) {
             if (!verdict) verdict = 'aligned';
             base.reasons.push(`Uses ${term.label} with ${term.unlessLabel || term.unless.join(' ')}, as ${d.id} allows.`);
+          } else if (term.unlessKind === 'scope') {
+            // Allowed only for something else: outside that scope it is ruled out.
+            verdict = 'conflict';
+            base.reasons.push(`${d.id} allows ${term.label} only for ${term.unlessLabel || term.unless.join(' ')}.`);
           } else {
             if (!verdict || VERDICT_RANK.check < VERDICT_RANK[verdict]) verdict = 'check';
             base.reasons.push(`${d.id} allows ${term.label} only with ${term.unlessLabel || term.unless.join(' ')}. Not mentioned yet.`);
@@ -294,6 +320,23 @@ export function evaluate(item, decisions, opts = {}) {
       base.reasons.push(`Moves away from ${listJoin(removed)}, as ${d.id} intends.`);
     }
 
+    // Alternatives to a team standard ("standardise on Postgres" vs "store events in MongoDB").
+    if (g.kind !== 'freeze') {
+      for (const alt of g.alternatives || []) {
+        const term = { label: alt.member, anchors: alt.anchors, verbs: [], context: [] };
+        const h = findMentions(sents, term, g.prefer || [])[0];
+        if (!h || h.removal) continue;
+        // Mentioning the preferred thing too ("move from MongoDB to Postgres") is not a violation.
+        if ((g.prefer || []).some((p) => p.anchors.every((a) => h.sent.set.has(a)))) continue;
+        const label = sents.length ? h.sent.sentence.slice(h.sent.toks[h.idx].start, h.sent.toks[h.idx].end) : alt.member;
+        const strong = g.kind === 'standard' || g.standard;
+        if (strong) verdict = 'conflict';
+        else if (!verdict || VERDICT_RANK.check < VERDICT_RANK[verdict]) verdict = 'check';
+        base.reasons.push(`Uses ${label}, but ${d.id} ${strong ? 'standardised on' : 'prefers'} ${alt.preferred} for ${alt.family}.`);
+        base.evidence.push(hitEvidence(h.sent, h.idx, term));
+      }
+    }
+
     // Preferences followed (only worth saying when the work is not in conflict).
     if (verdict !== 'conflict') {
       for (const term of g.prefer || []) {
@@ -307,9 +350,14 @@ export function evaluate(item, decisions, opts = {}) {
     }
 
     // Requirements: the work touches the subject; does it mention compliance?
-    if (g.requires && g.requires.when.every((t) => allTokens.has(t) || allVerbs.has(verbKey(t)))) {
+    const whenHit =
+      g.requires &&
+      (g.requires.when.every((t) => allTokens.has(t) || allVerbs.has(verbKey(t))) ||
+        ((g.requires.whenAlts || []).some((alt) => alt.every((t) => allTokens.has(t))) &&
+          (!g.requires.whenAlso?.length || g.requires.whenAlso.some((t) => allTokens.has(t) || allVerbs.has(verbKey(t))))));
+    if (whenHit) {
       const satisfied = g.requires.must.some((t) => allTokens.has(t));
-      const whenTerm = { label: g.requires.when.join(' '), anchors: g.requires.when, verbs: [], context: [] };
+      const whenTerm = { label: g.requires.when.join(' '), anchors: g.requires.when, alts: g.requires.whenAlts || [], verbs: [], context: [] };
       const hit = findMentions(sents, whenTerm)[0];
       if (satisfied) {
         if (!verdict) verdict = 'aligned';

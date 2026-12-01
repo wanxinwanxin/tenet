@@ -31,13 +31,14 @@ import ForgeReconciler, {
   TabPanel,
   Tabs,
   Text,
+  TextArea,
   Textfield,
   Toggle,
   User,
   useProductContext,
 } from '@forge/react';
 import { rovo } from '@forge/bridge';
-import { call, Card, Row, StatusLozenge, VerdictLozenge, fmtDate, tileStyle, AGENT } from './shared.jsx';
+import { call, Card, Evidence, Row, StatusLozenge, VerdictLozenge, fmtDate, tileStyle, AGENT } from './shared.jsx';
 
 // ---------------------------------------------------------------- Overview
 
@@ -210,7 +211,7 @@ function Overview({ ov, reload, info, goTo }) {
       ) : null}
       {seeded || d.total > 0 ? (
         <Inline space="space.100" shouldWrap>
-          <Button appearance="primary" onClick={() => goTo(2)}>
+          <Button appearance="primary" onClick={() => goTo(3)}>
             Review work at risk
           </Button>
           <Button onClick={() => rovo.open({ ...AGENT, prompt: 'Which open work items conflict with our team decisions?' })}>Ask Tenet in Rovo</Button>
@@ -542,6 +543,123 @@ function AtRisk({ siteUrl }) {
   );
 }
 
+// ---------------------------------------------------------------- Try your own
+
+const plus = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+const EXAMPLES = [
+  { label: 'Standard vs alternative', decisions: 'We standardise on Postgres for all new services.', work: 'Store driver location history in MongoDB\nThe tracking team wants a schemaless store for GPS pings.' },
+  { label: 'Data handling', decisions: 'Never log patient names or dates of birth.', work: 'Log the patient name on failed appointment bookings\nSupport needs to find the booking quickly.' },
+  { label: 'Requirement', decisions: 'All new public endpoints must use OAuth 2.1 with PKCE.', work: 'Add a public endpoint for shipment tracking\nCarriers poll it every minute.' },
+  { label: 'Change freeze', decisions: `Change freeze from ${plus(5)} to ${plus(19)}: no production deploys.`, work: 'Release the new driver app build', dueDate: plus(10) },
+  { label: 'Moving away', decisions: 'We will not add new Redis clusters; use Postgres advisory locks.', work: 'Move session locks off Redis to Postgres advisory locks' },
+];
+
+function TryOwn() {
+  const [decisions, setDecisions] = useState(EXAMPLES[0].decisions);
+  const [work, setWork] = useState(EXAMPLES[0].work);
+  const [dueDate, setDueDate] = useState('');
+  const [useIndex, setUseIndex] = useState(false);
+  const [res, setRes] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (d = decisions, w = work, due = dueDate) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setRes(await call('tryit', { decisions: d, work: w, dueDate: due || null, useIndex }));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Stack space="space.200">
+      <Text>
+        Test Tenet on your own words. Write one decision per line, and a work item (first line is the summary) or an agent's plan. Nothing is saved.
+      </Text>
+      <Inline space="space.100" shouldWrap>
+        {EXAMPLES.map((ex) => (
+          <Button
+            key={ex.label}
+            spacing="compact"
+            onClick={() => {
+              setDecisions(ex.decisions);
+              setWork(ex.work);
+              setDueDate(ex.dueDate || '');
+              run(ex.decisions, ex.work, ex.dueDate || '');
+            }}
+          >
+            {ex.label}
+          </Button>
+        ))}
+      </Inline>
+      <Stack space="space.050">
+        <Label labelFor="try-decisions">Decisions (one per line)</Label>
+        <TextArea id="try-decisions" value={decisions} onChange={(e) => setDecisions(e.target.value)} />
+      </Stack>
+      <Stack space="space.050">
+        <Label labelFor="try-work">Work item or plan</Label>
+        <TextArea id="try-work" value={work} onChange={(e) => setWork(e.target.value)} />
+      </Stack>
+      <Inline space="space.200" alignBlock="center" shouldWrap>
+        <Stack space="space.050">
+          <Label labelFor="try-due">Due date (optional, YYYY-MM-DD)</Label>
+          <Textfield id="try-due" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+        </Stack>
+        <Inline space="space.100" alignBlock="center">
+          <Toggle id="try-index" isChecked={useIndex} onChange={() => setUseIndex(!useIndex)} label="Also check against this site's decisions" />
+          <Text>Also check against this site's decisions</Text>
+        </Inline>
+      </Inline>
+      <Inline space="space.100">
+        <Button appearance="primary" isDisabled={busy || !work.trim()} onClick={() => run()}>
+          {busy ? 'Checking…' : 'Check'}
+        </Button>
+      </Inline>
+      {error ? (
+        <SectionMessage appearance="error">
+          <Text>{error}</Text>
+        </SectionMessage>
+      ) : null}
+      {res ? (
+        <Stack space="space.150">
+          <Heading size="xsmall">How Tenet read your decisions</Heading>
+          {res.interpreted.map((d) => (
+            <Row key={d.id}>
+              <Lozenge appearance="information">{d.kind}</Lozenge>
+              <Text size="small">{`${d.id}: ${d.guardrail}`}</Text>
+            </Row>
+          ))}
+          <Heading size="xsmall">Verdicts</Heading>
+          {res.verdicts.length ? (
+            res.verdicts.map((v) => (
+              <Card key={v.decisionId} verdict={v.verdict}>
+                <Stack space="space.050">
+                  <Row>
+                    <VerdictLozenge verdict={v.verdict} />
+                    <Text weight="bold">{v.fromIndex ? `${v.decisionId} (this site)` : v.decisionId}</Text>
+                  </Row>
+                  <Text>{v.statement}</Text>
+                  {v.reasons.map((r, i) => (
+                    <Text key={i} size="small">
+                      {r}
+                    </Text>
+                  ))}
+                  {v.evidence[0] ? <Evidence snippet={v.evidence[0]} /> : null}
+                  {v.rule ? <Text size="small" color="color.text.subtle">{`Rule: ${v.rule}`}</Text> : null}
+                </Stack>
+              </Card>
+            ))
+          ) : (
+            <Text color="color.text.subtle">No decision applies to this work.</Text>
+          )}
+        </Stack>
+      ) : null}
+    </Stack>
+  );
+}
+
 // ---------------------------------------------------------------- Agents
 
 function Agents({ info }) {
@@ -583,6 +701,19 @@ function Agents({ info }) {
             agent-skills/tenet
           </Link>
           .
+        </Text>
+      </Stack>
+      <Stack space="space.100">
+        <Heading size="small">Work handed to agents</Heading>
+        <Text>
+          When a work item is assigned to an agent account, or labelled <Strong>agent-ready</Strong>, Tenet puts the rules that bind it at the top of the
+          description and posts a brief comment, so any agent (Rovo Dev, Copilot, a remote agent) reads them even without MCP. Every agent check through
+          Tenet's tools is logged on the work item as an agent receipt.
+        </Text>
+        <Text>
+          To block review while a conflict is open, a Jira admin adds the <Strong>Tenet: no open conflicts</Strong> validator to the transitions into In
+          Review and Done (Project settings → Workflows → transition → Rules → Validate). People can acknowledge a conflict with a reason in the Tenet
+          panel; the exception is logged on the work item.
         </Text>
       </Stack>
       <Stack space="space.100">
@@ -690,6 +821,7 @@ const App = () => {
         <Tabs id="tenet-tabs" selected={tab} onChange={setTab}>
           <TabList>
             <Tab>Overview</Tab>
+            <Tab>Try your own</Tab>
             <Tab>Decisions</Tab>
             <Tab>At risk</Tab>
             <Tab>Connect agents</Tab>
@@ -698,6 +830,11 @@ const App = () => {
           <TabPanel>
             <Box paddingBlock="space.200">
               <Overview ov={ov} reload={reload} info={info} goTo={setTab} />
+            </Box>
+          </TabPanel>
+          <TabPanel>
+            <Box paddingBlock="space.200">
+              <TryOwn />
             </Box>
           </TabPanel>
           <TabPanel>

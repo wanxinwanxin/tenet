@@ -11,6 +11,8 @@ import { toRecord, scopeFrom, mergeExplicit } from '../engine/records.js';
 import { adf, normaliseRef } from '../engine/adf.js';
 import { addDays } from '../engine/dates.js';
 import { hasTime } from './memo.js';
+import { buildBrief, isAgentHandoff } from './brief.js';
+import { withTenetBlock } from '../engine/adf.js';
 
 export const today = () => new Date().toISOString().slice(0, 10);
 
@@ -49,8 +51,13 @@ export function decisionView(d, byId = null) {
 function propertySummary(result) {
   const active = result.verdicts.filter((v) => !v.dismissed);
   const ids = (verdict) => active.filter((v) => v.verdict === verdict).map((v) => v.decisionId);
+  const acked = result.verdicts.filter((v) => v.dismissed && v.verdict === 'conflict').map((v) => v.decisionId);
   return {
     conflictCount: ids('conflict').length,
+    // Read by the "Tenet: no open conflicts" workflow validator.
+    openConflictCount: ids('conflict').length,
+    acknowledgedCount: acked.length,
+    acknowledgedIds: acked,
     checkCount: ids('check').length,
     alignedCount: ids('aligned').length,
     conflictIds: ids('conflict'),
@@ -62,7 +69,13 @@ function propertySummary(result) {
 
 function samePropertyCounts(a, b) {
   if (!a || !b) return false;
-  return a.conflictCount === b.conflictCount && a.checkCount === b.checkCount && JSON.stringify(a.decisionIds) === JSON.stringify(b.decisionIds);
+  return (
+    a.conflictCount === b.conflictCount &&
+    a.checkCount === b.checkCount &&
+    a.openConflictCount === b.openConflictCount &&
+    JSON.stringify(a.decisionIds) === JSON.stringify(b.decisionIds) &&
+    JSON.stringify(a.acknowledgedIds || []) === JSON.stringify(b.acknowledgedIds || [])
+  );
 }
 
 // ---------- Reading issues with the right permissions -----------------------------------
@@ -130,7 +143,16 @@ export async function evaluateIssue(key, { issue = null, accountId = null, persi
     }
   }
   return {
-    issue: { key: item.key, summary: item.summary, status: item.status, projectKey: item.projectKey, dueDate: item.dueDate, done: item.done },
+    issue: {
+      key: item.key,
+      summary: item.summary,
+      status: item.status,
+      projectKey: item.projectKey,
+      dueDate: item.dueDate,
+      done: item.done,
+      agentHandoff: isAgentHandoff(item),
+    },
+    item,
     verdicts: result.verdicts,
     counts: { conflict: summary.conflictCount, check: summary.checkCount, aligned: summary.alignedCount, related: result.counts.related },
     decisionCount: decisions.filter((d) => isActive(d, today())).length,
@@ -380,9 +402,93 @@ export async function updateGuardrail(id, input, { accountId = null, via = 'Tene
   return decisionView(d);
 }
 
-export async function dismiss(issueKey, decisionId, accountId, on = true) {
-  await store.setDismissal(issueKey, decisionId, accountId, on);
-  return evaluateIssue(issueKey, { as: 'user', accountId });
+/**
+ * Acknowledge a verdict on a work item: log an exception (proceed anyway, with a reason) or mark
+ * it not relevant. Exceptions leave an audit comment on the work item.
+ */
+export async function dismiss(issueKey, decisionId, accountId, on = true, { kind = 'not-relevant', reason = '' } = {}) {
+  if (on && kind === 'exception' && String(reason).trim().length < 5) throw new Error('An exception needs a reason (at least a few words).');
+  await store.setDismissal(issueKey, decisionId, accountId, on, { kind, reason });
+  if (on) {
+    const d = await store.getDecision(decisionId);
+    const label = kind === 'exception' ? 'Exception logged' : 'Marked not relevant';
+    try {
+      await jira.addComment(
+        issueKey,
+        adf.doc([
+          adf.panel('note', [
+            adf.p(adf.strong(`⚑ ${label}: ${decisionId}`), d ? ` ${d.statement}` : ''),
+            reason ? adf.p(`Reason: ${reason}`) : null,
+            accountId ? adf.p('By ', adf.mention(accountId), ' via Tenet') : adf.p('Via Tenet'),
+          ].filter(Boolean)),
+        ]),
+        'user'
+      );
+    } catch (e) {
+      console.log(`audit comment failed: ${e.message}`);
+    }
+    await store.logActivity({ type: 'acknowledged', decisionId, title: `${label} on ${issueKey}${reason ? `: ${reason}` : ''}`, by: accountId });
+  }
+  const ev = await evaluateIssue(issueKey, { as: 'user', accountId });
+  await refreshBriefIfPresent(issueKey, ev);
+  return ev;
+}
+
+// ---------- Agent handoff ---------------------------------------------------------------
+
+/**
+ * When work is handed to an agent (assigned to an app account, or labelled agent-ready), put the
+ * rules where the agent will read them: a block at the top of the description and a comment.
+ * Rewrites only when the verdicts changed since the last brief.
+ */
+export async function ensureBrief(key, { ev = null, force = false } = {}) {
+  const evaluation = ev || (await evaluateIssue(key));
+  if (!force && !evaluation.issue.agentHandoff) return { posted: false, reason: 'not an agent handoff' };
+  const decisions = await store.listDecisions();
+  const byId = new Map(decisions.map((d) => [d.id, d]));
+  const brief = buildBrief(evaluation, byId, today());
+  const prev = await store.getBriefState(key);
+  if (!force && prev?.signature === brief.signature) return { posted: false, reason: 'unchanged' };
+  await jira.updateDescription(key, withTenetBlock(evaluation.item.descriptionAdf, brief.panel), 'app');
+  let commentId = prev?.commentId || null;
+  if (!prev || prev.signature !== brief.signature) {
+    const c = await jira.addComment(key, brief.comment, 'app');
+    commentId = c?.id || commentId;
+  }
+  await store.setBriefState(key, { signature: brief.signature, at: new Date().toISOString(), commentId });
+  await store.logActivity({ type: 'brief', title: `Brief posted on ${key} for an agent handoff (${brief.counts.conflicts} conflicts, ${brief.counts.checks} checks)` });
+  return { posted: true, counts: brief.counts };
+}
+
+/** Keep an existing description brief in step with the verdicts (no new comment). */
+async function refreshBriefIfPresent(key, ev) {
+  const prev = await store.getBriefState(key);
+  if (!prev) return;
+  try {
+    const decisions = await store.listDecisions();
+    const brief = buildBrief(ev, new Map(decisions.map((d) => [d.id, d])), today());
+    if (brief.signature === prev.signature) return;
+    await jira.updateDescription(key, withTenetBlock(ev.item.descriptionAdf, brief.panel), 'app');
+    await store.setBriefState(key, { ...prev, signature: brief.signature, at: new Date().toISOString() });
+  } catch (e) {
+    console.log(`brief refresh ${key}: ${e.message}`);
+  }
+}
+
+/** Record that an agent checked this work item (shown in the panel as an "agent receipt"). */
+export async function recordReceipt(issueKey, { tool, via, agent, counts, conflictIds, plan }) {
+  if (!issueKey) return;
+  const prior = await store.getReceipts(issueKey);
+  const version = tool === 'check-plan' ? prior.filter((r) => r.tool === 'check-plan').length + 1 : null;
+  await store.addReceipt(issueKey, {
+    tool,
+    via: via || 'Agent',
+    agent: agent ? String(agent).slice(0, 40) : null,
+    counts,
+    conflictIds: conflictIds || [],
+    version,
+    plan: plan ? String(plan).replace(/\s+/g, ' ').slice(0, 160) : null,
+  });
 }
 
 /** Re-check open work items (after decisions change). Writes properties only when they change. */

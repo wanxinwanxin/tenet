@@ -32,6 +32,9 @@ works where the work is: on the ticket, at the moment a human or an agent picks 
 | **JQL** | `tenetConflicts > 0`, `tenetDecision = "DEC-3"`: every work item at risk, or everything one decision affects. |
 | **Tenet page** (Jira → Apps) | KPIs and the upcoming change freeze, a searchable decision register with supersession history and editable guardrails, an *At risk* list, agent setup and settings. |
 | **Rovo** | The *Tenet* agent: "What did we decide about EU data?", "Check this work item", "Record the decision we just made". Its tools are also a reusable `rovo:skill` (`decision-check`) other agents can use. |
+| **Work handed to an agent** | Assign a work item to an agent account (or label it `agent-ready`) and Tenet writes the binding decisions into a *Tenet · rules for this work item* block at the top of the description and posts a brief, so any agent (Rovo Dev, Copilot, a remote agent) reads them even without MCP. Every agent check through Tenet's tools is logged on the work item as an **agent receipt** ("Claude Code · plan v1: 1 conflict → plan v2: passed"). |
+| **Review gate** | The `Tenet: no open conflicts` workflow validator blocks *In Review* / *Done* while a conflict is open. People acknowledge a conflict in the panel (log an exception with a reason, or mark it not relevant), which leaves an audit comment on the work item. |
+| **Try your own** | A tab on the Tenet page: paste decisions and a ticket or plan, see how Tenet reads each decision, the verdict, the evidence and the rule that fired. Nothing is saved. |
 | **Claude Code, Cursor, any MCP client** | 8 MCP tools through the Atlassian MCP server (`rovo:mcp`): `get-work-brief`, `check-plan`, `check-work-item`, `search-decisions`, `get-decision`, `list-conflicts`, `record-decision`, `update-guardrail`, plus an open-source [`SKILL.md`](agent-skills/tenet/SKILL.md) that tells the agent when to call them. |
 
 Verdicts:
@@ -69,6 +72,8 @@ flowchart LR
 
 - **No new database of record.** Decisions stay in Confluence and Jira. Tenet indexes them, and decisions recorded
   through Tenet are written back to the Confluence decision log as native ◇ decisions and to the Jira work item.
+- **Technology families.** A team standard covers its whole family: "we standardise on Postgres" flags MongoDB and
+  DynamoDB, "use SQS for async jobs" flags Kafka and RabbitMQ, with aliases (mongo, k8s, pg, MSK).
 - **Deterministic, explainable checks.** Each decision becomes a guardrail: what it rules out, what it prefers, what it
   requires, a freeze window, a review date. Every verdict carries the evidence snippet that triggered it. The rules are
   simple English patterns ("we will not…", "never log…", "use X instead of Y", "X is allowed for Y only", "all new X
@@ -83,6 +88,14 @@ flowchart LR
 - **Permissions.** UI and Rovo calls run as the user. When an external MCP client has no user context, Tenet reads as
   the app only after checking that the caller can browse the work item. Only a decision's owner or a Jira admin can
   change how it is enforced.
+
+## How accurate is it?
+
+Measured on a blind held-out set (40 decisions, 200 work items, a HIPAA telehealth team and a logistics team) written
+by an agent that never saw Tenet's rules. Conflict detection on the held-out team: **rules only 52% precision / 34%
+recall; with agent-written guardrails 40% / 66%**. Hand-written rules catch direct decisions reliably and miss many
+long, multi-clause ones; agent-written guardrails (the `record-decision` workflow) find most conflicts at the cost
+of more false alarms, which people dismiss in one click. Method, numbers and every error: [`eval/`](eval/README.md).
 
 ## Try it (judges: about 2 minutes)
 
@@ -102,7 +115,8 @@ flowchart LR
 ## Atlassian platform features used
 
 - Forge modules: `jira:issueContext` (with `dynamicProperties` status lozenge), `jira:globalPage`,
-  `jira:entityProperty` (JQL aliases), `trigger` (issue created/updated/commented), `scheduledTrigger`,
+  `jira:entityProperty` (JQL aliases), `jira:workflowValidator` (Jira expression over the Tenet issue property),
+  `trigger` (issue created/updated/commented), `scheduledTrigger`,
   `rovo:agent`, `rovo:skill`, `rovo:mcp`, 8 `action` modules, UI Kit.
 - Multi-product app: Jira required, Confluence optional (`app.compatibility`).
 - Forge KVS storage. Jira REST v3 (enhanced JQL search, issue properties, comments, projects, permission checks),

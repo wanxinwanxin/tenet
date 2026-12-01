@@ -9,18 +9,20 @@
 
 import { contentTokens, sentences, uniq, verbKey } from './text.js';
 import { findWindow, findDates } from './dates.js';
+import { alternativesFor } from './families.js';
+import { classFor, membersFor } from './classes.js';
 
 // Verbs that just mean "bring this thing in". A prohibition with one of these forbids the
 // thing itself, wherever it is mentioned.
 const ADOPT_VERBS = new Set(
-  'use add introduce adopt create build run spin stand provision depend rely take bring pull install deploy start ship launch write choose pick implement integrate set be have roll support allow accept offer maintain keep enable buy'
+  'use add introduce adopt create build run spin stand provision depend rely take bring pull install deploy start ship launch write choose pick implement integrate set be have roll support allow accept offer maintain keep enable buy put include place insert embed'
     .split(' ')
     .map(verbKey)
 );
 
 // Heads that are too generic to identify a technology on their own.
 const GENERIC = new Set(
-  'cluster instance server service library dependency tool framework system layer component feature solution technology tech stack pattern approach code thing data store storage option way kind type version vendor provider product platform module package'.split(' ')
+  'cluster instance server service library dependency tool framework system layer component feature solution technology tech stack pattern approach code thing data store storage option way kind type version vendor provider product platform module package work integration change update fix rename drop stuff item'.split(' ')
 );
 
 // Qualifiers that do not narrow a requirement's subject much ("database migrations" ≈ "migrations").
@@ -30,11 +32,17 @@ const SOFT_QUALIFIERS = new Set('database db new all any service app application
 const MODIFIERS = new Set('raw plain full entire whole complete actual real'.split(' '));
 
 // Leading words dropped from an object phrase.
-const LEADING = /^(?:a|an|the|any|new|more|additional|further|extra|our|another|other|separate|its|their|your|from|in|into|on|with|via|through|using)\s+/i;
+const LEADING = /^(?:a|an|the|any|more|additional|further|extra|our|another|other|separate|its|their|your|from|in|into|on|with|via|through|using|even|not\s+even|no|not)\s+/i;
+
+// List items that are not things ("…, or otherwise", "port what's left to Datadog").
+const STOP_OBJECTS = new Set('it them this that these those straight directly anything everything nothing otherwise etc others anywhere all any one ones'.split(' '));
+const VERB_START = /^(?:port|use|move|migrate|keep|add|make|go|put|send|run|switch|replace|page|apply|applies|ask|tell|see|get|let)\b/i;
+// "without superseding this ADR" is not a condition: the decision simply applies.
+const ESCAPE_HATCH = /\b(?:supersed\w*|amend\w*|chang\w*|replac\w*)\s+(?:this|the)\s+(?:adr|decision|rule|policy)\b/i;
 
 // Words that end an object phrase.
 const PHRASE_STOP =
-  /\s+(?:for|because|since|unless|until|till|so|to|as|when|where|which|that|without|instead|rather|except|at|by|from|after|before|while|if|outside|inside|between|only)\b.*$/i;
+  /\s+(?:for|because|since|unless|until|till|so|to|as|when|where|which|that|without|instead|rather|except|at|by|from|after|before|while|if|outside|inside|between|only|during|whose|goes|go)\b.*$/i;
 
 const LIST_SPLIT = /\s*(?:,|\bor\b|\band\b|\bnor\b|\/)\s*/i;
 
@@ -51,6 +59,8 @@ function cleanPhrase(raw) {
   do {
     prev = p;
     p = p.replace(LEADING, '').trim();
+    // "new" is dropped only as an adjective ("new services"), not in names ("New Relic").
+    if (/^new\s+/.test(p) || /^New\s+[a-z]/.test(p)) p = p.slice(4).trim();
   } while (p !== prev);
   return p;
 }
@@ -65,7 +75,11 @@ function splitList(raw) {
     return '';
   });
   parts.push(...withoutParens.split(LIST_SPLIT), ...paren);
-  return uniq(parts.map(cleanPhrase).filter((p) => p && p.split(/\s+/).length <= 5));
+  return uniq(
+    parts
+      .map(cleanPhrase)
+      .filter((p) => p && p.split(/\s+/).length <= 8 && !STOP_OBJECTS.has(p.toLowerCase()) && !VERB_START.test(p))
+  );
 }
 
 // The tokens that must appear for a phrase to count as mentioned. Generic heads are
@@ -80,12 +94,31 @@ export function anchorTokens(phrase) {
 function makeTerm(phrase, verbs = [], context = [], unless = null, unlessLabel = null) {
   const anchors = anchorTokens(phrase);
   if (!anchors.length) return null;
+  // A bare generic word ("renames", "work") is not a rule unless a verb or context narrows it.
+  if (anchors.every((a) => GENERIC.has(a)) && !verbs.length && !context.length) return null;
   const t = { label: phrase, anchors, verbs: uniq(verbs), context: uniq(context) };
+  // Abstract classes match their concrete members: "PHI" ↔ "date of birth", "MRN", …
+  const alts = membersFor(anchors);
+  if (alts.length) {
+    t.alts = alts;
+    t.className = classFor(anchors).name;
+  }
   if (unless) {
     t.unless = unless;
     t.unlessLabel = unlessLabel || unless.join(' ');
   }
   return t;
+}
+
+/** Context words for "X in Y": Y's anchors, plus the members of Y if Y names a class. */
+function contextAnchors(raw) {
+  const out = [];
+  for (const item of splitList(raw)) {
+    const a = anchorTokens(item);
+    out.push(...a);
+    for (const m of membersFor(a)) out.push(...m);
+  }
+  return uniq(out.filter((t) => !GENERIC.has(t)));
 }
 
 // "PII in logs" → phrase "PII", context ["log"].
@@ -129,10 +162,16 @@ const PROHIBITIONS = [
 const NO_X = /\b(?:no|zero)\s+(?:new\s+|more\s+|additional\s+|further\s+|extra\s+)?(.+)/i;
 const AVOID_X = /\b(?:avoid|ban|prohibit|forbid|disallow|reject)(?:s|ed)?\s+(?:using\s+|adding\s+|introducing\s+)?(.+)/i;
 const X_IS_BANNED =
-  /^(.+?)\s+(?:is|are)\s+(?:now\s+)?(?:deprecated|banned|forbidden|not\s+allowed|prohibited|off[- ]limits|not\s+permitted|disallowed|end[- ]of[- ]life|eol)\b/i;
+  /^(.+?)\s+(?:is|are)\s+(?:now\s+)?(?:deprecated|banned|forbidden|not\s+allowed|prohibited|off[- ]limits|not\s+permitted|disallowed|end[- ]of[- ]life|eol|frozen|in\s+maintenance\s+mode|being\s+(?:retired|removed|replaced|decommissioned|sunset))\b(.*)$/i;
+const X_GOES_AWAY =
+  /^(.+?)\s+(?:goes\s+away|is\s+going\s+away|will\s+be\s+(?:removed|retired|decommissioned|switched\s+off|turned\s+off|sunset)|gets?\s+(?:switched|turned)\s+off)\b/i;
+// "Datadog is the observability standard", "Twilio Video is our video platform going forward"
+const STANDARD_DECL = /^(.+?)\s+(?:is|are)\s+(?:the|our)\s+(?:[\w-]+\s+){0,3}?(?:standard|platform|default|choice|provider|stack)\b/i;
+// "We will only share PHI with a vendor when a BAA is on file"
+const ONLY_WHEN = /\b(?:we\s+)?(?:will\s+|can\s+|may\s+)?only\s+(\w+)\s+(.+?)\s+(?:when|if|after|once|while)\s+(.+)$/i;
 // "GraphQL is allowed for the internal mobile BFF only"
 const X_ONLY_FOR =
-  /^(.+?)\s+(?:is|are)\s+(?:only\s+)?(?:allowed|permitted|ok|okay|acceptable|approved|fine)\s+(?:only\s+)?(?:for|in|on|within|inside)\s+(.+?)(?:\s+only)?$/i;
+  /^(.+?)\s+(?:is|are)\s+(?:only\s+)?(?:allowed|permitted|ok|okay|acceptable|approved|fine)\s+(?:only\s+)?(?:for|in|on|within|inside|where|when|if)\s+(.+?)(?:\s+only)?$/i;
 const ONLY_X_FOR = /^only\s+(?:use\s+)?(.+?)\s+(?:for|in|on|within)\s+(.+)$/i;
 
 const PREFER_PATTERNS = [
@@ -144,6 +183,8 @@ const PREFER_PATTERNS = [
   { re: /\breplace\s+(.+?)\s+with\s+(.+)/i, prefer: 2, avoid: 1 },
   // migrate / move / switch from X to Y
   { re: /\b(?:migrat\w*|mov\w*|switch\w*|transition\w*)\s+(?:away\s+)?(?:from|off(?:\s+of)?)\s+(.+?)\s+(?:to|onto)\s+(.+)/i, prefer: 2, avoid: 1 },
+  // "Migrate visits off Vonage (OpenTok)" / "move away from X" (optionally "to Y")
+  { re: /\b(?:migrat\w*|mov\w*|port\w*|switch\w*|transition\w*)\s+(?:.+?\s+)?(?:off(?:\s+of)?|away\s+from)\s+(.+?)(?:\s+(?:to|onto|into)\s+(.+))?$/i, prefer: 2, avoid: 1 },
   // "Kafka over RabbitMQ for event streaming" (short noun phrases only)
   { re: /^((?:\S+\s+){0,2}\S+)\s+over\s+((?:\S+\s+){0,3}\S+?)(?:\s+for\s+.+)?$/i, prefer: 1, avoid: 2 },
   // "Store secrets in Vault, not in environment variables"
@@ -154,7 +195,7 @@ const STANDARDIZE =
 
 // "All new public endpoints must use OAuth 2.1 with PKCE"
 const REQUIREMENT =
-  /\b(?:all|every|each|any)?\s*(?:new\s+)?(.+?)\s+(?:(?:must|shall|need\s+to|needs\s+to|have\s+to|has\s+to|are\s+required\s+to|is\s+required\s+to|should\s+always|must\s+always)\s+(?:use|have|include|go\s+through|be|support|pass|ship\s+with|run|require|get|undergo|stay|remain|emit|expose|follow|carry|contain|log|send|call|implement|meet|provide|record|link|reference|\w+)|needs?|requires?)\s+(.+)/i;
+  /\b(?:all|every|each|any)?\s*(?:new\s+)?(.+?)\s+(?:(?:must|shall|need\s+to|needs\s+to|have\s+to|has\s+to|are\s+required\s+to|is\s+required\s+to|should\s+always|must\s+always)\s+(go\s+through|ship\s+with|\w+)|(needs?|requires?))\s+(.+)/i;
 const DEPRECATE = /\b(?:will\s+|are\s+going\s+to\s+|plan\s+to\s+)?(?:deprecate|sunset|retire|remove|phase\s+out|decommission|drop|kill)\s+(.+)/i;
 
 const FREEZE = /\b(?:change|code|deploy(?:ment)?|release|production|prod)\s+freeze\b|\bfreeze\s+(?:on|for)\s+(?:deploy|release|change)/i;
@@ -162,6 +203,60 @@ const NO_DEPLOYS = /\bno\s+(?:production\s+|prod\s+)?(?:deploy|deploys|deploymen
 const REVIEW = /\b(?:revisit|review|reconsider|re-?evaluate|reassess|sunset|expires?)\b/i;
 
 const RELEASE_ACTIVITY = ['deploy', 'release', 'ship', 'launch', 'rollout', 'roll', 'golive', 'cutover'];
+
+/**
+ * Build a requirement from "SUBJECT must VERB OBJECT".
+ *  - "any PR that changes the schema of a PHI table (patients, visits)" → subject "PHI table",
+ *    with the listed tables as alternatives
+ *  - "Every read or write of a patient record" → "patient record" (a PHI class name: its members count)
+ *  - "must be registered in the Kong gateway with OAuth2 scopes" → must "Kong gateway"
+ */
+function requirementFrom(subjectRaw, verb, objectRaw) {
+  let subj = String(subjectRaw || '');
+  const rel = /^(.*?)\s+(?:that|which|who)\s+\w+\s+(.+)$/i.exec(subj);
+  if (rel) subj = rel[2];
+  // "the schema of a PHI table": what it is about ("schema") must show up with the table.
+  const whenAlso = [];
+  const of = /^(.*?)\bof\s+(.+)$/i.exec(subj);
+  if (of) {
+    const about = anchorTokens(cleanPhrase(of[1]));
+    whenAlso.push(...about, ...membersFor(about).flat());
+    subj = of[2];
+  }
+  const whenAlts = [];
+  subj = subj.replace(/\(([^)]*)\)/g, (_, inner) => {
+    for (const x of inner.split(LIST_SPLIT)) {
+      const a = anchorTokens(cleanPhrase(x));
+      if (a.length) whenAlts.push(a);
+    }
+    return ' ';
+  });
+  const whenAll = anchorTokens(cleanPhrase(subj));
+  const hard = whenAll.filter((t) => !SOFT_QUALIFIERS.has(t));
+  const when = hard.length ? hard : whenAll;
+  let obj = String(objectRaw || '');
+  // "be registered in the Kong gateway…" → the thing is after the preposition.
+  if (/^be$/i.test(verb) || /^(?:be\s+)?\w+ed\s+(?:in|with|through|via|by|to)\s+/i.test(obj)) {
+    const pm = /^(?:be\s+)?\w+ed\s+(?:in|with|through|via|by|to)\s+(.+)$/i.exec(obj);
+    if (pm) obj = pm[1];
+  }
+  // Keep short qualifiers ("OAuth 2.1 with PKCE"); drop long trailing ones ("…with the app version
+  // currently in production"), which would make any work item look compliant.
+  let mustPhrase = cleanPhrase(obj);
+  const qual = /\s+(?:with|in|for|on|from|before|after)\s+(.+)$/i.exec(mustPhrase);
+  if (qual && qual[1].split(/\s+/).length > 3) mustPhrase = mustPhrase.slice(0, qual.index);
+  const must = uniq([...splitList(mustPhrase).flatMap((p) => anchorTokens(p))]);
+  if (!when.length || !must.length) return null;
+  return {
+    when: uniq(when),
+    whenAlts,
+    whenAlso: uniq(whenAlso),
+    must,
+    whenLabel: cleanPhrase(subj),
+    mustLabel: mustPhrase,
+    label: `${cleanPhrase(subj)} → ${mustPhrase}`,
+  };
+}
 
 /**
  * Derive a guardrail from a decision statement.
@@ -179,25 +274,49 @@ export function deriveGuard(statement, opts = {}) {
   let kind = 'note';
   const text = String(statement || '');
 
-  const addAvoid = (raw, verb, extraContext = [], unlessRaw = null) => {
+  // mode 'sentence': "PHI in SMS, push notifications or email bodies: no visit reasons, …" — the
+  // context ("in …") and a colon list apply to the whole phrase. mode 'item': one explicit item.
+  const addAvoid = (raw, verb, extraContext = [], unlessRaw = null, unlessKind = 'scope', mode = 'sentence') => {
     let body = String(raw || '');
-    let unlessLabel = unlessRaw ? cleanPhrase(unlessRaw) : null;
+    let unlessLabel = unlessRaw ? cleanPhrase(unlessRaw.replace(/\([^)]*\)/g, ' ')) : null;
+    let condKind = unlessRaw ? unlessKind : null;
     const cond = CONDITION.exec(body);
     if (cond) {
-      unlessLabel = cleanPhrase(cond[1]);
       body = body.slice(0, cond.index);
+      if (!ESCAPE_HATCH.test(cond[1])) {
+        unlessLabel = cleanPhrase(cond[1]);
+        condKind = 'process';
+      }
+    }
+    let tail = null;
+    const colon = body.indexOf(':');
+    if (colon > 0 && mode === 'sentence') {
+      tail = body.slice(colon + 1).replace(/^\s*(?:no|not|never)\s+/i, '');
+      body = body.slice(0, colon);
+    }
+    let head = body;
+    let ctx = [];
+    let ctxLabel = '';
+    const cm = /^(.*?\S)\s+(?:in|into|inside|on|to|with)\s+(.+)$/i.exec(body.trim());
+    if (cm && mode === 'sentence' && !/\(/.test(cm[1])) {
+      head = cm[1];
+      ctx = contextAnchors(cm[2]);
+      ctxLabel = cleanPhrase(cm[2]);
     }
     const unless = unlessLabel ? anchorTokens(unlessLabel) : null;
-    for (const item of splitList(body)) {
-      const { phrase, context } = splitContext(item);
-      const vt = verbToken(verb);
-      const v = vt && !ADOPT_VERBS.has(vt) ? [vt] : [];
-      const term = makeTerm(phrase, v, [...context, ...extraContext], unless && unless.length ? unless : null, unlessLabel);
-      if (term) {
-        if (context.length) term.label = item; // "EU data in us-east-1", not just "EU data"
-        if (v.length) term.verbWords = [baseVerb(verb)];
-        avoid.push(term);
-      }
+    const vt = verbToken(verb);
+    const v = vt && !ADOPT_VERBS.has(vt) ? [vt] : [];
+    const items = [...splitList(head), ...(tail ? splitList(tail) : [])];
+    for (const item of items) {
+      const { phrase, context } = mode === 'item' ? splitContext(item) : { phrase: item, context: [] };
+      const allCtx = [...ctx, ...context, ...extraContext];
+      const term = makeTerm(phrase, v, allCtx, unless && unless.length ? unless : null, unlessLabel);
+      if (!term) continue;
+      if (context.length) term.label = item;
+      else if (ctx.length && ctxLabel) term.label = `${phrase} in ${ctxLabel}`;
+      if (v.length) term.verbWords = [baseVerb(verb)];
+      if (term.unless) term.unlessKind = condKind || 'scope';
+      avoid.push(term);
     }
   };
   // Preferred things must be named in full ("platform flag service", not just "flag").
@@ -225,6 +344,8 @@ export function deriveGuard(statement, opts = {}) {
   }
 
   // 3. Clause-level rules (review clauses such as "and revisit in Q2" are not part of the rule).
+  let standard = false;
+  let expires = null;
   for (const rawClause of sentences(text)) {
     let clause = rawClause
       .replace(
@@ -234,6 +355,20 @@ export function deriveGuard(statement, opts = {}) {
       .trim();
     if (!clause) continue;
     clause = clause.replace(/^(?:going\s+forward|from\s+now\s+on|effective\s+immediately|as\s+of\s+today|moving\s+forward|in\s+future|in\s+the\s+future|decision|decided|agreed)\s*[,:]?\s*/i, '');
+    // A short label before a colon ("Per security review:", "Expand/contract only:") is not the rule.
+    const pre = /^([^:]{1,40}):\s+(?=\S)/.exec(clause);
+    if (pre && pre[1].trim().split(/\s+/).length <= 6 && !/^(?:avoid|prefer|requires?|applies)\b/i.test(pre[1])) clause = clause.slice(pre[0].length);
+    // "until April 15, 2027, no new third-party scripts…": the rule expires.
+    const until = /\buntil\s+([^,;]+)/i.exec(clause);
+    if (until && kind !== 'freeze') {
+      const d = findDates(until[1], opts.refDate)[0];
+      if (d) {
+        expires = d.value;
+        clause = clause.replace(until[0], '').replace(/^\s*,\s*/, '').trim();
+      }
+    }
+    if (/\bstandardi[sz]e/i.test(clause)) standard = true;
+
     let matched = false;
     for (const p of PREFER_PATTERNS) {
       const m = p.re.exec(clause);
@@ -246,18 +381,31 @@ export function deriveGuard(statement, opts = {}) {
     }
     if (matched) continue;
 
+    const decl = STANDARD_DECL.exec(clause);
+    if (decl) {
+      addPrefer(decl[1].split(',')[0]);
+      standard = true;
+      continue;
+    }
+
     if (kind !== 'freeze') {
       const only = X_ONLY_FOR.exec(clause) || ONLY_X_FOR.exec(clause);
       if (only) {
-        // Allowed only in a context: mentioning it elsewhere needs a check.
-        addAvoid(only[1], null, [], only[2]);
+        // Allowed only in a scope: using it outside that scope is a conflict.
+        addAvoid(only[1].split(',')[0], null, [], only[2], 'scope');
+        continue;
+      }
+      const ow = ONLY_WHEN.exec(clause);
+      if (ow) {
+        // Allowed only once something is done (a BAA, a review): a check until it is.
+        addAvoid(ow[2], ow[1], [], ow[3], 'process');
         continue;
       }
       const pas = PASSIVE.exec(clause);
       if (pas && /(?:ed|en|wn|t)$/i.test(pas[2]) && !/^(?:we|i|you|they|it|he|she|teams?)$/i.test(pas[1].trim())) {
         const { phrase, context } = splitContext(cleanPhrase(pas[1]));
-        const where = cleanPhrase(pas[3]);
-        const term = makeTerm(phrase, [verbToken(pas[2])].filter(Boolean), [...context, ...(where ? anchorTokens(where) : [])]);
+        const where = pas[3].replace(/^\s*(?:to|into|in|on|from|with|via)\s+/i, '');
+        const term = makeTerm(phrase, [verbToken(pas[2])].filter(Boolean), [...context, ...(where ? contextAnchors(where) : [])]);
         if (term) {
           term.verbWords = [baseVerb(pas[2])];
           avoid.push(term);
@@ -273,9 +421,16 @@ export function deriveGuard(statement, opts = {}) {
         addAvoid(pm[2], pm[1]);
         continue;
       }
+      const away = X_GOES_AWAY.exec(clause);
+      if (away) {
+        addAvoid(away[1].split(',')[0]);
+        continue;
+      }
       const banned = X_IS_BANNED.exec(clause);
       if (banned) {
-        addAvoid(banned[1]);
+        // "Calypso, the legacy scheduler, is frozen: bug fixes and security patches only"
+        const scope = /:\s*(.+?)\s+only\b/i.exec(banned[2] || '');
+        addAvoid(banned[1].split(',')[0], null, [], scope ? scope[1] : null, 'scope');
         continue;
       }
       const av = AVOID_X.exec(clause);
@@ -290,25 +445,17 @@ export function deriveGuard(statement, opts = {}) {
       }
       const no = NO_X.exec(clause);
       if (no && !/\bno\s+(?:longer|one|matter|need|later|earlier|more\s+than|less\s+than|exceptions?)\b/i.test(clause)) {
-        addAvoid(no[1]);
+        // Slogans ("No BAA, no integration") are emphasis, not a list of banned things.
+        if (!/,\s*no\s+/i.test(no[1])) addAvoid(no[1]);
         continue;
       }
     }
 
     const req = REQUIREMENT.exec(clause);
     if (req && !requires) {
-      const whenAll = anchorTokens(cleanPhrase(req[1]));
-      const hard = whenAll.filter((t) => !SOFT_QUALIFIERS.has(t));
-      const when = hard.length ? hard : whenAll;
-      const must = splitList(req[2]).flatMap((p) => anchorTokens(p));
-      if (when.length && must.length) {
-        requires = {
-          when: uniq(when),
-          must: uniq(must),
-          whenLabel: cleanPhrase(req[1]),
-          mustLabel: cleanPhrase(req[2]),
-          label: `${cleanPhrase(req[1])} → ${cleanPhrase(req[2])}`,
-        };
+      const r = requirementFrom(req[1], req[2] || req[3] || '', req[4]);
+      if (r) {
+        requires = r;
         continue;
       }
     }
@@ -335,7 +482,30 @@ export function deriveGuard(statement, opts = {}) {
   }
   const haveAvoid = new Set(avoid.map((t) => norm(t.label)));
   const havePrefer = new Set(prefer.map((t) => norm(t.label)));
-  for (const a of ex.avoid || []) if (!haveAvoid.has(norm(a))) addAvoid(a);
+  // Explicit items (from an ADR's Guardrail section, a person, or an agent recording the decision)
+  // supply the vocabulary; the parsed sentence supplies the structure. An item with no context of
+  // its own inherits the context and verb of the parsed rule it expands ("patient name" under
+  // "PHI must never be sent to logs or analytics" only counts in logs or analytics).
+  const parsedCtx = uniq(avoid.filter((t) => !t.any).flatMap((t) => t.context || []));
+  const parsedVerbs = uniq(avoid.filter((t) => !t.any).flatMap((t) => t.verbs || []));
+  const parsedUnless = avoid.find((t) => t.unless);
+  for (const a of ex.avoid || []) {
+    if (haveAvoid.has(norm(a))) continue;
+    const before = avoid.length;
+    addAvoid(a, null, [], null, 'scope', 'item');
+    for (const t of avoid.slice(before)) {
+      if (!t.context.length && parsedCtx.length) t.context = parsedCtx;
+      if (!t.verbs.length && parsedVerbs.length) {
+        t.verbs = parsedVerbs;
+        t.verbWords = avoid.find((x) => x.verbWords)?.verbWords;
+      }
+      if (!t.unless && parsedUnless) {
+        t.unless = parsedUnless.unless;
+        t.unlessLabel = parsedUnless.unlessLabel;
+        t.unlessKind = parsedUnless.unlessKind;
+      }
+    }
+  }
   for (const p of ex.prefer || []) if (!havePrefer.has(norm(p))) addPrefer(p);
   if (ex.requires && ex.requires.when && ex.requires.must) {
     requires = {
@@ -369,10 +539,25 @@ export function deriveGuard(statement, opts = {}) {
     });
   };
 
+  // Team standards cover the whole technology family: "standardise on Postgres" means not MongoDB.
+  const preferKeys = new Set(prefer.map((t) => t.anchors.join(' ')));
+  const avoidKeys = new Set(avoid.map((t) => t.anchors.join(' ')));
+  const alternatives = [];
+  for (const t of prefer) {
+    if (t.anchors.length > 2) continue;
+    for (const alt of alternativesFor(t.anchors)) {
+      if (preferKeys.has(alt.member) || avoidKeys.has(alt.member) || alternatives.some((a) => a.member === alt.member)) continue;
+      alternatives.push({ ...alt, preferred: t.label });
+    }
+  }
+
   return {
     kind,
+    standard,
+    expires,
     avoid: dedupe(avoid),
     prefer: dedupe(prefer),
+    alternatives,
     requires,
     window,
     reviewBy,

@@ -14,8 +14,10 @@ know that this team ruled out Redis last quarter, or that a change freeze starts
 1. **You pick up a Jira work item** (the user names a key like `KPAY-4`, or a branch/PR mentions one):
    call `get-work-brief` with `issueKey` **before planning**. Read every decision it returns.
 2. **You have an implementation plan** (before editing files, adding a dependency, creating a service,
-   changing logging, exposing an endpoint, or scheduling a release): call `check-plan` with the plan text.
-   Include technologies, libraries, data handled and timing.
+   changing logging, exposing an endpoint, or scheduling a release): call `check-plan` with the plan text,
+   the work item key (`issueKey`) and your name (`agent`, e.g. "Claude Code"). Include technologies,
+   libraries, data handled and timing. Each check is logged on the work item as an agent receipt, so the
+   team can see that you checked and what Tenet answered.
 3. **The user asks why something is the way it is**, or you are about to choose between options:
    call `search-decisions` with the topic.
 4. **The user makes a decision while working with you** ("let's use SQS", "we will not support IE"):
@@ -35,6 +37,9 @@ know that this team ruled out Redis last quarter, or that a change freeze starts
 ## Rules
 
 - Never ignore a conflict silently. Never invent decisions; if Tenet returns none, say so.
+- Work items handed to agents carry a "Tenet · rules for this work item" block at the top of the description.
+  Treat it as binding. The team's workflow may block review while a conflict is open; only a person can log
+  an exception, in the Tenet panel.
 - Superseded decisions are history, not rules.
 - Re-run `check-plan` if the plan changes substantially.
 

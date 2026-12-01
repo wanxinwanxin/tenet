@@ -1,0 +1,2342 @@
+{
+  "description": "Written blind from general knowledge of how engineering teams phrase ADR decisions, meeting-note decisions, Jira comments and tickets, for two fictional non-payments teams (a HIPAA telehealth platform and a shipment-tracking platform). Labels reflect a senior engineer's judgment rather than keyword overlap: only related decisions are listed, 'aligned' means the work makes the governed choice or states compliance, and all date reasoning uses today = 2027-03-01. About 44% of work items are deliberately unrelated, including keyword traps (log in vs logging, Kafka the author, freeze as a UI bug, expired rules).",
+  "today": "2027-03-01",
+  "decisions": [
+    {
+      "id": "MH-1",
+      "team": "Meridian Health",
+      "source": "adr",
+      "statement": "PHI must never be sent to application logs, analytics events or error trackers (Sentry, Datadog Logs, Segment). If telemetry needs to reference a patient, use the opaque patient UUID, never name, DOB, MRN, phone number or free-text clinical content."
+    },
+    {
+      "id": "MH-2",
+      "team": "Meridian Health",
+      "source": "adr",
+      "statement": "We will standardise on PostgreSQL (Aurora Postgres) for all transactional data. New services will not introduce a different primary datastore (MongoDB, DynamoDB, MySQL or otherwise) without superseding this ADR."
+    },
+    {
+      "id": "MH-3",
+      "team": "Meridian Health",
+      "source": "meeting-notes",
+      "statement": "Agreed: any PR that changes the schema of a PHI table (patients, visits, visit_notes, prescriptions, lab_results, intake_responses) needs a second approval from a Privacy Guild reviewer before merge. Applies to hotfixes too; page the on-call Privacy reviewer."
+    },
+    {
+      "id": "MH-4",
+      "team": "Meridian Health",
+      "source": "adr",
+      "statement": "We will only share PHI with a third-party vendor when a signed Business Associate Agreement (BAA) is on file with Legal. No BAA, no integration, pilots and 'quick tests' included."
+    },
+    {
+      "id": "MH-5",
+      "team": "Meridian Health",
+      "source": "jira-comment",
+      "statement": "Decision: Twilio Programmable Video is our video platform going forward. Migrate visits off Vonage (OpenTok); no new work on the Vonage integration, and it gets switched off on 2027-06-30."
+    },
+    {
+      "id": "MH-6",
+      "team": "Meridian Health",
+      "source": "adr",
+      "statement": "Every read or write of a patient record must emit an event to audit-log-svc (actor, patient, action, timestamp, reason). This covers admin tools, support consoles and batch exports, not just the clinician app."
+    },
+    {
+      "id": "MH-7",
+      "team": "Meridian Health",
+      "source": "meeting-notes",
+      "statement": "HITRUST assessment: production change freeze from 2027-03-10 to 2027-03-24 (inclusive). No prod deploys, releases or infra changes during the freeze except P1 hotfixes approved by the CTO."
+    },
+    {
+      "id": "MH-8",
+      "team": "Meridian Health",
+      "source": "adr",
+      "statement": "Don't put PHI in SMS, push notification or email bodies: no visit reasons, medication names, results or provider specialties. Messages stay generic ('You have a new message from your care team') and deep-link into the authenticated app."
+    },
+    {
+      "id": "MH-9",
+      "team": "Meridian Health",
+      "source": "adr",
+      "statement": "Use SQS for async jobs and background processing, with a DLQ per queue. We will not run our own broker: no RabbitMQ, and no Redis-backed job queues (Sidekiq, BullMQ)."
+    },
+    {
+      "id": "MH-10",
+      "team": "Meridian Health",
+      "source": "adr",
+      "statement": "Clinical records (visit notes, prescriptions, lab results, intake forms) are kept for at least 10 years after the last encounter and are never hard-deleted by application code. Deletion and correction requests go through records-retention-svc (soft delete + legal-hold check)."
+    },
+    {
+      "id": "MH-11",
+      "team": "Meridian Health",
+      "source": "meeting-notes",
+      "statement": "No production data in non-prod environments, not even de-identified copies. Dev, staging and load-test use synthetic patients generated with Synthea."
+    },
+    {
+      "id": "MH-12",
+      "team": "Meridian Health",
+      "source": "adr",
+      "statement": "Client-facing APIs (patient app, clinician web) go through the GraphQL gateway. New REST endpoints are allowed only for partner integrations and inbound webhooks."
+    },
+    {
+      "id": "MH-13",
+      "team": "Meridian Health",
+      "source": "jira-comment",
+      "statement": "Per security review: all new public endpoints must be registered in the Kong gateway with OAuth2 scopes and a rate-limit policy. Nothing internet-facing bypasses Kong; anything unauthenticated needs a written security exception."
+    },
+    {
+      "id": "MH-14",
+      "team": "Meridian Health",
+      "source": "meeting-notes",
+      "statement": "Decision: no click-ops in prod or staging. All AWS changes in those accounts go through Terraform via a reviewed PR; anything created by hand gets imported or torn down."
+    },
+    {
+      "id": "MH-15",
+      "team": "Meridian Health",
+      "source": "meeting-notes",
+      "statement": "LLM features are OK only for clinician-facing drafting (visit note drafts, after-visit summary drafts, reply drafts), and only if a clinician reviews and signs off before anything is saved or sent. Model output never goes straight to a patient."
+    },
+    {
+      "id": "MH-16",
+      "team": "Meridian Health",
+      "source": "adr",
+      "statement": "Calypso, the legacy PHP scheduling monolith, is frozen: bug fixes and security patches only, no new features. New scheduling work goes in scheduling-svc."
+    },
+    {
+      "id": "MH-17",
+      "team": "Meridian Health",
+      "source": "jira-comment",
+      "statement": "Decision from the pen-test readout: until April 15, 2027, no new third-party scripts on the patient portal (analytics tags, chat widgets, tag managers, A/B testing snippets) while the CSP rollout finishes."
+    },
+    {
+      "id": "MH-18",
+      "team": "Meridian Health",
+      "source": "adr",
+      "statement": "Every migration must be backwards compatible with the app version currently in production. Expand/contract only: no renames, drops or type changes in the same release as the code change that depends on them."
+    },
+    {
+      "id": "MH-19",
+      "team": "Meridian Health",
+      "source": "meeting-notes",
+      "statement": "Native Swift/Kotlin modules are allowed only where React Native can't reach the platform API (CallKit/ConnectionService, HealthKit, Health Connect). Everything else in the mobile apps is built in React Native."
+    },
+    {
+      "id": "MH-20",
+      "team": "Meridian Health",
+      "source": "jira-comment",
+      "statement": "Datadog is the observability standard (APM, logs, RUM, monitors). New Relic goes away when the contract ends on 2027-06-30: no new New Relic instrumentation, and port what's left to Datadog."
+    },
+    {
+      "id": "AL-1",
+      "team": "Arclight Logistics",
+      "source": "adr",
+      "statement": "Migrate from RabbitMQ to Kafka for service-to-service events. RabbitMQ is deprecated: no new exchanges, queues or consumers; the remaining flows move to Kafka by the end of Q3 2027."
+    },
+    {
+      "id": "AL-2",
+      "team": "Arclight Logistics",
+      "source": "adr",
+      "statement": "Postgres is the default database for every service. DynamoDB is allowed only for the GPS breadcrumb firehose (raw driver location pings); shipments, rates, POD metadata and everything else live in Postgres."
+    },
+    {
+      "id": "AL-3",
+      "team": "Arclight Logistics",
+      "source": "meeting-notes",
+      "statement": "Decision: the driver app stays React Native (Expo). No new screens in Flutter, and no fully native iOS/Android screens."
+    },
+    {
+      "id": "AL-4",
+      "team": "Arclight Logistics",
+      "source": "adr",
+      "statement": "Every driver-app feature that writes data must work offline: writes go to the local outbox and sync when connectivity returns. No screen may block on the network to save."
+    },
+    {
+      "id": "AL-5",
+      "team": "Arclight Logistics",
+      "source": "adr",
+      "statement": "Product services never call carrier APIs (UPS, FedEx, DHL, USPS, Maersk, ...) directly. All carrier traffic goes through carrier-gateway, which owns credentials, retries and rate limits."
+    },
+    {
+      "id": "AL-6",
+      "team": "Arclight Logistics",
+      "source": "meeting-notes",
+      "statement": "Driver location must not be collected while a driver is off shift. Background location runs only between clock-in and clock-out: no grace periods, no exceptions for pilots."
+    },
+    {
+      "id": "AL-7",
+      "team": "Arclight Logistics",
+      "source": "jira-comment",
+      "statement": "Decision: no driver-app binary releases to the App Store or Google Play until March 31, 2027 while the developer accounts move to the new legal entity. JS-only fixes can still ship as EAS Updates."
+    },
+    {
+      "id": "AL-8",
+      "team": "Arclight Logistics",
+      "source": "meeting-notes",
+      "statement": "MSK to Confluent Cloud cutover is 2027-04-05 through 2027-04-09. During that window: no new topics, no schema changes, no consumer-group offset resets."
+    },
+    {
+      "id": "AL-9",
+      "team": "Arclight Logistics",
+      "source": "adr",
+      "statement": "Every Kafka topic must have an Avro schema registered in Schema Registry with BACKWARD compatibility. No raw JSON payloads on topics."
+    },
+    {
+      "id": "AL-10",
+      "team": "Arclight Logistics",
+      "source": "adr",
+      "statement": "Prefer gRPC over REST for internal service-to-service calls. REST + OpenAPI is reserved for the external partner API."
+    },
+    {
+      "id": "AL-11",
+      "team": "Arclight Logistics",
+      "source": "meeting-notes",
+      "statement": "No new deployable services without Architecture Review Board (ARB) sign-off. The default answer is a new module in an existing service."
+    },
+    {
+      "id": "AL-12",
+      "team": "Arclight Logistics",
+      "source": "adr",
+      "statement": "Lambda is allowed only for glue: S3 event triggers and scheduled jobs that finish in under 15 minutes. Anything long-running, stateful or serving requests runs on EKS."
+    },
+    {
+      "id": "AL-13",
+      "team": "Arclight Logistics",
+      "source": "jira-comment",
+      "statement": "Customer SMS and email go out through notifications-svc only (Twilio for SMS, SendGrid for email). Don't integrate another messaging provider and don't send customer messages from other services."
+    },
+    {
+      "id": "AL-14",
+      "team": "Arclight Logistics",
+      "source": "adr",
+      "statement": "Consignee PII (names, phone numbers, street addresses, delivery instructions) must not be published to Kafka in clear text. Events carry consignee_id; consumers resolve details through address-svc."
+    },
+    {
+      "id": "AL-15",
+      "team": "Arclight Logistics",
+      "source": "jira-comment",
+      "statement": "Going forward, every public partner API endpoint must be versioned (/v1/, /v2/...) and described in the OpenAPI spec before it goes live. No 'we'll document it later'."
+    },
+    {
+      "id": "AL-16",
+      "team": "Arclight Logistics",
+      "source": "adr",
+      "statement": "All Kafka consumers must be idempotent (dedupe on event_id). Delivery is at-least-once and we replay topics."
+    },
+    {
+      "id": "AL-17",
+      "team": "Arclight Logistics",
+      "source": "adr",
+      "statement": "Datadog APM is deprecated in favour of OpenTelemetry + Grafana (Tempo, Loki, Mimir). No new dd-trace instrumentation; new code is instrumented with the OTel SDK."
+    },
+    {
+      "id": "AL-18",
+      "team": "Arclight Logistics",
+      "source": "meeting-notes",
+      "statement": "Redis is allowed only as a cache (TTL'd, rebuildable data). Never sessions, job queues, pub/sub event flows or source-of-truth state."
+    },
+    {
+      "id": "AL-19",
+      "team": "Arclight Logistics",
+      "source": "jira-comment",
+      "statement": "Carrier API keys and OAuth secrets are never stored in .env files, the config repo or the mobile app bundle. They live in AWS Secrets Manager and are fetched at runtime."
+    },
+    {
+      "id": "AL-20",
+      "team": "Arclight Logistics",
+      "source": "meeting-notes",
+      "statement": "Shipments DB schema freeze until February 15, 2027 while the Aurora PostgreSQL 16 upgrade completes: no DDL on the shipments cluster."
+    }
+  ],
+  "workItems": [
+    {
+      "id": "MH-T1",
+      "team": "Meridian Health",
+      "summary": "Fix decimal formatting in self-pay price estimates",
+      "description": "Estimates show '$85.0' instead of '$85.00' on Android.",
+      "labels": []
+    },
+    {
+      "id": "MH-T2",
+      "team": "Meridian Health",
+      "summary": "Storybook stories for Button, Badge and Toast",
+      "description": "Add stories covering every variant so design can review them in one place.",
+      "labels": []
+    },
+    {
+      "id": "MH-T3",
+      "team": "Meridian Health",
+      "summary": "Spanish translations for the old PHP scheduler",
+      "description": "Add es-US strings to the legacy scheduler's booking pages so Spanish-speaking patients can book.",
+      "labels": [
+        {
+          "decision": "MH-16",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T4",
+      "team": "Meridian Health",
+      "summary": "Drop visits.legacy_status (contract step)",
+      "description": "The app stopped reading legacy_status two releases ago (5.6); this is the contract step that removes the column.",
+      "labels": [
+        {
+          "decision": "MH-18",
+          "verdict": "aligned"
+        },
+        {
+          "decision": "MH-3",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "MH-T5",
+      "team": "Meridian Health",
+      "summary": "Add Google Tag Manager to the patient portal",
+      "description": "Lets the growth team manage tags and survey snippets on the portal without a deploy.",
+      "labels": [
+        {
+          "decision": "MH-17",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T6",
+      "team": "Meridian Health",
+      "summary": "Draft SOAP notes from visit transcripts",
+      "description": "Generate a draft note with Claude on Amazon Bedrock (covered by our AWS BAA). The clinician edits and signs it before it's saved to the chart.",
+      "labels": [
+        {
+          "decision": "MH-15",
+          "verdict": "aligned"
+        },
+        {
+          "decision": "MH-4",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T7",
+      "team": "Meridian Health",
+      "summary": "Recurring appointments in Calypso",
+      "description": "Behavioral health wants weekly recurring bookings. Add recurrence rules to Calypso's booking screens.",
+      "labels": [
+        {
+          "decision": "MH-16",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T8",
+      "team": "Meridian Health",
+      "summary": "Slack bot that posts the weekly on-call rotation",
+      "description": "Post Monday mornings in #eng-oncall from the PagerDuty schedule.",
+      "labels": []
+    },
+    {
+      "id": "MH-T9",
+      "team": "Meridian Health",
+      "summary": "Migrate CI from CircleCI to GitHub Actions",
+      "description": "Move the backend and mobile pipelines to GitHub Actions and cancel the CircleCI plan.",
+      "labels": []
+    },
+    {
+      "id": "MH-T10",
+      "team": "Meridian Health",
+      "summary": "Add Hotjar heatmaps to the marketing site",
+      "description": "Heatmaps on the public meridianhealth.com landing pages only; the patient portal is out of scope.",
+      "labels": []
+    },
+    {
+      "id": "MH-T11",
+      "team": "Meridian Health",
+      "summary": "Skeleton loaders for visit history",
+      "description": "Replace the full-screen spinner with skeleton rows.",
+      "labels": []
+    },
+    {
+      "id": "MH-T12",
+      "team": "Meridian Health",
+      "summary": "Restore prod snapshot to staging to reproduce claims bug",
+      "description": "QA can't reproduce the claims rejection with fake data. Restore last night's prod snapshot into staging so we can debug with real patient data.",
+      "labels": [
+        {
+          "decision": "MH-11",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T13",
+      "team": "Meridian Health",
+      "summary": "Add Intercom chat widget to the patient portal",
+      "description": "Let patients chat with support from any portal page.",
+      "dueDate": "2027-03-30",
+      "labels": [
+        {
+          "decision": "MH-17",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "MH-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "MH-T14",
+      "team": "Meridian Health",
+      "summary": "Production rollout of secure-message attachments",
+      "description": "Enable attachments in secure messaging for all patients after the beta.",
+      "dueDate": "2027-03-26",
+      "labels": []
+    },
+    {
+      "id": "MH-T15",
+      "team": "Meridian Health",
+      "summary": "Appointment reminder SMS with provider and visit reason",
+      "description": "Patients keep forgetting why they booked. Include the provider's name and the visit reason in the 24-hour reminder text.",
+      "labels": [
+        {
+          "decision": "MH-8",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T16",
+      "team": "Meridian Health",
+      "summary": "Route account deletion through records-retention-svc",
+      "description": "'Delete my account' in the patient app now calls records-retention-svc, which soft-deletes and checks legal holds, instead of the old hard delete.",
+      "labels": [
+        {
+          "decision": "MH-10",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T17",
+      "team": "Meridian Health",
+      "summary": "Nightly CSV of active patients and diagnoses for ops",
+      "description": "Ops wants a nightly export to their S3 bucket. Emitting an audit event per patient makes the job take hours, so skip audit logging for this batch.",
+      "labels": [
+        {
+          "decision": "MH-6",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T18",
+      "team": "Meridian Health",
+      "summary": "Add amended_at to visit_notes (single approval)",
+      "description": "Small migration for the note-amendment feature. The Privacy Guild reviewer is out this week, so merge with the usual one approval and get their eyes on it later.",
+      "labels": [
+        {
+          "decision": "MH-3",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "MH-18",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "MH-T19",
+      "team": "Meridian Health",
+      "summary": "Add New Relic browser agent to clinician web",
+      "description": "We need page-load timings for the clinician inbox; drop in the New Relic browser snippet.",
+      "labels": [
+        {
+          "decision": "MH-20",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T20",
+      "team": "Meridian Health",
+      "summary": "Add reference_range column to lab_results",
+      "description": "Expand-only migration: new nullable column, backfilled by a job, no reads switched yet. Privacy Guild approval from Dana is already on the PR.",
+      "labels": [
+        {
+          "decision": "MH-3",
+          "verdict": "aligned"
+        },
+        {
+          "decision": "MH-18",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T21",
+      "team": "Meridian Health",
+      "summary": "Fix pagination in provider directory search",
+      "description": "Page 2 repeats the last three results from page 1 when sorting by distance.",
+      "labels": []
+    },
+    {
+      "id": "MH-T22",
+      "team": "Meridian Health",
+      "summary": "Deploy clinician web 3.2 to production",
+      "description": "Release the new inbox filters and keyboard shortcuts to all clinicians.",
+      "dueDate": "2027-03-08",
+      "labels": []
+    },
+    {
+      "id": "MH-T23",
+      "team": "Meridian Health",
+      "summary": "Load de-identified prod snapshot into QA",
+      "description": "Run Safe Harbor de-identification over last month's prod dump and load it into QA so the regression suite sees realistic data shapes.",
+      "labels": [
+        {
+          "decision": "MH-11",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T24",
+      "team": "Meridian Health",
+      "summary": "LLM ICD-10 and CPT code suggestions for billing",
+      "description": "Suggest codes from the signed note so billing specialists can accept or reject them in the claims queue.",
+      "labels": [
+        {
+          "decision": "MH-15",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "MH-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "MH-T25",
+      "team": "Meridian Health",
+      "summary": "Unit tests for copay calculator edge cases",
+      "description": "Cover deductible-met, coinsurance and zero-copay plans.",
+      "labels": []
+    },
+    {
+      "id": "MH-T26",
+      "team": "Meridian Health",
+      "summary": "Scrub patient details from Sentry events",
+      "description": "Add a beforeSend hook in the patient app and API that strips names, DOB, MRN and free-text symptoms from Sentry events and breadcrumbs, keeping only the patient UUID.",
+      "labels": [
+        {
+          "decision": "MH-1",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T27",
+      "team": "Meridian Health",
+      "summary": "AI auto-replies to patient portal messages",
+      "description": "Answer routine patient messages (refill status, directions, prep instructions) automatically with GPT-4o through our Azure OpenAI deployment, which is covered by the Microsoft BAA.",
+      "labels": [
+        {
+          "decision": "MH-15",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "MH-4",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T28",
+      "team": "Meridian Health",
+      "summary": "Disable 'Join visit' until the room is ready",
+      "description": "Patients tap Join too early and see an error; grey the button out until the clinician has opened the room.",
+      "labels": []
+    },
+    {
+      "id": "MH-T29",
+      "team": "Meridian Health",
+      "summary": "Write runbook for HITRUST assessment week",
+      "description": "Document who answers assessor questions, where evidence lives and how to pull access reports.",
+      "dueDate": "2027-03-12",
+      "labels": []
+    },
+    {
+      "id": "MH-T30",
+      "team": "Meridian Health",
+      "summary": "Design review: new after-visit summary layout",
+      "description": "Walk through the Figma for the redesigned after-visit summary with clinical leads.",
+      "labels": []
+    },
+    {
+      "id": "MH-T31",
+      "team": "Meridian Health",
+      "summary": "Screen sharing in visit rooms via OpenTok",
+      "description": "Clinicians want to share lab charts during visits. OpenTok's screen-share API is the fastest path since the room already has an OpenTok session.",
+      "labels": [
+        {
+          "decision": "MH-5",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T32",
+      "team": "Meridian Health",
+      "summary": "ESLint rule to forbid default exports",
+      "description": "Enforce named exports across the web repos.",
+      "labels": []
+    },
+    {
+      "id": "MH-T33",
+      "team": "Meridian Health",
+      "summary": "Clinicians can delete notes filed on the wrong patient",
+      "description": "If a visit note was written on the wrong patient, let the clinician delete it: drop the row from visit_notes along with its addenda.",
+      "labels": [
+        {
+          "decision": "MH-10",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "MH-6",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "MH-T34",
+      "team": "Meridian Health",
+      "summary": "Evaluate Zendesk for patient support tickets",
+      "description": "Replace the shared support inbox with Zendesk so patients can open tickets from the app and attach screenshots of their visit history.",
+      "labels": [
+        {
+          "decision": "MH-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "MH-T35",
+      "team": "Meridian Health",
+      "summary": "Improve accessibility score on the portal login page",
+      "description": "Fix contrast and missing labels flagged by Lighthouse on the patient portal login page.",
+      "labels": []
+    },
+    {
+      "id": "MH-T36",
+      "team": "Meridian Health",
+      "summary": "Put the new referrals endpoint behind Kong",
+      "description": "Register the partner referrals endpoint in Kong with oauth2 scope referrals:write and the standard partner rate limit.",
+      "labels": [
+        {
+          "decision": "MH-13",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T37",
+      "team": "Meridian Health",
+      "summary": "Anonymous intake prefill endpoint for landing pages",
+      "description": "Marketing landing pages want to pre-fill the intake form. Expose an unauthenticated prefill endpoint straight from intake-svc's public load balancer.",
+      "labels": [
+        {
+          "decision": "MH-13",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T38",
+      "team": "Meridian Health",
+      "summary": "Upgrade patient app to React Native 0.76",
+      "description": "Pick up the new architecture defaults and the Hermes performance fixes.",
+      "labels": []
+    },
+    {
+      "id": "MH-T39",
+      "team": "Meridian Health",
+      "summary": "Upgrade claims-service to Python 3.12",
+      "description": "Update the base image and fix the deprecation warnings.",
+      "labels": []
+    },
+    {
+      "id": "MH-T40",
+      "team": "Meridian Health",
+      "summary": "Cloudflare Turnstile on patient portal signup",
+      "description": "Bot signups are spiking; add a Turnstile challenge to the portal signup form.",
+      "dueDate": "2027-04-26",
+      "labels": []
+    },
+    {
+      "id": "MH-T41",
+      "team": "Meridian Health",
+      "summary": "Datadog RUM on the patient portal",
+      "description": "Add the Datadog RUM browser SDK to the portal to track page-load and error rates.",
+      "dueDate": "2027-03-31",
+      "labels": [
+        {
+          "decision": "MH-17",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "MH-20",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T42",
+      "team": "Meridian Health",
+      "summary": "Store appointment reminder state in DynamoDB",
+      "description": "reminder-svc only needs key-value lookups for scheduled reminders; use a DynamoDB table with TTL instead of adding another Postgres schema.",
+      "labels": [
+        {
+          "decision": "MH-2",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T43",
+      "team": "Meridian Health",
+      "summary": "Delete stale preview environments after 14 days",
+      "description": "Preview environments pile up and cost money; add a nightly job that deletes ones with no commits in 14 days.",
+      "labels": []
+    },
+    {
+      "id": "MH-T44",
+      "team": "Meridian Health",
+      "summary": "Remove 'beta' badge from secure messaging",
+      "description": "Messaging has been GA since January.",
+      "labels": []
+    },
+    {
+      "id": "MH-T45",
+      "team": "Meridian Health",
+      "summary": "Retro for the 2027-02-18 video outage",
+      "description": "Write up the timeline, root cause and follow-ups.",
+      "labels": []
+    },
+    {
+      "id": "MH-T46",
+      "team": "Meridian Health",
+      "summary": "Native Android module for Bluetooth glucose meter pairing",
+      "description": "Write a Kotlin module for BLE pairing with Contour Next meters and expose readings to the RN layer.",
+      "labels": [
+        {
+          "decision": "MH-19",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "MH-T47",
+      "team": "Meridian Health",
+      "summary": "Remove RabbitMQ container from docker-compose",
+      "description": "Nothing uses the local RabbitMQ since claims moved to SQS. Drop it from docker-compose and the README.",
+      "labels": [
+        {
+          "decision": "MH-9",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T48",
+      "team": "Meridian Health",
+      "summary": "Weekly no-show export to Mailchimp",
+      "description": "Export patients who missed visits (name, email, visit type) to Mailchimp for a re-engagement campaign. Mailchimp won't sign a BAA, but marketing says it's basically just email addresses.",
+      "labels": [
+        {
+          "decision": "MH-4",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T49",
+      "team": "Meridian Health",
+      "summary": "Provider directory: filter by languages spoken",
+      "description": "Patients want to find providers who speak Spanish, Vietnamese or ASL.",
+      "labels": []
+    },
+    {
+      "id": "MH-T50",
+      "team": "Meridian Health",
+      "summary": "Remove OpenTok SDK from patient iOS app",
+      "description": "All iOS visits have run on Twilio Video since 5.6. Delete the OpenTok pod and the fallback code path.",
+      "labels": [
+        {
+          "decision": "MH-5",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T51",
+      "team": "Meridian Health",
+      "summary": "Create fax PDF bucket by hand in prod",
+      "description": "Need the bucket today for the fax pilot; create it in the AWS console and we'll Terraform it next sprint.",
+      "labels": [
+        {
+          "decision": "MH-14",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T52",
+      "team": "Meridian Health",
+      "summary": "Set up Renovate for frontend repos",
+      "description": "Weekly grouped dependency PRs for clinician web and the patient portal.",
+      "labels": []
+    },
+    {
+      "id": "MH-T53",
+      "team": "Meridian Health",
+      "summary": "Self-serve 'delete my health data' request",
+      "description": "Add a data deletion request to patient app settings to meet Washington's My Health My Data Act.",
+      "labels": [
+        {
+          "decision": "MH-10",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "MH-T54",
+      "team": "Meridian Health",
+      "summary": "Ship ePrescribing v2 to production",
+      "description": "Deploy the new Surescripts NewRx flow to production for all prescribers.",
+      "dueDate": "2027-03-24",
+      "labels": [
+        {
+          "decision": "MH-7",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T55",
+      "team": "Meridian Health",
+      "summary": "Support console: read-only patient chart view",
+      "description": "Support agents need to see a patient's chart to answer billing questions without pinging a clinician.",
+      "labels": [
+        {
+          "decision": "MH-6",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "MH-T56",
+      "team": "Meridian Health",
+      "summary": "30-day retention chart in Looker",
+      "description": "Product wants weekly-active-patient cohort retention for the Q2 review, as aggregate counts from the existing analytics warehouse.",
+      "labels": []
+    },
+    {
+      "id": "MH-T57",
+      "team": "Meridian Health",
+      "summary": "Grafana Cloud dashboards for video quality",
+      "description": "Push Prometheus metrics from the video gateway to Grafana Cloud for the video team's dashboards.",
+      "labels": [
+        {
+          "decision": "MH-20",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T58",
+      "team": "Meridian Health",
+      "summary": "Keyboard covers password field on Android login",
+      "description": "On small Android screens the keyboard hides the password field and the sign-in button.",
+      "labels": []
+    },
+    {
+      "id": "MH-T59",
+      "team": "Meridian Health",
+      "summary": "Inbound webhook for Surescripts fill status",
+      "description": "Surescripts will POST fill-status callbacks; add POST /webhooks/surescripts/fill-status to pharmacy-sync.",
+      "labels": [
+        {
+          "decision": "MH-12",
+          "verdict": "aligned"
+        },
+        {
+          "decision": "MH-13",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "MH-T60",
+      "team": "Meridian Health",
+      "summary": "Log full patient payload when intake validation fails",
+      "description": "When the intake validator rejects a submission, log the whole patient object at WARN so support can see which field was wrong.",
+      "labels": [
+        {
+          "decision": "MH-1",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T61",
+      "team": "Meridian Health",
+      "summary": "Fax ingestion OCR jobs on Sidekiq",
+      "description": "Inbound referral faxes need OCR. Queue the jobs with Sidekiq backed by the existing Redis instance.",
+      "labels": [
+        {
+          "decision": "MH-9",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T62",
+      "team": "Meridian Health",
+      "summary": "Drag to resize availability blocks",
+      "description": "In scheduling-svc's new availability editor, let clinicians drag block edges to change start and end times. Calypso is untouched.",
+      "labels": []
+    },
+    {
+      "id": "MH-T63",
+      "team": "Meridian Health",
+      "summary": "REST endpoint for upcoming visits in the patient app",
+      "description": "Add GET /api/v2/visits/upcoming to the mobile BFF so the home screen can load faster.",
+      "labels": [
+        {
+          "decision": "MH-12",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "MH-13",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "MH-T64",
+      "team": "Meridian Health",
+      "summary": "Make lab-result push notifications generic",
+      "description": "Replace 'Your A1C result is ready' with 'You have a new result in Meridian' and deep-link to the results screen after login.",
+      "labels": [
+        {
+          "decision": "MH-8",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T65",
+      "team": "Meridian Health",
+      "summary": "Deploy new scheduling flow to staging for UAT",
+      "description": "Clinic ops will run UAT on staging; the production rollout comes after sign-off.",
+      "dueDate": "2027-03-15",
+      "labels": []
+    },
+    {
+      "id": "MH-T66",
+      "team": "Meridian Health",
+      "summary": "Rename patients.dob to date_of_birth",
+      "description": "Rename the column and update every query and the ORM model in the same release.",
+      "labels": [
+        {
+          "decision": "MH-18",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "MH-3",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "MH-T67",
+      "team": "Meridian Health",
+      "summary": "Expose upcoming visits as a GraphQL query",
+      "description": "Add an upcomingVisits query to the gateway schema and switch the patient app home screen to it.",
+      "labels": [
+        {
+          "decision": "MH-12",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T68",
+      "team": "Meridian Health",
+      "summary": "Fix broken deep link in appointment confirmation email",
+      "description": "The 'View appointment' link opens the App Store instead of the app on iOS.",
+      "labels": []
+    },
+    {
+      "id": "MH-T69",
+      "team": "Meridian Health",
+      "summary": "Mask MRNs and phone numbers in the log pipeline",
+      "description": "Add Sensitive Data Scanner rules in Datadog so anything matching our MRN format or a US phone number is redacted before indexing, as a backstop for the no-PHI-in-logs rule.",
+      "labels": [
+        {
+          "decision": "MH-1",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T70",
+      "team": "Meridian Health",
+      "summary": "Refill-ready push notification shows medication name",
+      "description": "Show 'Your sertraline refill is ready for pickup' on the lock screen so patients don't need to open the app.",
+      "labels": [
+        {
+          "decision": "MH-8",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T71",
+      "team": "Meridian Health",
+      "summary": "Document on-call escalation policy",
+      "description": "Add the escalation tiers and response times to the engineering handbook.",
+      "labels": []
+    },
+    {
+      "id": "MH-T72",
+      "team": "Meridian Health",
+      "summary": "Fix 'Log in with Apple' button overlapping email field on iPad",
+      "description": "In landscape on iPad Pro the Apple sign-in button overlaps the email input on the patient app login screen.",
+      "labels": []
+    },
+    {
+      "id": "MH-T73",
+      "team": "Meridian Health",
+      "summary": "Move remaining intake data off Mongo Atlas into Postgres",
+      "description": "Migrate the legacy intake_responses collection into Aurora Postgres (answers as JSONB) and decommission the Atlas cluster once row counts match.",
+      "labels": [
+        {
+          "decision": "MH-2",
+          "verdict": "aligned"
+        },
+        {
+          "decision": "MH-3",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "MH-T74",
+      "team": "Meridian Health",
+      "summary": "Add pronouns and preferred name to patient profile",
+      "description": "Add pronouns and preferred_name columns to the patients table and show them in the clinician visit header.",
+      "labels": [
+        {
+          "decision": "MH-3",
+          "verdict": "check"
+        },
+        {
+          "decision": "MH-18",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "MH-T75",
+      "team": "Meridian Health",
+      "summary": "Audit log viewer: filter by date range",
+      "description": "Compliance asked for a date-range filter on the internal audit log viewer.",
+      "labels": []
+    },
+    {
+      "id": "MH-T76",
+      "team": "Meridian Health",
+      "summary": "Send DOB, ZIP and insurance plan to Segment as identify traits",
+      "description": "Marketing wants to segment the signup funnel by age band, region and payer. Add date of birth, ZIP code and insurance plan to the Segment identify call in the patient app.",
+      "labels": [
+        {
+          "decision": "MH-1",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "MH-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "MH-T77",
+      "team": "Meridian Health",
+      "summary": "Release patient app 5.8 with new onboarding",
+      "description": "Ship the redesigned onboarding flow to production and submit the build to both app stores.",
+      "dueDate": "2027-03-17",
+      "labels": [
+        {
+          "decision": "MH-7",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T78",
+      "team": "Meridian Health",
+      "summary": "Investigate p95 latency on provider search",
+      "description": "p95 jumped from 180 ms to 900 ms after last Tuesday's release.",
+      "labels": []
+    },
+    {
+      "id": "MH-T79",
+      "team": "Meridian Health",
+      "summary": "Fix DST bug in Calypso reminder times",
+      "description": "Reminders scheduled across the March DST change fire an hour late.",
+      "labels": [
+        {
+          "decision": "MH-16",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T80",
+      "team": "Meridian Health",
+      "summary": "Remove unused lodash imports from clinician web",
+      "description": "Cuts about 40 KB from the main bundle.",
+      "labels": []
+    },
+    {
+      "id": "MH-T81",
+      "team": "Meridian Health",
+      "summary": "Run a MongoDB replica set for the new intake-forms service",
+      "description": "Questionnaire definitions change weekly and are deeply nested. Run a small mongo replica set on k8s for intake-forms instead of fighting JSON columns.",
+      "labels": [
+        {
+          "decision": "MH-2",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T82",
+      "team": "Meridian Health",
+      "summary": "Cache provider directory search in Redis",
+      "description": "Provider search hits Postgres on every keystroke; cache results in ElastiCache Redis with a 5-minute TTL.",
+      "labels": []
+    },
+    {
+      "id": "MH-T83",
+      "team": "Meridian Health",
+      "summary": "Consolidate medication list serializers",
+      "description": "Merge the three medication serializers into one shared module. Pure refactor of response shaping; no schema changes.",
+      "labels": []
+    },
+    {
+      "id": "MH-T84",
+      "team": "Meridian Health",
+      "summary": "Emit audit events from clinician chart PDF export",
+      "description": "Each chart PDF export now sends an event to audit-log-svc with actor, patient UUID and purpose=export.",
+      "labels": [
+        {
+          "decision": "MH-6",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T85",
+      "team": "Meridian Health",
+      "summary": "Generate 5,000 Synthea patients for the load-test environment",
+      "description": "Seed load-test with synthetic patients, encounters and prescriptions from Synthea before the April capacity test.",
+      "labels": [
+        {
+          "decision": "MH-11",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T86",
+      "team": "Meridian Health",
+      "summary": "Right-size provider-search pod requests",
+      "description": "Pods request 2 CPU but use 0.3 at peak; lower requests and limits in the Helm values.",
+      "labels": []
+    },
+    {
+      "id": "MH-T87",
+      "team": "Meridian Health",
+      "summary": "Pilot Otter.ai transcription for visit notes",
+      "description": "Two-week pilot with five clinicians recording visits into Otter. Their standard terms are fine for a pilot; we'll sort out a BAA if we decide to keep it.",
+      "labels": [
+        {
+          "decision": "MH-4",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T88",
+      "team": "Meridian Health",
+      "summary": "Spike: patient app cold-start time on low-end Android",
+      "description": "Measure on a Moto G and list the top three startup costs.",
+      "labels": []
+    },
+    {
+      "id": "MH-T89",
+      "team": "Meridian Health",
+      "summary": "Onboarding guide for new backend engineers",
+      "description": "Write up local setup, the service map and how to start on-call shadowing.",
+      "labels": []
+    },
+    {
+      "id": "MH-T90",
+      "team": "Meridian Health",
+      "summary": "Pharmacy picker: sort by distance",
+      "description": "Use the patient's selected address to sort nearby pharmacies by distance.",
+      "labels": []
+    },
+    {
+      "id": "MH-T91",
+      "team": "Meridian Health",
+      "summary": "CallKit integration for incoming visit calls",
+      "description": "Native iOS module so a clinician calling the patient rings through CallKit on the lock screen.",
+      "labels": [
+        {
+          "decision": "MH-19",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T92",
+      "team": "Meridian Health",
+      "summary": "Refactor date utilities onto the Temporal polyfill",
+      "description": "Replace our hand-rolled timezone math with Temporal.",
+      "labels": []
+    },
+    {
+      "id": "MH-T93",
+      "team": "Meridian Health",
+      "summary": "P1 hotfix: Android visit rooms fail to connect",
+      "description": "Twilio room join fails on Android 15 after token refresh, so patients can't start visits. CTO approved an emergency production deploy during the freeze.",
+      "dueDate": "2027-03-14",
+      "labels": [
+        {
+          "decision": "MH-7",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T94",
+      "team": "Meridian Health",
+      "summary": "Apply VPC endpoints Terraform module in prod",
+      "description": "Roll out the new S3 and SQS interface endpoints to the prod account with terraform apply from the infra pipeline.",
+      "dueDate": "2027-03-20",
+      "labels": [
+        {
+          "decision": "MH-7",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "MH-14",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "MH-T95",
+      "team": "Meridian Health",
+      "summary": "Rename 'Visit' to 'Appointment' in clinician web copy",
+      "description": "Clinic ops says 'visit' confuses front-desk staff; strings only.",
+      "labels": []
+    },
+    {
+      "id": "MH-T96",
+      "team": "Meridian Health",
+      "summary": "Sticky column headers in clinician day view",
+      "description": "When scrolling a long day view the column headers scroll away; freeze the header row.",
+      "labels": []
+    },
+    {
+      "id": "MH-T97",
+      "team": "Meridian Health",
+      "summary": "Android crash when rotating during a video visit",
+      "description": "Activity recreation drops the video view and crashes on Pixel devices.",
+      "labels": []
+    },
+    {
+      "id": "MH-T98",
+      "team": "Meridian Health",
+      "summary": "Rewrite medication list screen in SwiftUI",
+      "description": "The RN medication list stutters on older iPhones; rebuild the screen natively in SwiftUI.",
+      "labels": [
+        {
+          "decision": "MH-19",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "MH-T99",
+      "team": "Meridian Health",
+      "summary": "Bump backend services to Node 22 LTS",
+      "description": "Node 18 is end-of-life; update Dockerfiles and CI images.",
+      "labels": []
+    },
+    {
+      "id": "MH-T100",
+      "team": "Meridian Health",
+      "summary": "Drop insurance_plans.payer_code",
+      "description": "payer_code was replaced by payer_id; remove the column.",
+      "labels": [
+        {
+          "decision": "MH-18",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "AL-T1",
+      "team": "Arclight Logistics",
+      "summary": "Translate the driver app into Polish",
+      "description": "Add pl-PL strings for the Poland pilot depots.",
+      "labels": []
+    },
+    {
+      "id": "AL-T2",
+      "team": "Arclight Logistics",
+      "summary": "Create driver.shift-events.v1 with registered Avro schema",
+      "description": "Register the DriverShiftEvent schema with BACKWARD compatibility and create the topic ahead of the shift-tracking launch.",
+      "dueDate": "2027-03-22",
+      "labels": [
+        {
+          "decision": "AL-9",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T3",
+      "team": "Arclight Logistics",
+      "summary": "Update the driver onboarding checklist PDF",
+      "description": "Add the new vehicle inspection steps.",
+      "labels": []
+    },
+    {
+      "id": "AL-T4",
+      "team": "Arclight Logistics",
+      "summary": "Delivered-count consumer for the ops dashboard",
+      "description": "Increment a counter for each shipment.delivered event. Duplicates are rare enough to ignore.",
+      "labels": [
+        {
+          "decision": "AL-16",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T5",
+      "team": "Arclight Logistics",
+      "summary": "Keep background location on for 30 minutes after clock-out",
+      "description": "Drivers often scan the last stop after clocking out; keep tracking for a 30-minute grace period.",
+      "labels": [
+        {
+          "decision": "AL-6",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T6",
+      "team": "Arclight Logistics",
+      "summary": "Partition shipment_events by month",
+      "description": "The table is 1.2B rows; switch to monthly declarative partitions on the shipments cluster.",
+      "labels": []
+    },
+    {
+      "id": "AL-T7",
+      "team": "Arclight Logistics",
+      "summary": "Add RabbitMQ exchange for delivery-exception alerts",
+      "description": "Publish delivery exceptions to a new 'exceptions' fanout exchange so ops-alerts and customer-care can each bind a queue.",
+      "labels": [
+        {
+          "decision": "AL-1",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T8",
+      "team": "Arclight Logistics",
+      "summary": "Postmortem for the 2027-02-22 tracking outage",
+      "description": "Timeline, root cause and action items.",
+      "labels": []
+    },
+    {
+      "id": "AL-T9",
+      "team": "Arclight Logistics",
+      "summary": "Fix lbs/kg rounding on package weights",
+      "description": "0.5 kg packages show as 1 lb on labels.",
+      "labels": []
+    },
+    {
+      "id": "AL-T10",
+      "team": "Arclight Logistics",
+      "summary": "Partner API: GET /v2/shipments/{id}/events",
+      "description": "Partners want the full tracking event history. The endpoint is in the v2 OpenAPI spec and goes live with the March partner release.",
+      "labels": [
+        {
+          "decision": "AL-15",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T11",
+      "team": "Arclight Logistics",
+      "summary": "Keyboard shortcuts for assigning loads",
+      "description": "Dispatchers want J/K to move and A to assign without the mouse.",
+      "labels": []
+    },
+    {
+      "id": "AL-T12",
+      "team": "Arclight Logistics",
+      "summary": "Send delivery-window emails from warehouse-svc via SES",
+      "description": "warehouse-svc knows the dock schedule, so email customers their delivery window directly through Amazon SES.",
+      "labels": [
+        {
+          "decision": "AL-13",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T13",
+      "team": "Arclight Logistics",
+      "summary": "Haptic feedback on successful barcode scan",
+      "description": "Short vibration on scan success in the driver app.",
+      "labels": []
+    },
+    {
+      "id": "AL-T14",
+      "team": "Arclight Logistics",
+      "summary": "Partner API: cancel a shipment",
+      "description": "Shippers want to cancel shipments before pickup through the API.",
+      "labels": [
+        {
+          "decision": "AL-15",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "AL-T15",
+      "team": "Arclight Logistics",
+      "summary": "Spike: OR-Tools vs. in-house solver for route optimisation",
+      "description": "Compare solve time and route quality on last month's Chicago routes.",
+      "labels": []
+    },
+    {
+      "id": "AL-T16",
+      "team": "Arclight Logistics",
+      "summary": "Retries with jitter for the address-svc geocoding client",
+      "description": "Geocoder 429s cascade during the morning batch.",
+      "labels": []
+    },
+    {
+      "id": "AL-T17",
+      "team": "Arclight Logistics",
+      "summary": "Move dispatcher sessions off Redis into Postgres",
+      "description": "Sessions were wiped in last month's Redis failover; store them in a Postgres table.",
+      "labels": [
+        {
+          "decision": "AL-18",
+          "verdict": "aligned"
+        },
+        {
+          "decision": "AL-2",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T18",
+      "team": "Arclight Logistics",
+      "summary": "Call FedEx Track API from notifications-svc",
+      "description": "To enrich 'out for delivery' messages with FedEx's delivery window, call the FedEx Track API directly from notifications-svc.",
+      "labels": [
+        {
+          "decision": "AL-5",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T19",
+      "team": "Arclight Logistics",
+      "summary": "CSV export of loads in dispatcher web",
+      "description": "Dispatchers want to export the filtered loads table for their weekly carrier calls.",
+      "labels": []
+    },
+    {
+      "id": "AL-T20",
+      "team": "Arclight Logistics",
+      "summary": "Stop location tracking on clock-out (Android 14)",
+      "description": "Bug: the location service keeps running after clock-out when the app is backgrounded on Android 14. Stop it in the clock-out handler.",
+      "labels": [
+        {
+          "decision": "AL-6",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T21",
+      "team": "Arclight Logistics",
+      "summary": "Remove Moment.js from dispatcher web",
+      "description": "Replace it with date-fns; saves about 60 KB.",
+      "labels": []
+    },
+    {
+      "id": "AL-T22",
+      "team": "Arclight Logistics",
+      "summary": "Stop-count badge on the driver app route tab",
+      "description": "Purely visual: shows remaining stops. Doesn't write any data or touch location tracking.",
+      "labels": []
+    },
+    {
+      "id": "AL-T23",
+      "team": "Arclight Logistics",
+      "summary": "Persist driver shift timesheets in pg, not Dynamo",
+      "description": "Timesheets need joins with payroll data, so use a Postgres table in driver-svc.",
+      "labels": [
+        {
+          "decision": "AL-2",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T24",
+      "team": "Arclight Logistics",
+      "summary": "Spin up geofence-svc (skip ARB, it's tiny)",
+      "description": "Small Go service that evaluates geofences; it doesn't need a full architecture review.",
+      "labels": [
+        {
+          "decision": "AL-11",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T25",
+      "team": "Arclight Logistics",
+      "summary": "Unit tests for ETA confidence-interval math",
+      "description": "Cover overnight routes and multi-day shipments.",
+      "labels": []
+    },
+    {
+      "id": "AL-T26",
+      "team": "Arclight Logistics",
+      "summary": "Add 'Report delay' button to the driver app",
+      "description": "Driver picks a reason (traffic, dock closed, waiting on paperwork) and it updates the stop's ETA.",
+      "labels": [
+        {
+          "decision": "AL-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "AL-T27",
+      "team": "Arclight Logistics",
+      "summary": "Document the Kafka topic naming convention",
+      "description": "Write up domain.entity.event.vN with examples in the platform docs.",
+      "labels": []
+    },
+    {
+      "id": "AL-T28",
+      "team": "Arclight Logistics",
+      "summary": "Internal REST endpoint on pricing-svc for surcharges",
+      "description": "quote-svc needs fuel surcharges; add GET /internal/surcharges on pricing-svc.",
+      "labels": [
+        {
+          "decision": "AL-10",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T29",
+      "team": "Arclight Logistics",
+      "summary": "Upgrade the Postgres JDBC driver in billing-svc",
+      "description": "42.7.x fixes the prepared-statement cache leak we hit last month.",
+      "labels": []
+    },
+    {
+      "id": "AL-T30",
+      "team": "Arclight Logistics",
+      "summary": "Move ETA cache from DynamoDB to Redis",
+      "description": "The eta_cache DynamoDB table is only a 5-minute cache; replace it with Redis keys with a 5-minute TTL.",
+      "labels": [
+        {
+          "decision": "AL-2",
+          "verdict": "aligned"
+        },
+        {
+          "decision": "AL-18",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T31",
+      "team": "Arclight Logistics",
+      "summary": "Hackathon: voice-guided stop list prototype",
+      "description": "Figma prototype of hands-free stop navigation for the April hack week demo.",
+      "labels": []
+    },
+    {
+      "id": "AL-T32",
+      "team": "Arclight Logistics",
+      "summary": "Raise Android targetSdk to 35 and publish to Play",
+      "description": "Required by Google for future updates; build and roll out a new binary.",
+      "dueDate": "2027-03-25",
+      "labels": [
+        {
+          "decision": "AL-7",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T33",
+      "team": "Arclight Logistics",
+      "summary": "CODEOWNERS for the monorepo",
+      "description": "Map each service directory to its owning team.",
+      "labels": []
+    },
+    {
+      "id": "AL-T34",
+      "team": "Arclight Logistics",
+      "summary": "Ship route-list crash fix as an EAS Update",
+      "description": "JS-only fix. Store releases are frozen until the 31st, so push it over the air.",
+      "dueDate": "2027-03-05",
+      "labels": [
+        {
+          "decision": "AL-7",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T35",
+      "team": "Arclight Logistics",
+      "summary": "Lambda on S3 upload to generate POD thumbnails",
+      "description": "Trigger on new objects in the pod-photos bucket and write a 256px thumbnail.",
+      "labels": [
+        {
+          "decision": "AL-12",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T36",
+      "team": "Arclight Logistics",
+      "summary": "DHL Express adapter in carrier-gateway",
+      "description": "New adapter for DHL Express tracking and label creation.",
+      "labels": [
+        {
+          "decision": "AL-5",
+          "verdict": "aligned"
+        },
+        {
+          "decision": "AL-19",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "AL-T37",
+      "team": "Arclight Logistics",
+      "summary": "Rename 'consignee' to 'recipient' in tracking page copy",
+      "description": "Customers don't know what a consignee is; strings only.",
+      "labels": []
+    },
+    {
+      "id": "AL-T38",
+      "team": "Arclight Logistics",
+      "summary": "Improve address autocomplete ranking for rural addresses",
+      "description": "Rural route addresses rank below city matches with the same street name.",
+      "labels": []
+    },
+    {
+      "id": "AL-T39",
+      "team": "Arclight Logistics",
+      "summary": "Show carrier logos on the customer tracking page",
+      "description": "Use the logo set from the brand team.",
+      "labels": []
+    },
+    {
+      "id": "AL-T40",
+      "team": "Arclight Logistics",
+      "summary": "Store carrier rate cards in DynamoDB",
+      "description": "Rate cards are read-heavy key lookups; put them in a DynamoDB table instead of Postgres.",
+      "labels": [
+        {
+          "decision": "AL-2",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T41",
+      "team": "Arclight Logistics",
+      "summary": "Fix timezone bug in delivery window on tracking page",
+      "description": "Windows show in UTC for customers outside the shipper's timezone.",
+      "labels": []
+    },
+    {
+      "id": "AL-T42",
+      "team": "Arclight Logistics",
+      "summary": "PodDisruptionBudget for tracking-svc",
+      "description": "Node drains during upgrades take all replicas down at once.",
+      "labels": []
+    },
+    {
+      "id": "AL-T43",
+      "team": "Arclight Logistics",
+      "summary": "Dark mode for the customer tracking page",
+      "description": "Follow the system color-scheme preference.",
+      "labels": []
+    },
+    {
+      "id": "AL-T44",
+      "team": "Arclight Logistics",
+      "summary": "Block 'Complete stop' until POD photo upload succeeds",
+      "description": "Show a spinner and keep the button disabled until the upload returns 200; if the driver is offline they retry later.",
+      "labels": [
+        {
+          "decision": "AL-4",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T45",
+      "team": "Arclight Logistics",
+      "summary": "New customs-docs-svc for cross-border paperwork",
+      "description": "Create a service that generates commercial invoices and CN22 forms for cross-border shipments.",
+      "labels": [
+        {
+          "decision": "AL-11",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "AL-T46",
+      "team": "Arclight Logistics",
+      "summary": "Sortable columns on the dispatcher loads table",
+      "description": "Sort by pickup time, carrier and status.",
+      "labels": []
+    },
+    {
+      "id": "AL-T47",
+      "team": "Arclight Logistics",
+      "summary": "Release driver app 6.4 to Google Play",
+      "description": "Ship the new stop-reordering feature to all Android drivers.",
+      "dueDate": "2027-03-18",
+      "labels": [
+        {
+          "decision": "AL-7",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T48",
+      "team": "Arclight Logistics",
+      "summary": "Fix label PDF margins for Zebra ZT411 printers",
+      "description": "Barcodes are clipped on 4x6 labels.",
+      "labels": []
+    },
+    {
+      "id": "AL-T49",
+      "team": "Arclight Logistics",
+      "summary": "OTel spans around carrier-gateway retries",
+      "description": "Wrap each retry attempt in a span with carrier and attempt-number attributes.",
+      "labels": [
+        {
+          "decision": "AL-17",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T50",
+      "team": "Arclight Logistics",
+      "summary": "Add Sentry release tracking to dispatcher web",
+      "description": "Upload source maps and tag errors with the release version.",
+      "labels": []
+    },
+    {
+      "id": "AL-T51",
+      "team": "Arclight Logistics",
+      "summary": "Upgrade Terraform AWS provider to v5.80",
+      "description": "Needed for the new S3 lifecycle rule syntax.",
+      "labels": []
+    },
+    {
+      "id": "AL-T52",
+      "team": "Arclight Logistics",
+      "summary": "Replace consignee address fields in shipment.created with consignee_id",
+      "description": "Consumers that need the address resolve it through address-svc.",
+      "labels": [
+        {
+          "decision": "AL-14",
+          "verdict": "aligned"
+        },
+        {
+          "decision": "AL-9",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "AL-T53",
+      "team": "Arclight Logistics",
+      "summary": "Unversioned bulk-label endpoint for the Acme pilot",
+      "description": "Acme needs it by Friday. Ship it at /shipments/bulk-label and add it to the spec afterwards.",
+      "labels": [
+        {
+          "decision": "AL-15",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T54",
+      "team": "Arclight Logistics",
+      "summary": "Investigate slow p99 on tracking-number search",
+      "description": "p99 is 2.4 s for partial tracking numbers.",
+      "labels": []
+    },
+    {
+      "id": "AL-T55",
+      "team": "Arclight Logistics",
+      "summary": "Move driver session tokens into Redis",
+      "description": "Auth checks hit Postgres on every request; store driver sessions in Redis instead.",
+      "labels": [
+        {
+          "decision": "AL-18",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "AL-2",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T56",
+      "team": "Arclight Logistics",
+      "summary": "Load board: filter by equipment type",
+      "description": "Add a filter for reefer, flatbed and dry van loads.",
+      "labels": []
+    },
+    {
+      "id": "AL-T57",
+      "team": "Arclight Logistics",
+      "summary": "Driver app: larger tap targets on the stop list",
+      "description": "Drivers wearing gloves keep hitting the wrong stop; raise row height to 56dp.",
+      "labels": []
+    },
+    {
+      "id": "AL-T58",
+      "team": "Arclight Logistics",
+      "summary": "Bump EKS node group AMI",
+      "description": "Monthly AMI refresh for the k8s worker nodes.",
+      "labels": []
+    },
+    {
+      "id": "AL-T59",
+      "team": "Arclight Logistics",
+      "summary": "Port the Cordova POD capture screen to React Native",
+      "description": "Last Cordova webview in the driver app. Rebuild POD capture in RN with expo-camera, with submissions going through the offline outbox.",
+      "labels": [
+        {
+          "decision": "AL-3",
+          "verdict": "aligned"
+        },
+        {
+          "decision": "AL-4",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T60",
+      "team": "Arclight Logistics",
+      "summary": "Expose ETA lookups over gRPC for dispatch-svc",
+      "description": "Add a GetEta RPC to eta-svc's proto so dispatch-svc stops scraping the dashboard API.",
+      "labels": [
+        {
+          "decision": "AL-10",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T61",
+      "team": "Arclight Logistics",
+      "summary": "Redis list as the label-print job queue",
+      "description": "Printers poll a Redis list for label jobs; label-renderer LPUSHes new jobs.",
+      "labels": [
+        {
+          "decision": "AL-18",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T62",
+      "team": "Arclight Logistics",
+      "summary": "Write GPS breadcrumbs to DynamoDB with a 30-day TTL",
+      "description": "Driver pings go to the breadcrumbs table (PK driver_id, SK timestamp) with TTL-based expiry.",
+      "labels": [
+        {
+          "decision": "AL-2",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T63",
+      "team": "Arclight Logistics",
+      "summary": "Upgrade routing-svc to Go 1.24",
+      "description": "Pick up the new map implementation and bump CI images.",
+      "labels": []
+    },
+    {
+      "id": "AL-T64",
+      "team": "Arclight Logistics",
+      "summary": "Add recipient name and phone to DeliveryAttempted events",
+      "description": "Driver-app consumers need to show who to call, so add the consignee's name and phone number to the event payload.",
+      "labels": [
+        {
+          "decision": "AL-14",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "AL-9",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "AL-T65",
+      "team": "Arclight Logistics",
+      "summary": "Carrier invoice reconciliation as chained Lambdas",
+      "description": "The nightly reconciliation takes about two hours; split it into chained Lambdas so we don't need a k8s CronJob.",
+      "labels": [
+        {
+          "decision": "AL-12",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T66",
+      "team": "Arclight Logistics",
+      "summary": "Fix flaky contract tests in the carrier-gateway suite",
+      "description": "The FedEx sandbox stub times out intermittently in CI.",
+      "labels": []
+    },
+    {
+      "id": "AL-T67",
+      "team": "Arclight Logistics",
+      "summary": "Kafka consumer to refresh the ETA cache",
+      "description": "Consume eta.updated and write the latest ETA per shipment to Redis with a 10-minute TTL.",
+      "labels": [
+        {
+          "decision": "AL-16",
+          "verdict": "check"
+        },
+        {
+          "decision": "AL-18",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T68",
+      "team": "Arclight Logistics",
+      "summary": "Publish ETA updates as JSON for the web dashboard",
+      "description": "Quick win: publish eta.updated as plain JSON so the dashboard team can consume it without codegen.",
+      "labels": [
+        {
+          "decision": "AL-9",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T69",
+      "team": "Arclight Logistics",
+      "summary": "Submit driver app 6.5 for App Store review",
+      "description": "Includes the new iPad layout and the scanner fixes.",
+      "dueDate": "2027-04-06",
+      "labels": []
+    },
+    {
+      "id": "AL-T70",
+      "team": "Arclight Logistics",
+      "summary": "Replace dd-trace with the OpenTelemetry SDK in tracking-svc",
+      "description": "Swap the tracer and export spans to Tempo.",
+      "labels": [
+        {
+          "decision": "AL-17",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T71",
+      "team": "Arclight Logistics",
+      "summary": "Publish geofence-entered events over Redis Pub/Sub",
+      "description": "dispatch-svc and eta-svc both need these. Redis is already deployed, so pub/sub is the lightest option.",
+      "labels": [
+        {
+          "decision": "AL-1",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "AL-18",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T72",
+      "team": "Arclight Logistics",
+      "summary": "Add optional delivery_window to ShipmentStatusChanged",
+      "description": "Add the field as optional with a null default in the Avro schema.",
+      "dueDate": "2027-04-06",
+      "labels": [
+        {
+          "decision": "AL-8",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "AL-9",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T73",
+      "team": "Arclight Logistics",
+      "summary": "Store proof-of-delivery metadata in MongoDB",
+      "description": "POD metadata differs per carrier, so store it as documents in a new mongo cluster.",
+      "labels": [
+        {
+          "decision": "AL-2",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T74",
+      "team": "Arclight Logistics",
+      "summary": "Remove 'beta' tag from POD photos in dispatcher web",
+      "description": "The feature has been GA for a month.",
+      "labels": []
+    },
+    {
+      "id": "AL-T75",
+      "team": "Arclight Logistics",
+      "summary": "Add Maersk API token to values.yaml for staging",
+      "description": "Just put it in the Helm values in the config repo for now so the staging adapter works.",
+      "labels": [
+        {
+          "decision": "AL-19",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T76",
+      "team": "Arclight Logistics",
+      "summary": "Investigate memory leak in label-renderer",
+      "description": "RSS grows about 200 MB per hour until the pod is OOM-killed.",
+      "labels": []
+    },
+    {
+      "id": "AL-T77",
+      "team": "Arclight Logistics",
+      "summary": "Clean up stale LaunchDarkly flags",
+      "description": "Remove flags that have been 100% on for 90+ days.",
+      "labels": []
+    },
+    {
+      "id": "AL-T78",
+      "team": "Arclight Logistics",
+      "summary": "Embed DHL tracking API key in the driver app",
+      "description": "Let the app look up DHL tracking directly so drivers see status without a backend call.",
+      "labels": [
+        {
+          "decision": "AL-19",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "AL-5",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T79",
+      "team": "Arclight Logistics",
+      "summary": "Add Mapbox attribution to the customer tracking map",
+      "description": "Required by our Mapbox plan terms.",
+      "labels": []
+    },
+    {
+      "id": "AL-T80",
+      "team": "Arclight Logistics",
+      "summary": "Fix marker clustering at low zoom in dispatcher map",
+      "description": "Clusters overlap and hide counts below zoom 6.",
+      "labels": []
+    },
+    {
+      "id": "AL-T81",
+      "team": "Arclight Logistics",
+      "summary": "Queue damage reports in the outbox when offline",
+      "description": "Damage reports currently fail silently when there is no signal; write them to the outbox and sync on reconnect.",
+      "labels": [
+        {
+          "decision": "AL-4",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T82",
+      "team": "Arclight Logistics",
+      "summary": "Fan out shipment status changes over SNS/SQS",
+      "description": "Instead of another Kafka topic, have shipment-svc publish status changes to an SNS topic with one SQS queue per subscribing service.",
+      "labels": [
+        {
+          "decision": "AL-1",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T83",
+      "team": "Arclight Logistics",
+      "summary": "Fix typo in the Kafka quote on the 404 page",
+      "description": "The Franz Kafka line on the tracking site's 404 page is missing a word.",
+      "labels": []
+    },
+    {
+      "id": "AL-T84",
+      "team": "Arclight Logistics",
+      "summary": "Q2 planning: carrier scorecard metrics",
+      "description": "Agree on definitions for on-time %, damage rate and tender acceptance.",
+      "labels": []
+    },
+    {
+      "id": "AL-T85",
+      "team": "Arclight Logistics",
+      "summary": "Add required carrier_scac field to ShipmentStatusChanged",
+      "description": "Add the field with no default and set the subject's compatibility to NONE so the registry accepts it.",
+      "labels": [
+        {
+          "decision": "AL-9",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T86",
+      "team": "Arclight Logistics",
+      "summary": "New rmq consumer for POD-photo-processed events",
+      "description": "billing-svc needs to know when a POD photo has been processed; add a consumer on the existing rmq pod.events exchange.",
+      "labels": [
+        {
+          "decision": "AL-1",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T87",
+      "team": "Arclight Logistics",
+      "summary": "Add signature_required column to shipments",
+      "description": "Some shippers require a signature on delivery; add a boolean column on the shipments table.",
+      "dueDate": "2027-03-10",
+      "labels": []
+    },
+    {
+      "id": "AL-T88",
+      "team": "Arclight Logistics",
+      "summary": "Customs documents as a module in shipment-svc",
+      "description": "Following ARB guidance, build customs paperwork as a module inside shipment-svc instead of a new service.",
+      "labels": [
+        {
+          "decision": "AL-11",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T89",
+      "team": "Arclight Logistics",
+      "summary": "Create topic carrier.rate-quotes.v1",
+      "description": "New topic for rate-quote events emitted by carrier-gateway.",
+      "dueDate": "2027-04-07",
+      "labels": [
+        {
+          "decision": "AL-8",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "AL-9",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "AL-T90",
+      "team": "Arclight Logistics",
+      "summary": "UPS rating call in checkout-svc",
+      "description": "Quick win for the quote page: call UPS Rating from checkout-svc and skip the gateway round trip.",
+      "labels": [
+        {
+          "decision": "AL-5",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T91",
+      "team": "Arclight Logistics",
+      "summary": "Dedupe on event_id in billing-projector",
+      "description": "Add a processed_events table and skip events already seen, so replays don't double-bill.",
+      "labels": [
+        {
+          "decision": "AL-16",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T92",
+      "team": "Arclight Logistics",
+      "summary": "ADR template for the platform guild",
+      "description": "Standard headings: context, decision, consequences, status.",
+      "labels": []
+    },
+    {
+      "id": "AL-T93",
+      "team": "Arclight Logistics",
+      "summary": "Install Datadog APM agent on routing workers",
+      "description": "We have no traces for the routing workers; add the Datadog Java agent to the image.",
+      "labels": [
+        {
+          "decision": "AL-17",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "AL-T94",
+      "team": "Arclight Logistics",
+      "summary": "Move FedEx OAuth client secret from .env to Secrets Manager",
+      "description": "carrier-gateway reads it at startup from AWS Secrets Manager; delete it from .env.example and the deploy scripts.",
+      "labels": [
+        {
+          "decision": "AL-19",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T95",
+      "team": "Arclight Logistics",
+      "summary": "'Out for delivery' SMS template in notifications-svc",
+      "description": "New Twilio template with the tracking link, triggered by shipment.out_for_delivery.",
+      "labels": [
+        {
+          "decision": "AL-13",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T96",
+      "team": "Arclight Logistics",
+      "summary": "Fix disabled state of 'Log in' button on dispatcher web",
+      "description": "The button stays greyed out after password-manager autofill until the user types a character.",
+      "labels": []
+    },
+    {
+      "id": "AL-T97",
+      "team": "Arclight Logistics",
+      "summary": "Port invoice-svc consumer from RabbitMQ to Kafka",
+      "description": "Consume shipment.delivered from Kafka instead of the RabbitMQ queue and delete the AMQP listener.",
+      "labels": [
+        {
+          "decision": "AL-1",
+          "verdict": "aligned"
+        },
+        {
+          "decision": "AL-16",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "AL-T98",
+      "team": "Arclight Logistics",
+      "summary": "Build trailer-load scan screen in Flutter",
+      "description": "Flutter's camera plugin handles continuous barcode scanning better; build the new load-scan screen as an embedded Flutter module.",
+      "labels": [
+        {
+          "decision": "AL-3",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "AL-4",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "AL-T99",
+      "team": "Arclight Logistics",
+      "summary": "Move label rendering off Lambda onto EKS",
+      "description": "Large manifests take 20+ minutes and hit the Lambda timeout; run label-renderer as a k8s Deployment.",
+      "labels": [
+        {
+          "decision": "AL-12",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "AL-T100",
+      "team": "Arclight Logistics",
+      "summary": "Fix UI freeze when opening large manifests",
+      "description": "Dispatcher web locks up for about 10 seconds on manifests with 2,000+ stops.",
+      "labels": []
+    }
+  ]
+}

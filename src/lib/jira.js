@@ -2,7 +2,7 @@
 // permissions; UI resolvers and Rovo actions) or 'app' (triggers, scheduled jobs).
 
 import api, { route } from '@forge/api';
-import { adfToText } from '../engine/adf.js';
+import { adfToText, stripTenetBlock } from '../engine/adf.js';
 import { memo } from './memo.js';
 
 export const PROPERTY_KEY = 'tenet';
@@ -37,14 +37,15 @@ export function toWorkItem(issue) {
     key: issue.key,
     id: issue.id,
     summary: f.summary || '',
-    description: adfToText(f.description),
+    description: adfToText(stripTenetBlock(f.description)),
+    descriptionAdf: f.description || null,
     labels: f.labels || [],
     components: (f.components || []).map((c) => c.name),
     projectKey: f.project?.key || null,
     dueDate: f.duedate || null,
     done: f.status?.statusCategory?.key === 'done',
     status: f.status?.name || null,
-    assignee: f.assignee ? { accountId: f.assignee.accountId, displayName: f.assignee.displayName } : null,
+    assignee: f.assignee ? { accountId: f.assignee.accountId, displayName: f.assignee.displayName, accountType: f.assignee.accountType || null } : null,
     issueType: f.issuetype?.name || null,
     property: issue.properties?.[PROPERTY_KEY] || null,
   };
@@ -66,6 +67,10 @@ export async function searchIssues(jql, { as = 'app', max = 100, fields = ISSUE_
     nextPageToken = res.isLast === false || res.nextPageToken ? res.nextPageToken : null;
   } while (nextPageToken && issues.length < max);
   return issues;
+}
+
+export async function updateDescription(key, doc, as = 'app') {
+  return call(as, route`/rest/api/3/issue/${key}`, { method: 'PUT', body: JSON.stringify({ fields: { description: doc } }) }, 'update description');
 }
 
 export async function setIssueProperty(key, value, as = 'app') {

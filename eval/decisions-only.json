@@ -1,0 +1,202 @@
+[
+ {
+  "id": "MH-1",
+  "team": "Meridian Health",
+  "statement": "PHI must never be sent to application logs, analytics events or error trackers (Sentry, Datadog Logs, Segment). If telemetry needs to reference a patient, use the opaque patient UUID, never name, DOB, MRN, phone number or free-text clinical content."
+ },
+ {
+  "id": "MH-2",
+  "team": "Meridian Health",
+  "statement": "We will standardise on PostgreSQL (Aurora Postgres) for all transactional data. New services will not introduce a different primary datastore (MongoDB, DynamoDB, MySQL or otherwise) without superseding this ADR."
+ },
+ {
+  "id": "MH-3",
+  "team": "Meridian Health",
+  "statement": "Agreed: any PR that changes the schema of a PHI table (patients, visits, visit_notes, prescriptions, lab_results, intake_responses) needs a second approval from a Privacy Guild reviewer before merge. Applies to hotfixes too; page the on-call Privacy reviewer."
+ },
+ {
+  "id": "MH-4",
+  "team": "Meridian Health",
+  "statement": "We will only share PHI with a third-party vendor when a signed Business Associate Agreement (BAA) is on file with Legal. No BAA, no integration, pilots and 'quick tests' included."
+ },
+ {
+  "id": "MH-5",
+  "team": "Meridian Health",
+  "statement": "Decision: Twilio Programmable Video is our video platform going forward. Migrate visits off Vonage (OpenTok); no new work on the Vonage integration, and it gets switched off on 2027-06-30."
+ },
+ {
+  "id": "MH-6",
+  "team": "Meridian Health",
+  "statement": "Every read or write of a patient record must emit an event to audit-log-svc (actor, patient, action, timestamp, reason). This covers admin tools, support consoles and batch exports, not just the clinician app."
+ },
+ {
+  "id": "MH-7",
+  "team": "Meridian Health",
+  "statement": "HITRUST assessment: production change freeze from 2027-03-10 to 2027-03-24 (inclusive). No prod deploys, releases or infra changes during the freeze except P1 hotfixes approved by the CTO."
+ },
+ {
+  "id": "MH-8",
+  "team": "Meridian Health",
+  "statement": "Don't put PHI in SMS, push notification or email bodies: no visit reasons, medication names, results or provider specialties. Messages stay generic ('You have a new message from your care team') and deep-link into the authenticated app."
+ },
+ {
+  "id": "MH-9",
+  "team": "Meridian Health",
+  "statement": "Use SQS for async jobs and background processing, with a DLQ per queue. We will not run our own broker: no RabbitMQ, and no Redis-backed job queues (Sidekiq, BullMQ)."
+ },
+ {
+  "id": "MH-10",
+  "team": "Meridian Health",
+  "statement": "Clinical records (visit notes, prescriptions, lab results, intake forms) are kept for at least 10 years after the last encounter and are never hard-deleted by application code. Deletion and correction requests go through records-retention-svc (soft delete + legal-hold check)."
+ },
+ {
+  "id": "MH-11",
+  "team": "Meridian Health",
+  "statement": "No production data in non-prod environments, not even de-identified copies. Dev, staging and load-test use synthetic patients generated with Synthea."
+ },
+ {
+  "id": "MH-12",
+  "team": "Meridian Health",
+  "statement": "Client-facing APIs (patient app, clinician web) go through the GraphQL gateway. New REST endpoints are allowed only for partner integrations and inbound webhooks."
+ },
+ {
+  "id": "MH-13",
+  "team": "Meridian Health",
+  "statement": "Per security review: all new public endpoints must be registered in the Kong gateway with OAuth2 scopes and a rate-limit policy. Nothing internet-facing bypasses Kong; anything unauthenticated needs a written security exception."
+ },
+ {
+  "id": "MH-14",
+  "team": "Meridian Health",
+  "statement": "Decision: no click-ops in prod or staging. All AWS changes in those accounts go through Terraform via a reviewed PR; anything created by hand gets imported or torn down."
+ },
+ {
+  "id": "MH-15",
+  "team": "Meridian Health",
+  "statement": "LLM features are OK only for clinician-facing drafting (visit note drafts, after-visit summary drafts, reply drafts), and only if a clinician reviews and signs off before anything is saved or sent. Model output never goes straight to a patient."
+ },
+ {
+  "id": "MH-16",
+  "team": "Meridian Health",
+  "statement": "Calypso, the legacy PHP scheduling monolith, is frozen: bug fixes and security patches only, no new features. New scheduling work goes in scheduling-svc."
+ },
+ {
+  "id": "MH-17",
+  "team": "Meridian Health",
+  "statement": "Decision from the pen-test readout: until April 15, 2027, no new third-party scripts on the patient portal (analytics tags, chat widgets, tag managers, A/B testing snippets) while the CSP rollout finishes."
+ },
+ {
+  "id": "MH-18",
+  "team": "Meridian Health",
+  "statement": "Every migration must be backwards compatible with the app version currently in production. Expand/contract only: no renames, drops or type changes in the same release as the code change that depends on them."
+ },
+ {
+  "id": "MH-19",
+  "team": "Meridian Health",
+  "statement": "Native Swift/Kotlin modules are allowed only where React Native can't reach the platform API (CallKit/ConnectionService, HealthKit, Health Connect). Everything else in the mobile apps is built in React Native."
+ },
+ {
+  "id": "MH-20",
+  "team": "Meridian Health",
+  "statement": "Datadog is the observability standard (APM, logs, RUM, monitors). New Relic goes away when the contract ends on 2027-06-30: no new New Relic instrumentation, and port what's left to Datadog."
+ },
+ {
+  "id": "AL-1",
+  "team": "Arclight Logistics",
+  "statement": "Migrate from RabbitMQ to Kafka for service-to-service events. RabbitMQ is deprecated: no new exchanges, queues or consumers; the remaining flows move to Kafka by the end of Q3 2027."
+ },
+ {
+  "id": "AL-2",
+  "team": "Arclight Logistics",
+  "statement": "Postgres is the default database for every service. DynamoDB is allowed only for the GPS breadcrumb firehose (raw driver location pings); shipments, rates, POD metadata and everything else live in Postgres."
+ },
+ {
+  "id": "AL-3",
+  "team": "Arclight Logistics",
+  "statement": "Decision: the driver app stays React Native (Expo). No new screens in Flutter, and no fully native iOS/Android screens."
+ },
+ {
+  "id": "AL-4",
+  "team": "Arclight Logistics",
+  "statement": "Every driver-app feature that writes data must work offline: writes go to the local outbox and sync when connectivity returns. No screen may block on the network to save."
+ },
+ {
+  "id": "AL-5",
+  "team": "Arclight Logistics",
+  "statement": "Product services never call carrier APIs (UPS, FedEx, DHL, USPS, Maersk, ...) directly. All carrier traffic goes through carrier-gateway, which owns credentials, retries and rate limits."
+ },
+ {
+  "id": "AL-6",
+  "team": "Arclight Logistics",
+  "statement": "Driver location must not be collected while a driver is off shift. Background location runs only between clock-in and clock-out: no grace periods, no exceptions for pilots."
+ },
+ {
+  "id": "AL-7",
+  "team": "Arclight Logistics",
+  "statement": "Decision: no driver-app binary releases to the App Store or Google Play until March 31, 2027 while the developer accounts move to the new legal entity. JS-only fixes can still ship as EAS Updates."
+ },
+ {
+  "id": "AL-8",
+  "team": "Arclight Logistics",
+  "statement": "MSK to Confluent Cloud cutover is 2027-04-05 through 2027-04-09. During that window: no new topics, no schema changes, no consumer-group offset resets."
+ },
+ {
+  "id": "AL-9",
+  "team": "Arclight Logistics",
+  "statement": "Every Kafka topic must have an Avro schema registered in Schema Registry with BACKWARD compatibility. No raw JSON payloads on topics."
+ },
+ {
+  "id": "AL-10",
+  "team": "Arclight Logistics",
+  "statement": "Prefer gRPC over REST for internal service-to-service calls. REST + OpenAPI is reserved for the external partner API."
+ },
+ {
+  "id": "AL-11",
+  "team": "Arclight Logistics",
+  "statement": "No new deployable services without Architecture Review Board (ARB) sign-off. The default answer is a new module in an existing service."
+ },
+ {
+  "id": "AL-12",
+  "team": "Arclight Logistics",
+  "statement": "Lambda is allowed only for glue: S3 event triggers and scheduled jobs that finish in under 15 minutes. Anything long-running, stateful or serving requests runs on EKS."
+ },
+ {
+  "id": "AL-13",
+  "team": "Arclight Logistics",
+  "statement": "Customer SMS and email go out through notifications-svc only (Twilio for SMS, SendGrid for email). Don't integrate another messaging provider and don't send customer messages from other services."
+ },
+ {
+  "id": "AL-14",
+  "team": "Arclight Logistics",
+  "statement": "Consignee PII (names, phone numbers, street addresses, delivery instructions) must not be published to Kafka in clear text. Events carry consignee_id; consumers resolve details through address-svc."
+ },
+ {
+  "id": "AL-15",
+  "team": "Arclight Logistics",
+  "statement": "Going forward, every public partner API endpoint must be versioned (/v1/, /v2/...) and described in the OpenAPI spec before it goes live. No 'we'll document it later'."
+ },
+ {
+  "id": "AL-16",
+  "team": "Arclight Logistics",
+  "statement": "All Kafka consumers must be idempotent (dedupe on event_id). Delivery is at-least-once and we replay topics."
+ },
+ {
+  "id": "AL-17",
+  "team": "Arclight Logistics",
+  "statement": "Datadog APM is deprecated in favour of OpenTelemetry + Grafana (Tempo, Loki, Mimir). No new dd-trace instrumentation; new code is instrumented with the OTel SDK."
+ },
+ {
+  "id": "AL-18",
+  "team": "Arclight Logistics",
+  "statement": "Redis is allowed only as a cache (TTL'd, rebuildable data). Never sessions, job queues, pub/sub event flows or source-of-truth state."
+ },
+ {
+  "id": "AL-19",
+  "team": "Arclight Logistics",
+  "statement": "Carrier API keys and OAuth secrets are never stored in .env files, the config repo or the mobile app bundle. They live in AWS Secrets Manager and are fetched at runtime."
+ },
+ {
+  "id": "AL-20",
+  "team": "Arclight Logistics",
+  "statement": "Shipments DB schema freeze until February 15, 2027 while the Aurora PostgreSQL 16 upgrade completes: no DDL on the shipments cluster."
+ }
+]
