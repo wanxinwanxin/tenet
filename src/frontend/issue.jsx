@@ -65,7 +65,7 @@ function VerdictCard({ v, onAck, onRestore, busy }) {
         {v.evidence?.[0] ? <Evidence snippet={v.evidence[0].snippet} /> : null}
         {ack?.reason ? <Text size="small" color="color.text.subtle">{`Reason: ${ack.reason}`}</Text> : null}
         <Inline space="space.100" alignBlock="center" shouldWrap>
-          {v.owner?.accountId ? <User accountId={v.owner.accountId} /> : null}
+          {v.ownerLabel ? <Text size="small">{`Owner: ${v.ownerLabel}`}</Text> : v.owner?.accountId ? <User accountId={v.owner.accountId} /> : null}
           {v.decidedAt ? <Text size="small" color="color.text.subtle">{`decided ${fmtDate(v.decidedAt)}`}</Text> : null}
           {src ? (
             <Link href={src} openNewTab>

@@ -19,7 +19,7 @@ test('sample pages yield the expected decisions', () => {
   const statements = recs.map((r) => r.statement);
   assert.ok(statements.includes('We will not add new Redis clusters; use Postgres advisory locks or an in-process cache.'));
   assert.ok(statements.some((s) => s.startsWith('Change freeze from')));
-  assert.equal(recs.length, 11);
+  assert.equal(recs.length, 12);
   const adr2 = recs.find((r) => r.alias === 'ADR-002');
   const adr4 = recs.find((r) => r.alias === 'ADR-004');
   assert.equal(adr2.status, 'superseded');
@@ -31,7 +31,7 @@ test('sample pages yield the expected decisions', () => {
 
 test('every sample issue gets the intended verdict', () => {
   const recs = buildSample();
-  const expected = ['conflict', 'conflict', 'conflict', 'conflict', 'conflict', 'check', 'check', 'conflict', 'check', 'aligned', 'aligned', 'aligned', null];
+  const expected = ['conflict', 'conflict', 'conflict', 'conflict', 'conflict', 'check', 'check', 'conflict', 'check', 'aligned', 'aligned', 'aligned', null, 'conflict'];
   const issues = sampleIssues(today);
   issues.forEach((iss, i) => {
     const r = evaluate({ summary: iss.summary, description: adfToText(iss.description), labels: iss.labels, dueDate: iss.dueDate }, recs, { today });

@@ -321,7 +321,9 @@ export function deriveGuard(statement, opts = {}) {
   };
   // Preferred things must be named in full ("platform flag service", not just "flag").
   const addPrefer = (raw) => {
-    for (const item of splitList(raw)) {
+    // "Postgres for every datastore and cache in the CDE": the qualifier is not a second preference.
+    const body = String(raw || '').replace(PHRASE_STOP, '');
+    for (const item of splitList(body)) {
       const toks = contentTokens(item).filter((t) => !/^[0-9.]+$/.test(t));
       if (toks.length) prefer.push({ label: item, anchors: uniq(toks), verbs: [], context: [] });
     }

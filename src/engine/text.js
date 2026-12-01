@@ -9,7 +9,7 @@ const STOPWORDS = new Set(
     'us was we were what when where which while who whom why will with would you your all any each few more most ' +
     'other some such only own same just also very should must shall may might about above after again against ' +
     'below between both during further here how once out over under until up down off via per new use using used ' +
-    'make made get got let lets want need needs please able across within without before two three four five six seven eight nine ten'
+    'make made get got let lets want need needs please able across within without before every each inside two three four five six seven eight nine ten'
   ).split(' ')
 );
 

@@ -68,38 +68,43 @@ export async function stepDecisions({ as = 'user' } = {}) {
   const base = await confluence.wikiBase();
   const existing = { ...((await store.getSettings()).sample?.pages || {}) };
   const pages = { ...existing };
-  const raws = [];
+  const reread = new Set(Object.keys(existing).filter((k) => existing[k]?.reread));
+  let createdNow = 0;
   for (const p of samplePages(day)) {
     let created = pages[p.key];
-    if (!created && !hasTime()) {
+    if (!created && createdNow > 0 && !hasTime()) {
       // Out of time: save progress; the page calls this step again to continue.
       await saveSample({ spaceKey: SAMPLE_SPACE.key, spaceId, pages });
       return { mode: 'confluence', done: false, created: Object.keys(pages).length };
     }
     if (!created) {
-      // A previous install may have left the page behind: reuse it instead of failing on the title.
-      const found = await confluence.findPageByTitle(spaceId, p.title).catch(() => null);
+      // A previous install may have left the page behind: reuse it (and read it back) instead of
+      // failing on the duplicate title.
+      const found = await confluence.findPageByTitle(spaceId, p.title, as).catch(() => null);
       if (found) {
-        created = { id: String(found.id), webui: found._links?.webui || null, title: p.title };
-        pages[p.key] = created;
-        existing[p.key] = created;
+        created = { id: String(found.id), webui: found._links?.webui || null, title: p.title, reread: true };
+        reread.add(p.key);
+      } else {
+        const res = await confluence.createPage({ spaceId, title: p.title, adfDoc: p.body, parentId: homepageId }, as);
+        created = { id: String(res.id), webui: res._links?.webui || null, title: p.title };
+        try {
+          await confluence.addLabels(created.id, p.labels, as);
+        } catch (e) {
+          console.log(`labels for ${p.title}: ${e.message}`);
+        }
       }
-    }
-    if (!created) {
-      const res = await confluence.createPage({ spaceId, title: p.title, adfDoc: p.body, parentId: homepageId }, as);
-      created = { id: String(res.id), webui: res._links?.webui || null, title: p.title };
       pages[p.key] = created;
+      createdNow += 1;
       await saveSample({ spaceKey: SAMPLE_SPACE.key, spaceId, pages });
-      try {
-        await confluence.addLabels(created.id, p.labels, as);
-      } catch (e) {
-        console.log(`labels for ${p.title}: ${e.message}`);
-      }
     }
-    // Index straight from the content we wrote (no waiting for search indexing). If the page
-    // already existed, read it back: someone may have edited the sample since.
+  }
+  // Index from the content we wrote (no waiting for search indexing); pages found from an
+  // earlier install are read back, since someone may have edited them.
+  const raws = [];
+  for (const p of samplePages(day)) {
+    const created = pages[p.key];
     let page = { id: created.id, title: p.title, createdAt: `${day}T09:00:00.000Z`, _links: { webui: created.webui }, body: { atlas_doc_format: { value: JSON.stringify(p.body) } } };
-    if (existing[p.key]) {
+    if (reread.has(p.key)) {
       try {
         page = await confluence.getPage(created.id);
       } catch (e) {
@@ -148,27 +153,35 @@ export async function stepWorkItems({ accountId, projectKey = null, as = 'user' 
 export async function stepIndex() {
   const s = (await store.getSettings()).sample || {};
   const keys = s.issueKeys || [];
-  const last = keys[keys.length - 1];
   const checked = s.checked || [];
-  if (last && !checked.length) {
-    const issue = await jira.getIssue(last);
-    const comments = await jira.getComments(last);
+  // Decisions written as comments on sample work items ("Decision: …"). Done once, then saved.
+  if (!s.harvested) {
+    const items = sampleIssues(service.today());
     const base = await jira.baseUrl();
-    await sync.upsertRaw(comments.flatMap((c) => decisionsFromJiraComment(issue, c, { baseUrl: base })));
+    for (let i = 0; i < Math.min(items.length, keys.length); i++) {
+      if (!items[i].comment) continue;
+      const issue = await jira.getIssue(keys[i]);
+      const comments = await jira.getComments(keys[i]);
+      await sync.upsertRaw(comments.flatMap((c) => decisionsFromJiraComment(issue, c, { baseUrl: base })));
+    }
+    await saveSample({ harvested: true });
   }
   const results = [...checked];
+  let doneNow = 0;
   for (const k of keys) {
     if (results.some((r) => r.key === k)) continue;
-    if (!hasTime()) {
+    // Always make progress: at least one work item per call, then stop when time runs short.
+    if (doneNow > 0 && !hasTime()) {
       await saveSample({ checked: results });
       return { results, done: false };
     }
     const ev = await service.evaluateIssue(k);
     if (ev.issue.agentHandoff) await service.ensureBrief(k, { ev });
     results.push({ key: k, summary: ev.issue.summary, counts: ev.counts, top: ev.verdicts.find((v) => !v.dismissed)?.verdict || 'clear' });
+    doneNow += 1;
   }
   await store.setMeta('lastSyncAt', new Date().toISOString());
-  await saveSample({ steps: { index: 'done' }, checked: [], seededAt: new Date().toISOString() });
+  await saveSample({ steps: { index: 'done' }, checked: [], harvested: false, seededAt: new Date().toISOString() });
   await store.logActivity({ type: 'seeded', title: `Sample team loaded: ${keys.length} work items checked` });
   return { results, done: true };
 }

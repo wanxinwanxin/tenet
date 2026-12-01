@@ -41,6 +41,7 @@ export function decisionView(d, byId = null) {
     stale: Boolean(d.reviewBy && d.reviewBy < today() && (d.status || 'active') === 'active'),
     decidedAt: d.decidedAt || null,
     owner: d.owner || null,
+    ownerLabel: d.ownerLabel || null,
     source: d.source || null,
     supersedes: (d.supersedes || []).map((id) => ({ id, title: byId?.get(id)?.title || null })),
     supersededBy: d.supersededBy ? { id: d.supersededBy, title: byId?.get(d.supersededBy)?.title || null } : null,
@@ -132,6 +133,7 @@ export async function evaluateIssue(key, { issue = null, accountId = null, persi
     v.title = d?.title || v.statement;
     v.alias = d?.alias || null;
     v.supersededBy = d?.supersededBy || null;
+    v.ownerLabel = d?.ownerLabel || null;
     if (dismissed[v.decisionId]) v.dismissed = dismissed[v.decisionId];
   }
   const summary = propertySummary(result);

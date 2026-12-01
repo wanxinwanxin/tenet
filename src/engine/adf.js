@@ -187,7 +187,7 @@ export function normaliseRef(ref) {
 
 /** Lines such as "Avoid: Redis, Memcached" / "Prefer: Postgres" / "Applies to: PAY, checkout". */
 export function parseGuardrailLines(lines) {
-  const g = { avoid: [], prefer: [], appliesTo: [], reviewBy: null, supersedes: [], requiresWhen: null, requiresMust: null };
+  const g = { avoid: [], prefer: [], appliesTo: [], reviewBy: null, supersedes: [], requiresWhen: null, requiresMust: null, owner: null };
   const list = (s) =>
     s
       .split(/\s*(?:,|;|\bor\b)\s*/i)
@@ -205,6 +205,7 @@ export function parseGuardrailLines(lines) {
     else if (/^(supersedes|replaces)$/.test(key)) g.supersedes.push(...list(val).map(normaliseRef));
     else if (/^(requires when|when)$/.test(key)) g.requiresWhen = val;
     else if (/^(requires|must)$/.test(key)) g.requiresMust = val;
+    else if (/^(owner|owned by|decision owner|approver)$/.test(key)) g.owner = val;
   }
   return g;
 }

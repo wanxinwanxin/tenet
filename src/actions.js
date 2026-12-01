@@ -69,7 +69,7 @@ const slimVerdict = (v) => ({
   evidence: (v.evidence || []).map((e) => (typeof e === 'string' ? e : e.snippet)),
   preferred: v.decision?.prefer || undefined,
   source: v.decision?.source?.url || v.source?.url || null,
-  owner: v.decision?.owner?.accountId || v.owner?.accountId || null,
+  owner: v.decision?.ownerLabel || v.ownerLabel || v.decision?.owner?.accountId || v.owner?.accountId || null,
   status: v.decision?.status || v.status,
 });
 
@@ -89,7 +89,7 @@ export const searchDecisions = wrap('search-decisions', async (p) => {
       decidedAt: d.decidedAt,
       reviewBy: d.reviewBy,
       stale: d.stale,
-      owner: d.owner?.accountId || null,
+      owner: d.ownerLabel || d.owner?.accountId || null,
       source: d.source?.url || null,
     })),
     note: results.length ? undefined : 'No recorded decision matches. If the team decides now, record it with record-decision.',
@@ -214,7 +214,7 @@ export const getDecision = wrap('get-decision', async (p, w) => {
     supersededBy: d.supersededBy,
     decidedAt: d.decidedAt,
     reviewBy: d.reviewBy,
-    owner: d.owner?.accountId || null,
+    owner: d.ownerLabel || d.owner?.accountId || null,
     source: d.source?.url || null,
     affectedWorkItems: d.impacted,
   };

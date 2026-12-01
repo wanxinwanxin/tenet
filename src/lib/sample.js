@@ -61,7 +61,7 @@ export function samplePages(today) {
         ],
         decision: 'We will not add new Redis clusters; use Postgres advisory locks or an in-process cache.',
         consequences: ['Session locks move to Postgres advisory locks.', 'Hot-path caches use an in-process LRU with a 60 s TTL.'],
-        guardrail: ['Avoid: Redis, Memcached', 'Prefer: Postgres advisory locks, in-process cache', `Review by: ${reviewDay}`],
+        guardrail: ['Avoid: Redis, Memcached', 'Prefer: Postgres advisory locks, in-process cache', `Review by: ${reviewDay}`, 'Owner: Marco Ruiz, Platform'],
       }),
     },
     {
@@ -82,6 +82,7 @@ export function samplePages(today) {
         status: 'Accepted',
         context: 'Our QSA flagged long-lived API keys on two merchant endpoints (PCI DSS requirement 8: identify and authenticate access).',
         decision: 'All new public endpoints must use OAuth 2.1 with PKCE.',
+        guardrail: ['Owner: Priya Shah, Security & Compliance'],
       }),
     },
     {
@@ -104,7 +105,7 @@ export function samplePages(today) {
         context: 'GDPR and our acquiring bank contract require EU cardholder data to stay in the EU. Our analytics stack runs in us-east-1.',
         decision: 'EU cardholder data stays in eu-west-1; do not replicate it to other regions.',
         consequences: ['Analytics on EU payments uses the aggregated, tokenised export in eu-west-1.'],
-        guardrail: ['Avoid: EU data in us-east-1, cross-region replication', 'Prefer: tokenised export'],
+        guardrail: ['Avoid: EU data in us-east-1, cross-region replication', 'Prefer: tokenised export', 'Owner: Priya Shah, Security & Compliance'],
       }),
     },
     {
@@ -115,7 +116,22 @@ export function samplePages(today) {
         status: 'Accepted',
         context: 'Settlement and ledger systems are SOX in-scope. Last year the auditor logged a deficiency for two production changes without change advisory board (CAB) approval.',
         decision: 'Production changes to settlement and ledger systems need an approved CAB ticket before release.',
-        guardrail: ['Requires when: production settlement change', 'Requires: CAB approval'],
+        guardrail: ['Requires when: production settlement change', 'Requires: CAB approval', 'Owner: Dana Okafor, Finance Systems'],
+      }),
+    },
+    {
+      key: 'adr7',
+      title: 'ADR-007: Postgres is the only datastore in the cardholder data environment',
+      labels: ['adr', 'decision', 'architecture', 'pci'],
+      body: adr({
+        status: 'Accepted',
+        context: [
+          'Every database engine inside the cardholder data environment (CDE) needs its own PCI DSS evidence: hardening standards, quarterly scans, key management and access reviews.',
+          'Our QSA scoped one engine (Aurora Postgres) last year. A second engine would double that work and reopen the assessment.',
+        ],
+        decision: 'We standardise on Postgres for every datastore and cache in the CDE.',
+        consequences: ['Caches in the CDE are in-process or Postgres tables (UNLOGGED for hot paths).', 'Anything else needs a new ADR and a PCI scoping review first.'],
+        guardrail: ['Prefer: Postgres', 'Owner: Priya Shah, Security & Compliance'],
       }),
     },
     {
@@ -174,6 +190,7 @@ export function sampleIssues(today) {
       description: d('Soft declines from the acquirer are retried immediately and amplify outages.'),
       comment: 'Decision: Payment retries use exponential backoff with jitter, at most 5 attempts.',
     },
+    { summary: 'Add a MongoDB cache for card-token lookups in payments-api', labels: ['performance', 'agent-ready'], description: d('Token lookups hit the vault on every authorisation. Put a MongoDB cache in front of them, inside the CDE, so p95 drops under 50 ms.') },
   ];
 }
 

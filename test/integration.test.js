@@ -29,15 +29,15 @@ async function seedAll() {
 test('sample team seeds Confluence + Jira and flags the right work items', async () => {
   const { a, b, c } = await seedAll();
   assert.equal(a.mode, 'confluence');
-  assert.equal(a.decisions, 11);
-  assert.equal(b.issueKeys.length, 13);
-  assert.equal(site.pages.size, 10); // 9 sample pages + space home
+  assert.equal(a.decisions, 12);
+  assert.equal(b.issueKeys.length, 14);
+  assert.equal(site.pages.size, 11); // 10 sample pages + space home
   const tops = Object.fromEntries(c.results.map((r) => [r.key, r.top]));
   assert.equal(tops['KPAY-2'], 'conflict');
   assert.equal(tops['KPAY-7'], 'check');
   assert.equal(tops['KPAY-10'], 'aligned');
   const decisions = await storeMod.listDecisions({ fresh: true });
-  assert.equal(decisions.length, 12, 'eleven Confluence decisions + one from a Jira comment');
+  assert.equal(decisions.length, 13, 'twelve Confluence decisions + one from a Jira comment');
   assert.ok(decisions.some((d) => d.source.type === 'jira' && /exponential backoff/.test(d.statement)));
   assert.equal(site.issues.get('KPAY-2').properties.tenet.conflictCount, 1);
 });
@@ -45,8 +45,8 @@ test('sample team seeds Confluence + Jira and flags the right work items', async
 test('seeding twice does not duplicate anything', async () => {
   await seedAll();
   await seedAll();
-  assert.equal(site.issues.size, 13);
-  assert.equal((await storeMod.listDecisions({ fresh: true })).length, 12);
+  assert.equal(site.issues.size, 14);
+  assert.equal((await storeMod.listDecisions({ fresh: true })).length, 13);
 });
 
 test('without Confluence the sample decisions are stored directly', async () => {
@@ -61,7 +61,7 @@ test('conflicts list, overview and decision detail', async () => {
   const rows = await service.conflicts({});
   assert.ok(rows.length >= 8);
   const ov = await service.overview();
-  assert.equal(ov.workItems.conflicts, 6);
+  assert.equal(ov.workItems.conflicts, 7);
   assert.equal(ov.workItems.checks, 3);
   assert.equal(ov.decisions.superseded, 1);
   const all = await storeMod.listDecisions();
@@ -172,10 +172,10 @@ test('seeding resumes across short invocations (function time limit)', async () 
   const b = await run(seed.stepWorkItems, { accountId: site.me });
   const c = await run(seed.stepIndex);
   assert.ok(a.calls + b.calls + c.calls > 3, 'expected batching');
-  assert.equal(site.issues.size, 13);
-  assert.equal(c.out.results.length, 13);
+  assert.equal(site.issues.size, 14);
+  assert.equal(c.out.results.length, 14);
   assert.equal(c.out.results.find((r) => r.key === 'KPAY-1').top, 'conflict');
-  assert.equal((await storeMod.listDecisions({ fresh: true })).length, 12);
+  assert.equal((await storeMod.listDecisions({ fresh: true })).length, 13);
 });
 
 // ---- Regression tests for the review findings ------------------------------------------
@@ -279,7 +279,7 @@ test('re-seeding after storage was wiped reuses the existing sample space', asyn
   const a = await seed.stepDecisions();
   assert.equal(a.mode, 'confluence');
   assert.equal(site.pages.size, pagesBefore);
-  assert.equal((await storeMod.listDecisions({ fresh: true })).length, 11);
+  assert.equal((await storeMod.listDecisions({ fresh: true })).length, 12);
 });
 
 // ---- Agent handoff: brief, acknowledgements, receipts --------------------------------------
