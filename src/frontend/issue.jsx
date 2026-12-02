@@ -28,7 +28,7 @@ import ForgeReconciler, {
   useProductContext,
 } from '@forge/react';
 import { rovo, router } from '@forge/bridge';
-import { call, Card, Evidence, NearMisses, Row, VerdictLozenge, fmtDate, appPath, AGENT } from './shared.jsx';
+import { call, Card, Evidence, NearMisses, Row, VerdictLozenge, fmtDate, appPath, AGENT, RULE_FROM } from './shared.jsx';
 
 function Summary({ counts, total }) {
   if (!counts) return null;
@@ -63,6 +63,11 @@ function VerdictCard({ v, onAck, onRestore, busy }) {
           </Text>
         ))}
         {v.evidence?.[0] ? <Evidence snippet={v.evidence[0].snippet} /> : null}
+        {v.ruleFrom === 'rovo' || v.ruleFrom === 'agent' ? (
+          <Text size="small" color="color.text.subtle">
+            {RULE_FROM[v.ruleFrom]}
+          </Text>
+        ) : null}
         {ack?.reason ? <Text size="small" color="color.text.subtle">{`Reason: ${ack.reason}`}</Text> : null}
         <Inline space="space.100" alignBlock="center" shouldWrap>
           {v.ownerLabel ? <Text size="small">{`Owner: ${v.ownerLabel}`}</Text> : v.owner?.accountId ? <User accountId={v.owner.accountId} /> : null}

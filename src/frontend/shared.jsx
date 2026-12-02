@@ -116,6 +116,25 @@ export function appPath(localId) {
 
 export const AGENT = { type: 'forge', agentKey: 'tenet-agent', agentName: 'Tenet' };
 
+/** Where a decision's rule came from (service.ruleFrom), as shown next to it. */
+export const RULE_FROM = {
+  rovo: "Rule from Rovo's reading of the decision",
+  agent: "Rule from a coding agent's reading of the decision",
+  person: 'Rule set by a person in Tenet',
+  page: "Rule from the decision page's Guardrail section",
+  wording: "Rule read from the decision's wording",
+};
+
+/** Prompt for the Tenet agent to read decisions and propose their rules (saved only on confirmation). */
+export function readWithRovoPrompt(ids) {
+  const list = [].concat(ids).filter(Boolean);
+  return (
+    `Read ${list.length === 1 ? `decision ${list[0]}` : `decisions ${list.join(', ')}`} with get-decision. ` +
+    'For each, propose the rule Tenet should enforce: what it rules out (avoid), what it prefers (prefer), and any requirement (requiresWhen / requiresMust). ' +
+    'Include the words people would use in tickets: synonyms, product names and abbreviations. Show me the proposal, and after I confirm, save each with update-guardrail.'
+  );
+}
+
 /**
  * "Closest decisions, not flagged" with a "This should conflict" control: a miss is never a
  * blank screen, and one click teaches Tenet the team's wording.

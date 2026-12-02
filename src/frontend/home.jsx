@@ -38,7 +38,7 @@ import ForgeReconciler, {
   useProductContext,
 } from '@forge/react';
 import { rovo } from '@forge/bridge';
-import { call, Card, Evidence, NearMisses, Row, StatusLozenge, VerdictLozenge, fmtDate, tileStyle, AGENT } from './shared.jsx';
+import { call, Card, Evidence, NearMisses, Row, StatusLozenge, VerdictLozenge, fmtDate, tileStyle, AGENT, RULE_FROM, readWithRovoPrompt } from './shared.jsx';
 
 // ---------------------------------------------------------------- Overview
 
@@ -328,7 +328,23 @@ function DecisionModal({ id, onClose, onChanged, siteUrl }) {
             {d.supersedes?.length ? <Text>{`Supersedes ${d.supersedes.map((s) => `${s.id} (${s.title || ''})`).join(', ')}`}</Text> : null}
             <Stack space="space.100">
               <Heading size="xsmall">Guardrail</Heading>
-              <Text>{d.guardrail || 'None derived. Add what it rules out or prefers below.'}</Text>
+              {d.guardrail ? (
+                <Stack space="space.025">
+                  <Text>{d.guardrail}</Text>
+                  <Text size="small" color="color.text.subtle">
+                    {RULE_FROM[d.ruleFrom] || ''}
+                  </Text>
+                </Stack>
+              ) : (
+                <SectionMessage appearance="warning" title="Tenet could not read a rule from this wording">
+                  <Text>Tenet will not flag work against it until it has one. Ask Rovo to read it (you confirm before anything is saved), or add what it rules out or prefers below.</Text>
+                </SectionMessage>
+              )}
+              <Inline space="space.100">
+                <Button spacing="compact" onClick={() => rovo.open({ ...AGENT, prompt: readWithRovoPrompt(d.id) })}>
+                  {d.guardrail ? 'Ask Rovo to widen this rule' : 'Ask Rovo to read it'}
+                </Button>
+              </Inline>
               <Inline space="space.100" grow="fill">
                 <Stack space="space.050">
                   <Label labelFor="avoid">Rules out</Label>
@@ -408,6 +424,7 @@ function Decisions({ siteUrl }) {
       { key: 'open', content: '', width: 4 },
     ],
   };
+  const noRule = (rows || []).filter((d) => !d.guardrail && d.status === 'active' && d.kind !== 'freeze');
   const tableRows = (rows || []).map((d) => ({
     key: d.id,
     cells: [
@@ -429,7 +446,17 @@ function Decisions({ siteUrl }) {
           </Stack>
         ),
       },
-      { key: 'guard', content: <Text size="small">{d.guardrail || '—'}</Text> },
+      {
+        key: 'guard',
+        content: d.guardrail ? (
+          <Stack space="space.025">
+            <Text size="small">{d.guardrail}</Text>
+            {d.ruleFrom === 'rovo' ? <Lozenge appearance="new">Rovo's reading</Lozenge> : null}
+          </Stack>
+        ) : (
+          <Lozenge appearance="moved">No rule yet</Lozenge>
+        ),
+      },
       { key: d.status, content: <StatusLozenge status={d.status} /> },
       { key: d.decidedAt || '', content: <Text size="small">{fmtDate(d.decidedAt)}</Text> },
       {
@@ -453,6 +480,16 @@ function Decisions({ siteUrl }) {
       {error ? (
         <SectionMessage appearance="error">
           <Text>{error}</Text>
+        </SectionMessage>
+      ) : null}
+      {noRule.length ? (
+        <SectionMessage appearance="warning" title={`${noRule.length} active decision${noRule.length > 1 ? 's have' : ' has'} no rule Tenet can check`}>
+          <Text>Tenet reads rules from wording like “We will not…” or “Avoid: / Prefer:” lines. Rovo can read the rest; you confirm before anything is saved, and its rules are labelled as Rovo's reading.</Text>
+          <Inline space="space.100">
+            <Button spacing="compact" onClick={() => rovo.open({ ...AGENT, prompt: readWithRovoPrompt(noRule.slice(0, 10).map((d) => d.id)) })}>
+              Ask Rovo to read them
+            </Button>
+          </Inline>
         </SectionMessage>
       ) : null}
       <DynamicTable
@@ -636,6 +673,22 @@ function TryOwn() {
               ))}
             </Row>
           ))}
+          {res.interpreted.some((d) => d.noRule) || !res.verdicts.some((v) => v.verdict === 'conflict' || v.verdict === 'check') ? (
+            <Inline space="space.100" alignBlock="center">
+              <Button
+                spacing="compact"
+                onClick={() =>
+                  rovo.open({
+                    ...AGENT,
+                    prompt: `Second opinion, nothing to save. Decisions:\n${decisions}\n\nWork item or plan:\n${work}\n\nDoes the work break any of these decisions? Answer per decision, quoting the words that matter. Tenet's own literal check found ${res.verdicts.filter((v) => v.verdict === 'conflict').length} conflict(s).`,
+                  })
+                }
+              >
+                Ask Rovo for a second opinion
+              </Button>
+              <Text size="small" color="color.text.subtle">Uses your site's Rovo. Tenet's own checks are literal.</Text>
+            </Inline>
+          ) : null}
           <Heading size="xsmall">Verdicts</Heading>
           {res.verdicts.length ? (
             res.verdicts.map((v) => (

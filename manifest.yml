@@ -279,7 +279,7 @@ modules:
       name: Update a decision's guardrail
       function: act-update-guardrail
       actionVerb: UPDATE
-      description: 'Correct how Tenet enforces a decision: what it rules out or prefers, a requirement, where it applies, or its status. Use when a verdict was wrong. Call only after the user confirms.'
+      description: 'Set how Tenet enforces a decision: what it rules out or prefers, a requirement, where it applies, or its status. Use when a verdict was wrong or to save your reading of a decision that has no rule. Call only after the user confirms.'
       inputs:
         decisionId:
           title: Decision id

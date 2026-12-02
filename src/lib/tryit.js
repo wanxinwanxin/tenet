@@ -37,7 +37,7 @@ export function tryOwn({ decisions = '', work = '', dueDate = null, index = [], 
     : [];
   return {
     nearest: near,
-    interpreted: pasted.map((d) => ({ id: d.id, statement: d.statement, kind: d.guard.kind, aliases: d.aliases, guardrail: describeGuard(d.guard) || 'No rule recognised (add “Avoid:” / “Prefer:” lines to an ADR, or phrase it as “We will not …”).' })),
+    interpreted: pasted.map((d) => ({ id: d.id, statement: d.statement, kind: d.guard.kind, aliases: d.aliases, noRule: !describeGuard(d.guard), guardrail: describeGuard(d.guard) || 'No rule recognised (add “Avoid:” / “Prefer:” lines to an ADR, or phrase it as “We will not …”).' })),
     counts: result.counts,
     verdicts: result.verdicts.map((v) => ({
       decisionId: v.decisionId,

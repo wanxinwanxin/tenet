@@ -233,10 +233,10 @@ export const updateGuardrail = wrap('update-guardrail', async (p, w) => {
       replace: p.replace,
       status: p.status,
     },
-    { accountId: w.accountId, via: 'Rovo' }
+    { accountId: w.accountId, via: w.via === 'MCP' ? 'MCP' : 'Rovo' }
   );
   await store.setMeta('decisionsChangedAt', new Date().toISOString());
-  return { updated: view.id, guardrail: view.guardrail, status: view.status };
+  return { updated: view.id, guardrail: view.guardrail, ruleFrom: view.ruleFrom, status: view.status };
 });
 
 export const addAlias = wrap('add-alias', async (p, w) => {

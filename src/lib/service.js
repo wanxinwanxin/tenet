@@ -24,6 +24,20 @@ const csv = (s) =>
 
 // ---------- Presentation helpers ----------------------------------------------------------
 
+/**
+ * Where a decision's rule comes from: 'rovo' (Rovo's reading, saved through the Tenet agent),
+ * 'person' (edited in Tenet), 'page' (a Guardrail section), 'wording' (parsed from the statement),
+ * or null when Tenet recognised no rule at all.
+ */
+export function ruleFrom(d) {
+  if (!describeGuard(d?.guard)) return null;
+  const by = d.manualGuard?.by?.via;
+  if (by === 'Rovo' || by === 'MCP') return by === 'Rovo' ? 'rovo' : 'agent';
+  if (d.manualGuard && (d.manualGuard.avoid?.length || d.manualGuard.prefer?.length || d.manualGuard.requires)) return 'person';
+  if (d.sourceGuard) return 'page';
+  return 'wording';
+}
+
 export function decisionView(d, byId = null) {
   return {
     id: d.id,
@@ -34,6 +48,7 @@ export function decisionView(d, byId = null) {
     status: d.status || 'active',
     kind: d.guard?.kind || 'note',
     guardrail: describeGuard(d.guard),
+    ruleFrom: ruleFrom(d),
     avoid: (d.guard?.avoid || []).filter((t) => !t.any).map((t) => t.label),
     prefer: (d.guard?.prefer || []).map((t) => t.label),
     requires: d.guard?.requires?.label || null,
@@ -135,6 +150,7 @@ export async function evaluateIssue(key, { issue = null, accountId = null, persi
     v.alias = d?.alias || null;
     v.supersededBy = d?.supersededBy || null;
     v.ownerLabel = d?.ownerLabel || null;
+    v.ruleFrom = d ? ruleFrom(d) : null;
     if (dismissed[v.decisionId]) v.dismissed = dismissed[v.decisionId];
   }
   const summary = propertySummary(result);
@@ -396,6 +412,8 @@ export async function updateGuardrail(id, input, { accountId = null, via = 'Tene
   if (input.prefer !== undefined) mg.prefer = csv(input.prefer);
   if (input.requiresWhen && input.requiresMust) mg.requires = { when: input.requiresWhen, must: input.requiresMust };
   if (input.replace !== undefined) mg.replace = Boolean(input.replace);
+  // Who supplied the rule: a person in Tenet, or Rovo's reading of the decision (labelled as such).
+  if (input.avoid !== undefined || input.prefer !== undefined || input.requiresWhen) mg.by = { via, accountId, at: new Date().toISOString() };
   d.manualGuard = mg;
   d.manual = { ...(d.manual || {}) };
   if (input.appliesTo !== undefined) d.manual.scope = scopeFrom(csv(input.appliesTo));
