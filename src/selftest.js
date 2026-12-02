@@ -1,14 +1,15 @@
 // Development-only diagnostics, reachable through a web trigger URL. Returns 404 in any
 // environment other than development. Not in manifest.yml (the production manifest): only
 // scripts/deploy-dev.sh adds its web trigger, for development deploys.
-import { getAppContext } from '@forge/api';
+import api, { getAppContext, route } from '@forge/api';
 import * as confluence from './lib/confluence.js';
 import * as jira from './lib/jira.js';
 import * as store from './lib/store.js';
 import * as seed from './lib/seed.js';
 import * as service from './lib/service.js';
 import * as sync from './lib/sync.js';
-import { reviewGate } from './triggers.js';
+import { reviewGate, onIssueEvent } from './triggers.js';
+import { adf, adfToText } from './engine/adf.js';
 import { samplePages } from './lib/sample.js';
 
 const json = (statusCode, body) => ({ statusCode, headers: { 'Content-Type': ['application/json'] }, body: JSON.stringify(body, null, 1) });
@@ -124,6 +125,45 @@ export async function selftest(request) {
       case 'brief':
         out = await service.ensureBrief?.(q.key, { force: true });
         break;
+      case 'assignees': {
+        // Who Jira offers as assignees in a project (agent accounts included?), and their account types.
+        const res = await api.asApp().requestJira(route`/rest/api/3/user/assignable/search?project=${q.project || 'KPAY'}&maxResults=100`, { headers: { Accept: 'application/json' } });
+        const r = await res.json();
+        out = Array.isArray(r) ? r.map((u) => ({ name: u.displayName, type: u.accountType, active: u.active })) : { status: res.status, r };
+        break;
+      }
+      case 'assign-review': {
+        // "Assign to Tenet" against real Jira, on a throwaway work item that is deleted afterwards
+        // (keep=1 keeps it). An assignment made by the app itself is filtered out of its own
+        // product events (ignoreSelf), so the trigger handler is called directly with the event a
+        // person's assignment would produce.
+        const pk = q.project || 'KPAY';
+        const self = await service.appAccountId();
+        const created = await jira.createIssue({
+          projectKey: pk,
+          issueTypeId: (await jira.pickIssueType(pk))?.id,
+          summary: q.summary || 'Tenet selftest: store the full card number in the refund audit log',
+          description: adf.doc([adf.p('Throwaway work item for the assign-to-Tenet selftest.')]),
+          labels: ['tenet-selftest'],
+        });
+        const key = created.key;
+        let assigned = null;
+        try {
+          await jira.assign(key, self, 'app');
+          assigned = (await jira.getIssue(key)).fields.assignee?.displayName || null;
+        } catch (e) {
+          assigned = `refused: ${e.message}`;
+        }
+        await onIssueEvent({ issue: { key }, atlassianId: null, changelog: { items: [{ field: 'assignee', fieldId: 'assignee', from: null, to: self }] } });
+        const after = await jira.getIssue(key);
+        const last = (await jira.getComments(key))[0]; // newest first
+        out = { key, tenetAssignable: assigned, assigneeAfter: after.fields.assignee?.displayName || null, reply: adfToText(last?.body).slice(0, 600), receipts: await store.getReceipts(key) };
+        if (q.keep !== '1') {
+          const del = await api.asApp().requestJira(route`/rest/api/3/issue/${key}`, { method: 'DELETE' });
+          out.deleted = del.status;
+        }
+        break;
+      }
       default:
         out = { steps: ['probe', 'seed-decisions', 'seed-work&account=', 'seed-index', 'evaluate&key=', 'jql&jql=', 'decisions', 'sync'] };
     }
