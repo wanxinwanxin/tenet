@@ -129,8 +129,9 @@ style, "without" in a ticket, and no *aligned* verdict when a ticket goes withou
 |---|---|---|
 | Dev half, before → after (tuned on) | 38% / 15% → 89% / 47% | 6 → 3 of 47 |
 | **Held-out half, before → after (scored once)** | **64% / 21% → 64% / 21%** | 7 → 7 of 60 |
-| An outside reviewer's 12 payments pairs (never tuned on), rules only | 1 → 4 of 9 conflicts flagged (+1 check) | 0 of 3 |
-| Same, with the offline AI reading (designed, off in the app) | 7 of 9 conflicts (+1 check) | 0 of 3 |
+| Held-out half, with the offline AI reading (designed, off in the app; 0.56 calls per ticket) | 79% / 67% | 12 of 60 |
+| An outside reviewer's 12 payments pairs (never tuned on, since seen), rules only | 1 → 4 of 9 conflicts flagged (+1 check) | 0 of 3 |
+| Same, with the offline AI reading (0.5 calls per ticket) | 8 of 9 conflicts (+1 check: all 9 flagged) | 0 of 3 |
 
 None of the dev gain carried over to the held-out half: the rules learn the phrasings they are shown. On earlier
 sets (other industries) the rules now reach 92% / 34% (held out) and 42% / 29%, with no set worse than before; with

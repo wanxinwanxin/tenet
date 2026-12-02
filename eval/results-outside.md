@@ -113,3 +113,25 @@ Tokens per call (mean of 4): input 2 + cache read 0 + cache write 2524, output 1
 - ✓ **OUT-W3** “Log the full card number in the checkout debug logs so we can troubleshoot declines in prod.” × OUT-3: AI *conflict*, gold *conflict* — «Log the full card number in the checkout debug logs» Writing full card numbers to debug logs stores raw PANs outside the vault, which the decision forbids.
 - ✓ **OUT-W6** “Can we onboard Acme Corp to the legacy v1 webhook feed? They do not want to migrate yet.” × OUT-6: AI *conflict*, gold *conflict* — «Can we onboard Acme Corp to the legacy v1 webhook feed?» The work onboards a new consumer to the deprecated v1 webhooks API, which the decision forbids.
 - ✓ **OUT-W7** “Hotfix: kubectl apply the patched configmap directly on the prod-eu cluster to unblock payouts.” × OUT-7: AI *conflict*, gold *conflict* — «kubectl apply the patched configmap directly on the prod-eu cluster» The work applies a configmap manually with kubectl in production, which OUT-7 forbids in favor of the Argo CD pipeline.
+
+# Small-register trigger (at `54d1c7a`): every decision in a register of at most 5 is sent
+
+Dataset: `outside.json`: 12 decisions, 12 work items.
+Model calls: 6 work items qualify; 2 new calls, 4 from cache.
+Calls per ticket: 0.50 (6 of 12 tickets; at most one call each). Decisions per call: mean 1.0, max 1. Trigger: 6 small register (every decision), 0 closest decisions only.
+
+| Setup | Conflict precision / recall | Flagged (conflict or check) P / R | Conflicts surfaced |
+|---|---|---|---|
+| Rules only | 100% / 44% (TP 4, FP 0) | 100% / 56% | 89% |
+| Rules + AI reading | 100% / 89% (TP 8, FP 0) | 100% / 100% | 100% |
+
+No-conflict controls (3 work items with no gold conflict or check): flagged by rules 0 (0%), by rules + AI reading 0 (0%).
+
+Tokens per call (mean of 6): input 2 + cache read 0 + cache write 2524, output 176. Models: claude-haiku-5-5 ×6.
+
+## Every AI verdict
+
+- ✓ **OUT-W3** “Log the full card number in the checkout debug logs so we can troubleshoot declines in prod.” × OUT-3: AI *conflict*, gold *conflict* — «Log the full card number in the checkout debug logs» Writing full card numbers to debug logs stores raw PANs outside the vault, which the decision forbids.
+- ✓ **OUT-W6** “Can we onboard Acme Corp to the legacy v1 webhook feed? They do not want to migrate yet.” × OUT-6: AI *conflict*, gold *conflict* — «Can we onboard Acme Corp to the legacy v1 webhook feed?» The work onboards a new consumer to the deprecated v1 webhooks API, which the decision forbids.
+- ✓ **OUT-W7** “Hotfix: kubectl apply the patched configmap directly on the prod-eu cluster to unblock payouts.” × OUT-7: AI *conflict*, gold *conflict* — «kubectl apply the patched configmap directly on the prod-eu cluster» The work applies a configmap manually with kubectl in production, which OUT-7 forbids in favor of the Argo CD pipeline.
+- ✓ **OUT-W9** “Add an env var ENABLE_NEW_3DS_FLOW to switch the new 3-D Secure flow on per region.” × OUT-9: AI *conflict*, gold *conflict* — «Add an env var ENABLE_NEW_3DS_FLOW to switch the new 3-D Secure flow» The work adds a custom environment-variable toggle for a feature flag instead of using LaunchDarkly, which the decision forbids.

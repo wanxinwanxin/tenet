@@ -116,7 +116,36 @@ and [`-pooled`](results-ai-reading-test-pooled.md).
 - Caveat: Claude Code adds its own context (~2,160 tokens per call) around the app's prompt, and may not use the
   same effort setting as a plain Forge LLM call, so a Forge call could score somewhat differently.
 
-## An outside set, untuned (2026-12-02)
+### Which decisions are sent: small registers and Try your own (2026-12-02)
+
+On the outside set below, 3 conflicts never reached the model: no decision shared a topic word with the ticket
+("log the full card number" vs "no raw PANs"). The trigger is now (`54d1c7a`, still off):
+- a register where **at most 5 decisions apply** to the work: every one of them, in one call;
+- **Try your own:** every pasted decision, at most 10, in one call;
+- a larger register: the closest decisions only (at most 3), as before.
+
+Calls are still one per ticket the rules are silent on, at most, and the per-site caps are unchanged (100 a day,
+500 in total). Measured offline as above (Haiku through `claude -p`):
+
+| Set | Calls per ticket | Decisions per call | Conflict P / R, rules → + AI | No-conflict tickets flagged, rules → + AI |
+|---|---|---|---|---|
+| Outside set (12 one-decision registers; **seen**, see below) | 0.50 (6 of 12) | 1.0 | 100% / 44% → **100% / 89%** (9 of 9 flagged with the check) | 0 → **0 of 3** |
+| Blind payments, held-out half (10 decisions per team: closest only) | 0.56 (57 of 102) | 1.4 (max 3) | 64% / 21% → **79% / 67%** | 7 → **12 of 60** |
+| Same half, every decision sent (comparison only) | 0.76 (78 of 102) | 9.9 | 64% / 21% → 82% / 85% | 7 → 26 of 60 |
+
+- The small-register trigger reaches the conflicts that share no word with their decision: on the outside set all
+  9 conflicts are now flagged (8 conflicts and 1 check), and none of the 3 non-conflicts.
+- At 10 decisions, sending everything finds more (85% recall) but flags 43% of the tickets with no conflict and
+  triples the output (945 tokens per call against 299). That is why larger registers keep the closeness filter.
+- Most of the AI's 5 extra false alarms on the held-out half are *check* verdicts on one broad requirement ("every
+  production change to ledger or payouts needs a second engineer's approved PR"); every AI verdict is listed in
+  [`results-ai-reading-blind-test.md`](results-ai-reading-blind-test.md) (and
+  [`-every`](results-ai-reading-blind-test-every.md)).
+- Tokens: the app's prompt is about 400–600 input tokens plus the decisions; Claude Code adds its own ~2,100 around
+  it in these runs. Output averaged 299 tokens per call with the closest decisions and 176 for one decision,
+  including the model's thinking.
+
+## An outside set, untuned but seen (2026-12-02)
 
 [`outside.json`](outside.json): 12 decision/ticket pairs in payments-team wording (9 conflicts, 3 not), written by an
 outside reviewer (an AI agent) before it saw Tenet's sample data, README, tests or eval. Each pair is checked on its
