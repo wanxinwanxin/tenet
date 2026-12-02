@@ -807,6 +807,16 @@ export async function installPack(packKey, { spaceKey = null, accountId = null, 
       manual: { rationale: it.why },
     };
   });
+  // Re-installing refreshes the pack's own rules, but never one a person has edited since.
+  const existing = new Map((await store.listDecisions({ fresh: true })).filter((d) => d.sourceKey).map((d) => [d.sourceKey, d]));
+  for (const raw of raws) {
+    const d = existing.get(raw.sourceKey);
+    if (d && d.manualGuard?.by?.via === 'Tenet starter pack' && JSON.stringify({ ...d.manualGuard, by: null }) !== JSON.stringify({ ...raw.manualGuard, by: null })) {
+      d.manualGuard = raw.manualGuard;
+      d.guard = deriveGuard(d.statement, { refDate: d.decidedAt, explicit: mergeExplicit(d.sourceGuard, d.manualGuard) });
+      await store.saveDecision(d);
+    }
+  }
   const touched = await sync.upsertRaw(raws);
   await store.setMeta(`pack:${pack.key}`, { installedAt: new Date().toISOString(), by: accountId, pageId: page?.id || null });
   await store.logActivity({ type: 'pack', title: pack.title, via: 'Tenet', by: accountId });

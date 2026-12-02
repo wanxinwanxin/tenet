@@ -21,7 +21,7 @@ export const PAYMENTS_PACK = {
       statement: 'Never log cardholder data: no card numbers (PAN), CVV or full card payloads in logs, traces, error reports or analytics events.',
       why: 'Logs, traces and error trackers are copied widely and kept for months; card data in them pulls every downstream system into PCI DSS scope.',
       avoid: ['cardholder data', 'card number', 'PAN', 'CVV', 'CVC', 'card payload', 'full request body', 'track data'],
-      prefer: ['masked PAN (last four digits)', 'token'],
+      prefer: ['masked PAN (last four digits)'],
     },
     {
       key: 'no-sad-after-auth',
@@ -34,7 +34,7 @@ export const PAYMENTS_PACK = {
       statement: 'Services must never store raw card numbers; store the token from the tokenisation vault instead.',
       why: 'Every database that holds raw card numbers is in PCI DSS scope; tokens keep it out.',
       avoid: ['raw card number', 'card number', 'full card number', 'PAN', 'primary account number'],
-      prefer: ['tokenisation vault', 'token'],
+      prefer: ['tokenisation vault'],
     },
     {
       key: 'chd-stays-in-cde',
@@ -70,8 +70,9 @@ export const PAYMENTS_PACK = {
       key: 'no-secrets-in-code',
       statement: 'Never put secrets in source code, config files, tickets or chat; use the secrets manager.',
       why: 'Secrets in repositories and tickets are copied, cached and rarely rotated.',
+      // No "prefer: secrets manager": a preferred secret store would make every other "vault"
+      // (the card vault) look like a rival secret store.
       avoid: ['API key', 'password', 'private key', 'access token', 'connection string', 'client secret'],
-      prefer: ['secrets manager'],
     },
     {
       key: 'no-shared-accounts',

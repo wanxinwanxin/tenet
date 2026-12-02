@@ -93,6 +93,24 @@ export async function selftest(request) {
       case 'pack':
         out = await service.installPack(q.key || 'payments-change-control', { spaceKey: q.space || null, accountId: q.account || null, as: 'app' });
         break;
+      case 'unpack': {
+        // Take the starter pack off the demo site again: trash its page; the sync retires its decisions.
+        const meta = await store.getMeta(`pack:${q.key || 'payments-change-control'}`);
+        if (meta?.pageId) await confluence.deletePage(meta.pageId);
+        await store.setMeta(`pack:${q.key || 'payments-change-control'}`, null);
+        let retired = 0;
+        for (const d of await store.listDecisions({ fresh: true })) {
+          if (meta?.pageId && d.source?.pageId === String(meta.pageId) && d.status !== 'retired') {
+            d.status = 'retired';
+            d.retiredReason = 'Starter guardrails removed from the demo site';
+            await store.saveDecision(d);
+            retired += 1;
+          }
+        }
+        await store.setMeta('decisionsChangedAt', new Date().toISOString());
+        out = { trashed: meta?.pageId || null, retired, recheck: await service.recheckOpenWork({ max: 100 }) };
+        break;
+      }
       case 'check':
         out = (await service.checkPlan(q.text || '')).verdicts.filter((v) => v.verdict !== 'related').map((v) => ({ id: v.decisionId, verdict: v.verdict, reason: v.reasons[0] }));
         break;
