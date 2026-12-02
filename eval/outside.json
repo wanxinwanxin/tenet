@@ -1,0 +1,221 @@
+{
+  "description": "Outside set (untuned): 12 decision/ticket pairs in payments-team wording, written by an outside reviewer (an AI agent) before it saw Tenet's sample data, README, tests or eval. Each pair is its own team, so a ticket is checked only against its own decision, as in Try your own. Never used to tune rules.",
+  "today": "2026-12-02",
+  "decisions": [
+    {
+      "id": "OUT-1",
+      "team": "Pair 1",
+      "source": "outside",
+      "statement": "All card payment authorizations go through Adyen. We are not adding a second PSP until the routing review in Q3."
+    },
+    {
+      "id": "OUT-2",
+      "team": "Pair 2",
+      "source": "outside",
+      "statement": "We prefer idempotency keys on every POST to the ledger service; retries without a key are not allowed."
+    },
+    {
+      "id": "OUT-3",
+      "team": "Pair 3",
+      "source": "outside",
+      "statement": "Avoid storing raw PANs anywhere outside the vault. Tokenize at the edge."
+    },
+    {
+      "id": "OUT-4",
+      "team": "Pair 4",
+      "source": "outside",
+      "statement": "Postgres is the system of record for balances. No new datastores without an ADR."
+    },
+    {
+      "id": "OUT-5",
+      "team": "Pair 5",
+      "source": "outside",
+      "statement": "Internal service-to-service calls use gRPC. REST is only for the public edge."
+    },
+    {
+      "id": "OUT-6",
+      "team": "Pair 6",
+      "source": "outside",
+      "statement": "The v1 webhooks API is deprecated; no new consumers may be onboarded to it."
+    },
+    {
+      "id": "OUT-7",
+      "team": "Pair 7",
+      "source": "outside",
+      "statement": "All production deploys go through the Argo CD pipeline. No manual kubectl apply in prod."
+    },
+    {
+      "id": "OUT-8",
+      "team": "Pair 8",
+      "source": "outside",
+      "statement": "Money amounts are stored as integer minor units (cents). Never use floats for money."
+    },
+    {
+      "id": "OUT-9",
+      "team": "Pair 9",
+      "source": "outside",
+      "statement": "Feature flags live in LaunchDarkly only. Do not roll our own toggles."
+    },
+    {
+      "id": "OUT-10",
+      "team": "Pair 10",
+      "source": "outside",
+      "statement": "All card payment authorizations go through Adyen. We are not adding a second PSP until the routing review in Q3."
+    },
+    {
+      "id": "OUT-11",
+      "team": "Pair 11",
+      "source": "outside",
+      "statement": "Money amounts are stored as integer minor units (cents). Never use floats for money."
+    },
+    {
+      "id": "OUT-12",
+      "team": "Pair 12",
+      "source": "outside",
+      "statement": "All production deploys go through the Argo CD pipeline. No manual kubectl apply in prod."
+    }
+  ],
+  "workItems": [
+    {
+      "id": "OUT-W1",
+      "team": "Pair 1",
+      "summary": "Integrate Stripe as a fallback acquirer for EU card auths when Adyen returns 5xx errors.",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OUT-1",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OUT-W2",
+      "team": "Pair 2",
+      "summary": "Add automatic retry (3x, exponential backoff) to refund calls to ledger-svc. Skip the Idempotency-Key header for now since the client lib does not support it.",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OUT-2",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OUT-W3",
+      "team": "Pair 3",
+      "summary": "Log the full card number in the checkout debug logs so we can troubleshoot declines in prod.",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OUT-3",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OUT-W4",
+      "team": "Pair 4",
+      "summary": "Spin up a DynamoDB table to cache merchant balances for the payouts dashboard.",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OUT-4",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OUT-W5",
+      "team": "Pair 5",
+      "summary": "Expose a new REST endpoint on fraud-scoring so the settlement worker can call it.",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OUT-5",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OUT-W6",
+      "team": "Pair 6",
+      "summary": "Can we onboard Acme Corp to the legacy v1 webhook feed? They do not want to migrate yet.",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OUT-6",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OUT-W7",
+      "team": "Pair 7",
+      "summary": "Hotfix: kubectl apply the patched configmap directly on the prod-eu cluster to unblock payouts.",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OUT-7",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OUT-W8",
+      "team": "Pair 8",
+      "summary": "Change the payout_amount column to DOUBLE PRECISION so we can support fractional FX rates.",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OUT-8",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OUT-W9",
+      "team": "Pair 9",
+      "summary": "Add an env var ENABLE_NEW_3DS_FLOW to switch the new 3-D Secure flow on per region.",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OUT-9",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OUT-W10",
+      "team": "Pair 10",
+      "summary": "Add Adyen webhook HMAC signature verification for AUTHORISATION events.",
+      "description": "",
+      "dueDate": null,
+      "labels": []
+    },
+    {
+      "id": "OUT-W11",
+      "team": "Pair 11",
+      "summary": "Replace the remaining float math in FX conversion with integer cents, per the money policy.",
+      "description": "",
+      "dueDate": null,
+      "labels": []
+    },
+    {
+      "id": "OUT-W12",
+      "team": "Pair 12",
+      "summary": "Update the on-call runbook for chargeback disputes with the new Visa reason codes.",
+      "description": "",
+      "dueDate": null,
+      "labels": []
+    }
+  ]
+}

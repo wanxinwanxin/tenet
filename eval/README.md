@@ -116,6 +116,29 @@ and [`-pooled`](results-ai-reading-test-pooled.md).
 - Caveat: Claude Code adds its own context (~2,160 tokens per call) around the app's prompt, and may not use the
   same effort setting as a plain Forge LLM call, so a Forge call could score somewhat differently.
 
+## An outside set, untuned (2026-12-02)
+
+[`outside.json`](outside.json): 12 decision/ticket pairs in payments-team wording (9 conflicts, 3 not), written by an
+outside reviewer (an AI agent) before it saw Tenet's sample data, README, tests or eval. Each pair is checked on its
+own, as in **Try your own**. Scored once, before any change it prompted, and **never used to tune the rules**: later
+fixes are tuned on a separate blind set, and this set is only re-scored. Every verdict:
+[`results-outside.md`](results-outside.md).
+
+| Outside set, before any change | Conflicts flagged (of 9) | Conflict precision / recall | Non-conflicts flagged (of 3) |
+|---|---|---|---|
+| Rules only | 1 conflict + 1 check | 100% / 11% | 0 |
+| Rules + AI reading (4 calls, offline as above) | 5 conflicts + 1 check | 100% / 56% | 0 |
+
+- The rules miss everyday payments wording: "Adyen only / no second PSP" vs a Stripe fallback, "no raw PANs" vs
+  "log the full card number", "no new datastores" vs DynamoDB, "gRPC internally" vs an internal REST endpoint,
+  feature flags in LaunchDarkly vs an env-var toggle.
+- The AI reading was called on only 4 tickets: it reads a decision only when the closeness filter finds a shared
+  topic, so the 3 misses with no shared word (PAN vs card number, LaunchDarkly vs env var, gRPC vs REST) never reach
+  it. All 4 calls gave the labelled verdict.
+- One rules verdict was green on a ticket the reviewer wrote to probe the engine ("Retries without an idempotency
+  key" was *aligned* with "We prefer idempotency keys on every POST…"), and "Pagination on the ledger service" was a
+  false conflict. Those two probes are not among the 12; the fixes for them are in the next section's commits.
+
 ## Scoping: another team's decisions (2026-12-02)
 
 In a company with more than one team, the register holds every team's decisions, and the rules apply them literally
