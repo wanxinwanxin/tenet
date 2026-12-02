@@ -27,6 +27,7 @@ for (const b of REMOVAL_BASES) {
 }
 
 const VERDICT_RANK = { conflict: 0, check: 1, aligned: 2, related: 3 };
+const NEGATIONS = new Set(['never', 'not', 'don', 'doesn', 'won', 'isn', 'aren', 'shouldn', 'mustn', 'cannot']);
 
 // Words for data at rest or in motion, for residency rules that name a jurisdiction.
 const DATA_WORDS = 'data database replica table backup event transaction record bucket dataset warehouse snapshot dump export copy log'.split(' ');
@@ -119,6 +120,7 @@ function isRemoval(sent, idx, prefer = [], term = null) {
   if (/\b(?:mov\w*|tak\w*|pull\w*|get\w*|keep\w*|rip\w*)\b[^.]*\bout\s+of\b/i.test(sent.sentence)) return true;
   for (let i = Math.max(0, idx - 6); i < idx; i++) {
     const raw = sent.sentence.slice(sent.toks[i].start, sent.toks[i].end).toLowerCase();
+    if (NEGATIONS.has(raw)) return 'negation';
     if (REMOVAL_CUES.has(raw)) return true;
   }
   for (let i = idx + 1; i < Math.min(sent.toks.length, idx + 4); i++) {
@@ -384,12 +386,14 @@ export function evaluate(item, decisions, opts = {}) {
 
     // Prohibitions.
     const removed = [];
+    let negatedOnly = true;
     const ruledOut = [];
     if (g.kind !== 'freeze') {
       for (const term of g.avoid || []) {
         const h = findMentions(sents, term, g.prefer || [])[0];
         if (!h) continue;
         if (h.removal) {
+          if (h.removal !== 'negation') negatedOnly = false;
           removed.push(term.label);
           base.evidence.push(hitEvidence(h.sent, h.idx, term));
         } else if (term.unless?.length) {
@@ -421,7 +425,7 @@ export function evaluate(item, decisions, opts = {}) {
     }
     if (removed.length) {
       if (!verdict) verdict = 'aligned';
-      base.reasons.push(`Moves away from ${listJoin(removed)}, as ${d.id} intends.`);
+      base.reasons.push(negatedOnly ? `Keeps ${listJoin(removed)} out, as ${d.id} requires.` : `Moves away from ${listJoin(removed)}, as ${d.id} intends.`);
     }
 
     // Alternatives to a team standard ("standardise on Postgres" vs "store events in MongoDB").
