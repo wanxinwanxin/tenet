@@ -30,11 +30,31 @@ test('off unless the environment switch is on', async () => {
   assert.equal(called, 0);
 });
 
-test('only called where the engine is silent and a decision is close', () => {
-  assert.equal(candidatesFor({ summary: 'Print the PAN to stdout when auth fails' }, decisions, { today }).length, 0, 'engine already flags it');
-  assert.equal(candidatesFor({ summary: 'Fix typo on the onboarding page' }, decisions, { today }).length, 0, 'nothing close');
-  const c = candidatesFor({ summary: 'Add a scheduled job that sweeps the disputes table every 5 min and advances stuck cases' }, decisions, { today });
+// A larger register (more than 5 decisions apply): only the closest decisions are sent.
+const big = [
+  ...decisions,
+  D('D-4', 'Feature flags live in LaunchDarkly.'),
+  D('D-5', 'Use SQS for async jobs.'),
+  D('D-6', 'Every schema migration must be backwards compatible.'),
+  D('D-7', 'No deploys on Fridays.'),
+];
+
+test('only called where the engine is silent; a larger register sends only close decisions', () => {
+  assert.equal(candidatesFor({ summary: 'Print the PAN to stdout when auth fails' }, big, { today }).length, 0, 'engine already flags it');
+  assert.equal(candidatesFor({ summary: 'Fix typo on the onboarding page' }, big, { today }).length, 0, 'nothing close');
+  const c = candidatesFor({ summary: 'Add a scheduled job that sweeps the disputes table every 5 min and advances stuck cases' }, big, { today });
   assert.ok(c.some((d) => d.id === 'D-2'));
+  assert.ok(c.length <= 3);
+});
+
+test('a small register or Try your own sends every decision that applies, still in one call', () => {
+  // "Log the full card number" shares no word with "no raw PANs": the closeness filter would skip it.
+  const small = [D('S-1', 'Avoid storing raw PANs outside the vault. Tokenize at the edge.')];
+  const item = { summary: 'Add the customer reference to the checkout debug log' };
+  assert.deepEqual(candidatesFor(item, small, { today }).map((d) => d.id), ['S-1']);
+  assert.equal(candidatesFor({ summary: 'Fix typo on the onboarding page' }, decisions, { today }).length, 3, 'small register: all three');
+  assert.equal(candidatesFor({ summary: 'Print the PAN to stdout when auth fails' }, decisions, { today }).length, 0, 'not when the rules already flag it');
+  assert.equal(candidatesFor({ summary: 'Fix typo on the onboarding page' }, big, { today, every: true }).length, 7, 'Try your own: every pasted decision');
 });
 
 test('a verdict is kept only for a candidate, with words quoted from the ticket', () => {

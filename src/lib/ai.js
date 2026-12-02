@@ -1,8 +1,14 @@
 // AI reading (design, OFF): a second, model-based check that runs only where the deterministic
 // engine is silent. It is not wired to any LLM in this version of Tenet.
 //
-//   1. The engine runs first. Only a work item it gives no conflict or check to, with at least one
-//      decision that passes the closeness filter (nearest()), is sent, with at most 3 such decisions.
+//   1. The engine runs first. Only a work item it gives no conflict or check to is sent. Which
+//      decisions go with it:
+//        - a small register (at most 5 decisions apply to the work): all of them, because a short
+//          list costs one call and the closeness filter misses conflicts that share no word with the
+//          ticket ("log the full card number" vs "no raw PANs");
+//        - Try your own (`every: true`): every pasted decision, at most 10;
+//        - a larger register: only the decisions that pass the closeness filter (nearest()), at most 3.
+//      Still one call per work item.
 //   2. One model call returns, per decision, a verdict, the exact ticket words it relies on, and
 //      the decision id. A verdict is kept only if the decision was one of the candidates and the
 //      quoted words appear verbatim in the ticket; everything else is dropped.
@@ -20,7 +26,8 @@
 // installed site's admin must approve), a client passed as `llm` below, and
 // `forge variables set TENET_AI_READING on` plus a redeploy. Without all of these it does nothing.
 
-import { evaluate, nearest } from '../engine/match.js';
+import { evaluate, nearest, isActive } from '../engine/match.js';
+import { appliesTo } from '../engine/scope.js';
 
 export const AI_MODEL = 'claude-haiku-5-5';
 export const AI_LABEL = 'AI reading';
@@ -28,7 +35,7 @@ export const AI_LABEL = 'AI reading';
 // (~350-450 tokens); replies average 354 output tokens, of which ~195 are thinking (Haiku 5.5
 // thinks adaptively by default, and a Forge chat call cannot turn it off), p90 539, max 1,204.
 // The output cap must leave room for thinking, or replies are cut off mid-JSON.
-export const DEFAULT_CAPS = { perSiteDaily: 100, perSiteTotal: 500, maxCandidates: 3, maxOutputTokens: 1536 };
+export const DEFAULT_CAPS = { perSiteDaily: 100, perSiteTotal: 500, maxCandidates: 3, smallRegister: 5, maxEvery: 10, maxOutputTokens: 1536 };
 
 /** The global switch: an environment variable, set per Forge environment, read at call time. */
 export function aiEnabled(env = process.env) {
@@ -116,14 +123,30 @@ export function parseReply(text, item, candidates) {
   return out;
 }
 
-/** The decisions to ask about, or [] when the model should not be called at all. */
-export function candidatesFor(item, decisions, { today, max = DEFAULT_CAPS.maxCandidates } = {}) {
-  const res = evaluate(item, decisions, { today, relatedLimit: 0 });
+/**
+ * The decisions to ask about, or [] when the model should not be called at all.
+ * @param {object} [opts] { today, scoping, every (Try your own: every decision), caps }
+ */
+export function candidatesFor(item, decisions, { today, scoping, every = false, max = DEFAULT_CAPS.maxCandidates, small = DEFAULT_CAPS.smallRegister, maxEvery = DEFAULT_CAPS.maxEvery } = {}) {
+  const res = evaluate(item, decisions, { today, relatedLimit: 0, scoping });
   const shown = res.verdicts.filter((v) => v.verdict !== 'related');
   if (shown.some((v) => v.verdict === 'conflict' || v.verdict === 'check')) return [];
-  const near = nearest(item, decisions, { exclude: shown.map((v) => v.decisionId), limit: max, today });
+  const done = new Set(shown.map((v) => v.decisionId));
+  // Decisions that apply to this work (active, in scope for its project).
+  const applying = decisions.filter((d) => isActive(d, today) && appliesTo(d, item.projectKey, scoping) === 'in');
+  const open = applying.filter((d) => !done.has(d.id));
+  if (every) return open.slice(0, maxEvery);
+  if (applying.length <= small) return open;
+  const near = nearest(item, decisions, { exclude: [...done], limit: max, today, scoping });
   const byId = new Map(decisions.map((d) => [d.id, d]));
   return near.map((n) => byId.get(n.decisionId)).filter(Boolean);
+}
+
+/** Why a work item gets these candidates (for counting calls): 'every' | 'small' | 'near' | null. */
+export function candidateMode(decisions, { today, scoping, item = {}, every = false, small = DEFAULT_CAPS.smallRegister } = {}) {
+  if (every) return 'every';
+  const n = decisions.filter((d) => isActive(d, today) && appliesTo(d, item.projectKey, scoping) === 'in').length;
+  return n <= small ? 'small' : 'near';
 }
 
 function fnv(str) {
@@ -135,12 +158,12 @@ function fnv(str) {
 /**
  * Run the AI reading for one work item. Returns verdicts labelled "AI reading", or [] when off,
  * capped, not needed, or the reply did not validate.
- * @param {object} deps { llm: (messages) => Promise<{text, usage}>, kv: { get, set }, env, today, caps }
+ * @param {object} deps { llm: (messages) => Promise<{text, usage}>, kv: { get, set }, env, today, caps, scoping, every }
  */
 export async function aiReading(item, decisions, deps) {
   const { llm, kv, env = process.env, today, caps = DEFAULT_CAPS } = deps || {};
   if (!aiEnabled(env) || !llm || !kv) return [];
-  const candidates = candidatesFor(item, decisions, { today, max: caps.maxCandidates });
+  const candidates = candidatesFor(item, decisions, { today, scoping: deps.scoping, every: deps.every, max: caps.maxCandidates, small: caps.smallRegister ?? DEFAULT_CAPS.smallRegister, maxEvery: caps.maxEvery ?? DEFAULT_CAPS.maxEvery });
   if (!candidates.length) return [];
   const cacheKey = `ai:${item.key || 'plan'}:${fnv([ticketText(item), item.dueDate || '', ...candidates.map((d) => `${d.id}@${d.updatedAt || ''}`)].join('|'))}`;
   const cached = await kv.get(cacheKey);

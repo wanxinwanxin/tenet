@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { deriveGuard } from '../src/engine/extract.js';
 import { evaluate, nearest } from '../src/engine/match.js';
-import { buildMessages, candidatesFor, parseReply } from '../src/lib/ai.js';
+import { buildMessages, candidatesFor, candidateMode, parseReply } from '../src/lib/ai.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -20,6 +20,9 @@ const split = opt('split');
 const poolArg = opt('pool');
 const maxCalls = Number(opt('max-calls') || 0);
 const dry = args.includes('--dry');
+// --small=N: registers with at most N decisions send every decision (the app's default is 5);
+// --small=0 reproduces the earlier topic-gated-only design.
+const small = opt('small') === null ? undefined : Number(opt('small'));
 const model = opt('model') || 'haiku';
 const cacheFile = opt('cache') || path.join(here, 'ai-cache.jsonl');
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tenet-ai-'));
@@ -96,16 +99,20 @@ const conf = { rules: blank(), hybrid: blank() };
 const surf = { rules: 0, hybrid: 0, gold: 0 };
 const controls = { n: 0, rulesFlagged: 0, hybridFlagged: 0, aiFlagged: [] };
 let wanted = 0;
+const modes = { small: 0, near: 0, every: 0 };
+const perCall = [];
 const aiHits = [];
 for (const w of data.workItems) {
   const decisions = byTeam.get(w.team) || [];
   const item = { key: w.id, summary: w.summary, description: w.description || '', dueDate: w.dueDate || null };
   const res = evaluate(item, decisions, { today, relatedLimit: 0 });
   const pred = new Map(res.verdicts.filter((v) => v.verdict !== 'related').map((v) => [v.decisionId, v.verdict]));
-  const cands = candidatesFor(item, decisions, { today });
+  const cands = candidatesFor(item, decisions, { today, ...(small !== undefined ? { small } : {}) });
   const ai = new Map();
   if (cands.length) {
     wanted += 1;
+    modes[candidateMode(decisions, { today, item, ...(small !== undefined ? { small } : {}) })] += 1;
+    perCall.push(cands.length);
     const e = callModel(buildMessages(item, cands));
     if (e) {
       if (e.usage) {
@@ -164,6 +171,7 @@ const line = (name, c, s) => {
 const out = [];
 out.push(`Dataset: \`${path.basename(file)}\`${split ? ` (${split} half)` : ''}${pooled.length ? ` + ${pooled.length} pooled decisions` : ''}: ${data.decisions.length} decisions, ${data.workItems.length} work items.`);
 out.push(`Model calls: ${wanted} work items qualify; ${calls} new calls, ${cachedHits} from cache${skippedForBudget ? `, ${skippedForBudget} skipped (budget)` : ''}${dry ? ' (dry run)' : ''}.`);
+out.push(`Calls per ticket: ${(wanted / Math.max(1, data.workItems.length)).toFixed(2)} (${wanted} of ${data.workItems.length} tickets; at most one call each). Decisions per call: mean ${(perCall.reduce((a, b) => a + b, 0) / Math.max(1, perCall.length)).toFixed(1)}, max ${Math.max(0, ...perCall)}. Trigger: ${modes.small} small register (every decision), ${modes.near} closest decisions only${modes.every ? `, ${modes.every} Try your own` : ''}${small !== undefined ? ` (--small=${small})` : ''}.`);
 out.push('', '| Setup | Conflict precision / recall | Flagged (conflict or check) P / R | Conflicts surfaced |', '|---|---|---|---|');
 out.push(line('Rules only', conf.rules, surf.rules), line('Rules + AI reading', conf.hybrid, surf.hybrid));
 out.push('', `No-conflict controls (${controls.n} work items with no gold conflict or check): flagged by rules ${controls.rulesFlagged} (${pct(controls.rulesFlagged / Math.max(1, controls.n))}), by rules + AI reading ${controls.hybridFlagged} (${pct(controls.hybridFlagged / Math.max(1, controls.n))}).`);
