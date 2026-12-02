@@ -175,6 +175,11 @@ const PROHIBITIONS = [
   /\b(?:do\s+not|don['’]t|never|no\s+longer|stop|cease)\s+(\w+)(?:\s+(?:up|in|on|out))?\s+(.+)/i,
 ];
 const NO_X = /\b(?:no|zero)\s+(?:new\s+|more\s+|additional\s+|further\s+|extra\s+)?(.+)/i;
+// "The full key is displayed once and is never stored, logged, or emailed."
+const NEVER_PASSIVE = /^(.+?)\s+(?:is|are)\s+never\s+((?:\w+(?:ed|en)|sent|kept|written|put|shared)(?:\s*(?:,\s*(?:or\s+|and\s+)?|\s+or\s+|\s+and\s+)(?:\w+(?:ed|en)|sent|kept|written|put|shared))*)\b/i;
+// "We're not running Kafka", "We are not adopting GraphQL", "We're done with Lodash".
+const WE_RE_NOT = /\b(?:we['’]re|we\s+are)\s+(?:not|no\s+longer)\s+(\w+ing)\s+(.+)/i;
+const DONE_WITH = /\b(?:we['’]re|we\s+are|i['’]m)\s+(?:done|finished|through)\s+with\s+(.+)/i;
 const AVOID_X = /\b(?:avoid|ban|prohibit|forbid|disallow|reject)(?:s|ed)?\s+(?:using\s+|adding\s+|introducing\s+)?(.+)/i;
 const X_IS_BANNED =
   /^(.+?)\s+(?:is|are)\s+(?:now\s+)?(?:deprecated|banned|forbidden|not\s+allowed|prohibited|off[- ]limits|not\s+permitted|disallowed|end[- ]of[- ]life|eol|frozen|in\s+maintenance\s+mode|being\s+(?:retired|removed|replaced|decommissioned|sunset))\b(.*)$/i;
@@ -209,7 +214,7 @@ const PREFER_PATTERNS = [
   { re: /^\w+\s+.+?\s+(?:in|on|with|via|through|using)\s+(.+?),?\s+not\s+(?:in|on|with|via|through|using)?\s*(.+)$/i, prefer: 1, avoid: 2 },
 ];
 const STANDARDIZE =
-  /\b(?:standardi[sz]e[sd]?\s+on|(?:we\s+)?(?:will\s+)?(?:use|adopt|keep|stick\s+with|stay\s+on)|(?:chose|chosen|choose|picked|selected|settled\s+on|decided\s+on|went\s+with)|default\s+to|go\s+with|continue\s+(?:to\s+use|using)|(?:lives?|belongs?|go|goes|stays?|remains?)\s+(?:in|on|with)?|(?:is|are)\s+(?:kept|stored|managed|hosted)\s+(?:in|on|with))\s+(.+)/i;
+  /\b(?:standardi[sz]e[sd]?\s+on|(?:we\s+)?(?:will\s+)?(?:use|adopt|keep|stick\s+with|stay\s+on)|(?:chose|chosen|choose|picked|selected|settled\s+on|decided\s+on|went\s+with)|default\s+to|go\s+with|continue\s+(?:to\s+use|using)|(?:lives?|belongs?|go|goes|stays?|remains?)\s+(?:in|on|with)?|(?:is|are)\s+(?:kept|stored|managed|hosted|built|run)\s+(?:in|on|with))\s+(.+)/i;
 
 // "All new public endpoints must use OAuth 2.1 with PKCE"
 const REQUIREMENT =
@@ -258,6 +263,16 @@ function requirementFrom(subjectRaw, verb, objectRaw) {
     }
     return ' ';
   });
+  // "schema migrations on the events and metrics tables": the scope must show up too.
+  const sc = /^(.*?\S)\s+(?:on|in|for|to|of)\s+(?:the\s+|our\s+)?(.+)$/i.exec(subj);
+  if (sc && !of) {
+    const head = anchorTokens(cleanPhrase(sc[1])).filter((t) => !GENERIC.has(t) && !SOFT_QUALIFIERS.has(t));
+    const scope = anchorTokens(cleanPhrase(sc[2].replace(/\(([^)]*)\)/g, ' ')));
+    if (head.length && scope.length) {
+      whenAlso.push(...scope, ...membersFor(scope).flat());
+      subj = sc[1];
+    } else if (!head.length && scope.length) subj = sc[2];
+  }
   const whenAll = anchorTokens(cleanPhrase(subj));
   const hard = whenAll.filter((t) => !SOFT_QUALIFIERS.has(t));
   const when = hard.length ? hard : whenAll;
@@ -430,11 +445,12 @@ export function deriveGuard(statement, opts = {}) {
     if (rs) {
       const places = findPlaces(tokenizeWithOffsets(rs[2].replace(/,\s*(?:including|incl\.?|except|but)\b.*$/i, '')));
       if (places.length) {
-        const subjectLabel = cleanPhrase(rs[1].replace(/^.*?:\s*/, ''));
+        // The whole subject ("Data for cards issued under the UK EMI licence"), not just its head.
+        const subjectLabel = rs[1].replace(/^.*?:\s*/, '').replace(/^(?:the|all|any|our)\s+/i, '').replace(/[“”"'`]/g, '').trim();
         const subjToks = tokenizeWithOffsets(subjectLabel);
         const subjGeos = findPlaces(subjToks).filter((p) => p.kind === 'geo').map((p) => p.phrase);
         // Subject phrases: each word, the whole name, and members of a class it names ("PII").
-        const subjWords = anchorTokens(subjectLabel).filter((t) => !GENERIC.has(t) && !subjGeos.includes(t));
+        const subjWords = anchorTokens(cleanPhrase(subjectLabel)).filter((t) => !GENERIC.has(t) && !subjGeos.includes(t));
         const subject = [...subjWords.map((t) => [t]), ...membersFor(subjWords), ...subjWords.flatMap((t) => membersFor([t]))];
         residency = {
           ...(residency || {}),
@@ -494,13 +510,23 @@ export function deriveGuard(statement, opts = {}) {
       }
       const pas = PASSIVE.exec(clause);
       if (pas && /(?:ed|en|wn|t)$/i.test(pas[2]) && !/^(?:we|i|you|they|it|he|she|teams?)$/i.test(pas[1].trim())) {
-        const { phrase, context } = splitContext(cleanPhrase(pas[1]));
-        const where = pas[3].replace(/^\s*(?:to|into|in|on|from|with|via)\s+/i, '');
-        const term = makeTerm(phrase, [verbToken(pas[2])].filter(Boolean), [...context, ...(where ? contextAnchors(where) : [])]);
-        if (term) {
-          term.verbWords = [baseVerb(pas[2])];
-          avoid.push(term);
-        }
+        const where = /^\s*(?:to|into|in|on|from|with|via|inside|within)\s+(.+)$/i.exec(pas[3]);
+        addAvoid(pas[1], baseVerb(pas[2]), where ? contextAnchors(where[1]) : []);
+        continue;
+      }
+      // "The full key … is never stored, logged, or emailed": any of those acts.
+      const nev = NEVER_PASSIVE.exec(clause);
+      if (nev) {
+        const verbs = nev[2].split(/\s*(?:,|\bor\b|\band\b)\s*/).filter(Boolean);
+        const before = avoid.length;
+        addAvoid(nev[1].replace(/\s+(?:is|are)\b.*$/i, ''), verbs[0], []);
+        const keys = uniq(verbs.map((v) => verbToken(v)).filter((v) => v && !ADOPT_VERBS.has(verbStem(IRREGULAR[v.toLowerCase()] || v))));
+        for (const t of avoid.slice(before)) if (keys.length) t.verbs = keys;
+        continue;
+      }
+      const wre = WE_RE_NOT.exec(clause);
+      if (wre) {
+        addAvoid(wre[2], wre[1]);
         continue;
       }
       let pm = null;
@@ -521,7 +547,15 @@ export function deriveGuard(statement, opts = {}) {
       if (banned) {
         // "Calypso, the legacy scheduler, is frozen: bug fixes and security patches only"
         const scope = /:\s*(.+?)\s+only\b/i.exec(banned[2] || '');
-        addAvoid(banned[1].split(',')[0], null, [], scope ? scope[1] : null, 'scope');
+        // "Secrets (passwords, API keys, …) are not permitted in source code repositories, …"
+        const where = /^\s*(?:in|into|inside|within|on|for)\s+(.+)$/i.exec(banned[2] || '');
+        const subject = /\(/.test(banned[1]) ? banned[1] : banned[1].split(',')[0];
+        addAvoid(subject, null, where && !scope ? contextAnchors(where[1]) : [], scope ? scope[1] : null, 'scope');
+        continue;
+      }
+      const done = DONE_WITH.exec(clause);
+      if (done) {
+        addAvoid(done[1]);
         continue;
       }
       const av = AVOID_X.exec(clause);
@@ -552,7 +586,8 @@ export function deriveGuard(statement, opts = {}) {
     }
 
     const std = STANDARDIZE.exec(clause);
-    if (std) addPrefer(std[1]);
+    // "it doesn't go in Redis" is not a preference for Redis.
+    if (std && !/\b(?:doesn['’]t|does\s+not|don['’]t|do\s+not|never|not|isn['’]t|aren['’]t)\s+$/i.test(clause.slice(0, std.index + 1).replace(/\S+$/, ''))) addPrefer(std[1]);
   }
 
   // 4. Explicit structure always wins over (and adds to) the heuristics. With `replace`, the

@@ -130,11 +130,14 @@ function hitEvidence(sent, idx, term) {
   return { field: sent.field, snippet: snippet(sent.sentence, anchorTok.start, end), term: term.label };
 }
 
+// Talking about a thing is not using it: "reword changelog entries that mention jQuery".
+const NEUTRAL = /\b(?:mention(?:s|ed|ing)?|changelog|release notes|glossary|typo|spelling|wording|reword\w*|docs? (?:page|site)|documentation)\b/i;
+
 function findMentions(sents, term, prefer = []) {
   const hits = [];
   for (const s of sents) {
     const idx = mentionIndex(s, term);
-    if (idx >= 0) hits.push({ sent: s, idx, removal: isRemoval(s, idx, prefer) });
+    if (idx >= 0 && !NEUTRAL.test(s.sentence)) hits.push({ sent: s, idx, removal: isRemoval(s, idx, prefer) });
   }
   return hits;
 }
@@ -437,8 +440,8 @@ export function evaluate(item, decisions, opts = {}) {
     const whenHit =
       g.requires &&
       (g.requires.when.every((t) => allTokens.has(t) || allVerbs.has(verbKey(t))) ||
-        ((g.requires.whenAlts || []).some((alt) => alt.every((t) => allTokens.has(t))) &&
-          (!g.requires.whenAlso?.length || g.requires.whenAlso.some((t) => allTokens.has(t) || allVerbs.has(verbKey(t))))));
+        (g.requires.whenAlts || []).some((alt) => alt.every((t) => allTokens.has(t)))) &&
+      (!g.requires.whenAlso?.length || g.requires.whenAlso.some((t) => allTokens.has(t) || allVerbs.has(verbKey(t))));
     if (whenHit) {
       const satisfied = g.requires.must.some((t) => allTokens.has(t));
       const whenTerm = { label: g.requires.when.join(' '), anchors: g.requires.when, alts: g.requires.whenAlts || [], verbs: [], context: [] };

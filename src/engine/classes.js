@@ -31,7 +31,7 @@ const RAW = [
   {
     name: 'sensitive authentication data',
     keys: ['sensitive authentication data', 'sad', 'cvv', 'card verification code', 'security code'],
-    members: ['cvv', 'cvc', 'cvv2', 'security code', 'card verification', 'track data', 'track 2', 'magstripe', 'pin block', 'pin'],
+    members: ['cvv', 'cvc', 'cvv2', 'security code', 'card verification', 'track data', 'track 2', 'magstripe', 'pin block'],
   },
   {
     name: 'secrets',
@@ -41,6 +41,16 @@ const RAW = [
       'signing secret', 'webhook secret', 'secret key', 'live key', 'connection string', 'service account key', 'ssh key', 'client certificate', 'client cert',
       'p12', 'pfx', 'keystore', 'pem', 'auth token', 'oauth token', 'db password', 'database password',
     ],
+  },
+  {
+    name: 'tokens',
+    keys: ['token', 'tokens', 'access token', 'access tokens', 'refresh token', 'refresh tokens', 'auth token', 'auth tokens', 'session token', 'session tokens'],
+    members: ['access token', 'refresh token', 'jwt', 'bearer token', 'id token', 'session token', 'auth token', 'oauth token'],
+  },
+  {
+    name: 'cardholder data environment',
+    keys: ['cde', 'cardholder data environment', 'card data environment', 'pci scope', 'pci environment'],
+    members: ['cde', 'cardholder', 'card', 'pan', 'card-vault', 'token vault', 'tokenization', 'tokenisation', 'issuing', 'authorization', 'authorisation', 'payment'],
   },
   {
     name: 'browser storage',

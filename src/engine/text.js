@@ -177,7 +177,7 @@ export function tokenizeWithOffsets(text) {
     if (raw === 'own' && ['our', 'my', 'roll', 'build'].includes(prevRaw)) token = 'homegrown';
     if (token) out.push({ token, start: m.index, end: m.index + m[0].length });
     // Dotted identifiers ("patients.dob") also count as their parts; versions and file names do not.
-    if (/^[a-z][a-z_]+\.[a-z][a-z_]+$/i.test(m[0]) && !ALIASES[raw]) {
+    if (/^[a-z][a-z_-]+\.[a-z][a-z_]+$/i.test(m[0]) && !ALIASES[raw]) {
       let off = m.index;
       for (const part of m[0].split('.')) {
         const t = canonical(part);
