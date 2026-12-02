@@ -153,7 +153,7 @@ export async function syncJira({ full = false } = {}) {
 }
 
 // Bump when the guardrail extractor changes, so stored guardrails are re-derived after an upgrade.
-export const ENGINE_VERSION = 3;
+export const ENGINE_VERSION = 4;
 
 /** Re-derive every stored guardrail if they were derived by an older engine. */
 export async function migrateIfNeeded() {

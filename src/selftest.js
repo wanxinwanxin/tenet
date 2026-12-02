@@ -8,6 +8,7 @@ import * as seed from './lib/seed.js';
 import * as service from './lib/service.js';
 import * as sync from './lib/sync.js';
 import { reviewGate } from './triggers.js';
+import { samplePages } from './lib/sample.js';
 
 const json = (statusCode, body) => ({ statusCode, headers: { 'Content-Type': ['application/json'] }, body: JSON.stringify(body, null, 1) });
 
@@ -78,6 +79,23 @@ export async function selftest(request) {
         out = await reviewGate({ issue: { key: q.key }, transition: { to: { id: q.to || '10002' } }, user: { accountId: q.account || null } });
         break;
       }
+      case 'refresh-sample': {
+        // Rewrite one sample page's body with the current sample text (keeps its title).
+        const settings = await store.getSettings();
+        const ref = settings.sample?.pages?.[q.key];
+        const body = samplePages(service.today()).find((p) => p.key === q.key)?.body;
+        if (!ref || !body) throw new Error(`No sample page ${q.key}`);
+        const page = await confluence.getPage(ref.id);
+        await confluence.updatePage({ id: page.id, title: page.title, adfDoc: body, version: page.version.number + 1, message: 'Tenet sample refresh' });
+        out = { updated: page.title, sync: await sync.syncConfluence({ full: true }) };
+        break;
+      }
+      case 'pack':
+        out = await service.installPack(q.key || 'payments-change-control', { spaceKey: q.space || null, accountId: q.account || null, as: 'app' });
+        break;
+      case 'check':
+        out = (await service.checkPlan(q.text || '')).verdicts.filter((v) => v.verdict !== 'related').map((v) => ({ id: v.decisionId, verdict: v.verdict, reason: v.reasons[0] }));
+        break;
       case 'brief':
         out = await service.ensureBrief?.(q.key, { force: true });
         break;
