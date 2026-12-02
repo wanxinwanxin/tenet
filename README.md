@@ -35,6 +35,7 @@ works where the work is: on the ticket, at the moment a human or an agent picks 
 | **Work handed to an agent** | Assign a work item to an agent account (or label it `agent-ready`) and Tenet writes the decisions that apply into a *Tenet · rules for this work item* block at the top of the description and posts a brief, so any agent (Rovo Dev, Copilot, a remote agent) reads them even without MCP. Every agent check through Tenet's tools is logged on the work item as an **agent receipt** ("Claude Code · plan v1: 1 conflict → plan v2: passed"). |
 | **Change-control evidence** | *Generate change-control evidence* (Tenet page → Evidence, or the `generate-evidence` tool from Rovo/MCP) writes a dated Confluence page for a project and period: each checked work item, the decisions it touched, conflicts found, acknowledgements and exceptions with their reasons (who and when), review-gate blocks, status changes and agent checks. Tenet collects evidence for change-control reviews; it does not make anyone compliant. |
 | **Review gate** | The `Tenet: no open conflicts` workflow validator (a Jira admin adds it to the *In Review* / *Done* transitions: a workflow edit) blocks the move while a conflict is open and records each block for the evidence pack. People acknowledge a conflict in the panel (log an exception with a reason, or mark it not relevant), which leaves an audit comment on the work item. If Tenet itself fails, the gate lets the move through rather than lock a team out, but marks it *not checked* on the work item, in the panel and in the evidence pack. |
+| **Team scope** | A decision applies to the Jira projects its Confluence space is linked to, or to what its *Applies to:* line names (*All teams* for everyone; a space can also be marked company-wide). Another team's decision shows on a work item as context, with the verdict it would have given, never as a conflict, and it never blocks the gate. When Tenet can't tell which team a decision belongs to, it shows it as context and says how to fix that. The sample space is linked to the sample project. A site whose decisions come from one space needs no setup. |
 | **No dead ends** | When nothing is flagged, the panel and *Try your own* show up to three closest decisions that share a topic with the work and what they share ("Valkey ≈ Redis (caches)"); an unrelated ticket ("Fix typo") shows none. **This should conflict** saves the team's wording as an alias on that decision, logged on the decision and the work item, so a miss teaches Tenet the team's vocabulary. |
 | **Rovo reads what the rules can't** | A decision whose wording Tenet cannot turn into a rule is marked *No rule yet* with **Ask Rovo to read it** (one decision, or up to ten from the register). The Tenet agent proposes what it rules out, prefers and requires, in the words tickets use, and saves it after the person confirms; the rule is labelled *Rovo's reading*. Uses the site's Rovo; no Forge LLM cost. |
 | **Starter guardrails** | For teams in PCI DSS scope or running SOX-scoped systems: twelve ready-made decisions (card data in logs, CVV after authorisation, tokens not PANs, card data leaving the CDE, production data in test, change tickets, self-approval, emergency changes, secrets in code, shared accounts, payment-page scripts, transfer channels). An admin adds them from the Tenet page; they land on a Confluence page as ordinary ◇ decisions, labelled as starter rules to review and adapt. A starting point, not an interpretation of PCI DSS or SOX. |
@@ -115,6 +116,7 @@ a city for a region), with negations and keyword traps as controls. Its held-out
 | Before this round | 50% / 9% | 65% (random pick of 3: 29%) |
 | **After (scored once)** | **69% / 26%** | **74%** (random pick of 3: 43%) |
 | After, with 170 other teams' decisions in the same register | 31% / 26% | 72% (random pick of 3: 27%) |
+| **Same, with every decision scoped to its team** (current engine; spaces linked to projects) | **71% / 28%** | **77%** (random pick of 3: 29%) |
 
 \* Flagged as a conflict or check, or shown among the three closest decisions Tenet gave no verdict on. A conflict
 shown as *aligned* does not count.
@@ -126,9 +128,13 @@ got any verdict and one was a false conflict).
 What this means: the literal rules are right about two times in three and catch about a quarter of reworded
 conflicts in decisions they have never seen. So Tenet never stops at "nothing found": it shows the closest decisions,
 Rovo reads decisions Tenet has no rule for and gives a second opinion, "This should conflict" teaches Tenet the team's
-words, and agents are told to stop and ask a person on a conflict rather than treat it as final. In a large register,
-other teams' decisions apply literally ("no Kafka" from another team); scope decisions to projects with *applies to*.
-Method, every number and every error: [`eval/`](eval/README.md).
+words, and agents are told to stop and ask a person on a conflict rather than treat it as final.
+
+In a large register, other teams' decisions used to apply literally: another team's "no Kafka" flagged this team's
+Kafka ticket, and 19 of 58 tickets with no conflict were flagged. With each decision scoped to its team, the same
+register gives the single-team numbers again (4 of 58 flagged, no real conflict lost). When no space is linked to a
+project and decisions come from several spaces, Tenet takes the safe reading: they are all shown as context, and no
+conflict is flagged until someone links the spaces. Method, every number and every error: [`eval/`](eval/README.md).
 
 ## Try it (judges: about 2 minutes)
 
