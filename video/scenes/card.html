@@ -97,6 +97,7 @@
   }
   if (card === 'caption') {
     document.body.classList.add('clear');
+    document.documentElement.style.background = 'transparent';
     document.getElementById('cap-text').textContent = q.get('text') || '';
   }
   if (card === 'end' && q.get('extra')) {
