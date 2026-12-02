@@ -1,0 +1,141 @@
+{
+  "_about": "The 3:00 demo video, scene by scene (storyboard: hackathons entries/codegeist2026/video-script.md). Each line is spoken by Piper and shown as the caption while it is spoken; `say` overrides the spoken form only. kind: card (rendered from scenes/cards.html), terminal (rendered from a Claude Code transcript), browser (a Playwright recording in video/raw/). A scene without its clip gets a labelled placeholder slate, and the output is then the rough cut, never video/demo.mp4. Numbers are rules-only, from eval/README.md (held-out halves, scored once); the AI reading is off in the app and is not narrated.",
+  "scenes": [
+    {
+      "id": "s01-gate",
+      "kind": "browser",
+      "title": "Cold open: the review gate",
+      "shot": "KPAY board: drag KPAY-1 'Log full card payload on gateway timeouts' to Done. Jira shows the error from 'Tenet: no open conflicts'.",
+      "clip": "raw/s01-gate.mp4",
+      "min": 13,
+      "lines": [
+        { "text": "A change in PCI scope is about to ship: log the full card payload when the gateway times out.", "say": "A change in P C I scope is about to ship: log the full card payload when the gateway times out." },
+        { "text": "Tenet's review gate stops it. It breaks a decision this team already made." }
+      ]
+    },
+    {
+      "id": "s02-title",
+      "kind": "card",
+      "card": "title",
+      "title": "Title",
+      "min": 9,
+      "lines": [
+        { "text": "Tenet checks every Jira work item, and every coding agent's plan, against your team's own decisions." },
+        { "text": "It is built for regulated payments teams: PCI DSS scope, SOX change control, data residency.", "say": "It is built for regulated payments teams: P C I D S S scope, socks change control, data residency." }
+      ]
+    },
+    {
+      "id": "s03-exception",
+      "kind": "browser",
+      "title": "Exception with a reason",
+      "shot": "KPAY-1 panel: Conflict, 'Never log cardholder data', evidence, owner, source link. Acknowledge, 'Proceed with an exception', reason, audit comment, move to Done succeeds.",
+      "clip": "raw/s03-exception.mp4",
+      "min": 18,
+      "lines": [
+        { "text": "Every verdict shows the words that triggered it, the decision, its owner, and where it was decided." },
+        { "text": "Security approved a short debug window, so a person logs an exception. It needs a reason, and it is recorded." },
+        { "text": "Now the move goes through." }
+      ]
+    },
+    {
+      "id": "s04-evidence",
+      "kind": "browser",
+      "title": "Change-control evidence",
+      "shot": "Tenet page, Evidence: project KPAY, last 30 days, Generate. The dated Confluence page: summary, the exception and its reason, the gate block, agent checks. Blur the 'By' column.",
+      "clip": "raw/s04-evidence.mp4",
+      "min": 16,
+      "lines": [
+        { "text": "At review time, one click writes the change-control evidence to Confluence: checks, exceptions with their reasons, gate blocks and agent checks." },
+        { "text": "Tenet collects evidence. It does not make anyone compliant." }
+      ]
+    },
+    {
+      "id": "s05-sources",
+      "kind": "browser",
+      "title": "Where the rules come from",
+      "shot": "Confluence meeting notes with the decision 'Never log cardholder data', then its row in the Tenet register with its rule.",
+      "clip": "raw/s05-sources.mp4",
+      "min": 8,
+      "lines": [
+        { "text": "The rules come from decisions the team already writes: architecture decision records, and decisions marked in meeting notes." }
+      ]
+    },
+    {
+      "id": "s06-loop",
+      "kind": "browser",
+      "title": "A miss, taught and caught",
+      "shot": "A reworded KPAY work item the rules miss: Not flagged, closest decisions list 'Never log cardholder data'. 'This should conflict', alias saved, re-check: Conflict. Drag to Done: blocked.",
+      "clip": "raw/s06-loop.mp4",
+      "min": 26,
+      "lines": [
+        { "text": "Rules miss some wording. This reworded ticket is not flagged." },
+        { "text": "Tenet does not stop at nothing found: it shows the closest decisions, and what they share with the ticket." },
+        { "text": "One click on This should conflict teaches Tenet the team's words, and the change is logged." },
+        { "text": "The re-check flags it, and the gate blocks it." }
+      ]
+    },
+    {
+      "id": "s07-agent",
+      "kind": "terminal",
+      "title": "A coding agent stops and asks",
+      "shot": "Claude Code: 'Implement KPAY-14'. Tool call tenet get-work-brief KPAY-14: conflict with ADR-007, Postgres is the only datastore in the CDE. Claude stops and asks.",
+      "clip": "raw/s07-agent.mp4",
+      "transcript": "transcripts/kpay14.json",
+      "min": 22,
+      "lines": [
+        { "text": "Coding agents get the same rules over MCP, through Atlassian's MCP server.", "say": "Coding agents get the same rules over M C P, through Atlassian's M C P server." },
+        { "text": "Before writing code, Claude Code asks Tenet for the brief on KPAY-14.", "say": "Before writing code, Claude Code asks Tenet for the brief on K-pay fourteen." },
+        { "text": "A MongoDB cache conflicts with a PCI decision: Postgres is the only datastore in the cardholder data environment.", "say": "A Mongo D B cache conflicts with a P C I decision: Postgres is the only datastore in the cardholder data environment." },
+        { "text": "So it stops and asks a person." }
+      ]
+    },
+    {
+      "id": "s07b-assign",
+      "kind": "browser",
+      "enabled": false,
+      "_enable": "Only after the live UI check of assign-to-Tenet passes (state.md, 2026-12-02 15:40, step 3).",
+      "title": "Assign it to Tenet",
+      "shot": "KPAY-2: Assignee, Tenet. Within seconds Tenet comments its verdict and receipt, and the work item is assigned back.",
+      "clip": "raw/s07b-assign.mp4",
+      "min": 12,
+      "lines": [
+        { "text": "You can also hand a work item to Tenet itself." },
+        { "text": "Assign it, and Tenet replies with its verdict and a receipt, then hands it back." }
+      ]
+    },
+    {
+      "id": "s08-rovo",
+      "kind": "browser",
+      "title": "Rovo reads what the rules can't",
+      "shot": "Register: a decision marked 'No rule yet', Ask Rovo to read it, Rovo proposes what it rules out, confirm, rule labelled 'Rovo's reading'. Fallback: Second opinion on KPAY-13.",
+      "clip": "raw/s08-rovo.mp4",
+      "min": 18,
+      "lines": [
+        { "text": "When Tenet cannot turn a decision into a rule, it says so. Ask Rovo to read it, and you confirm what it proposes." },
+        { "text": "That runs on your site's Rovo. Tenet's own checks use no AI at all." }
+      ]
+    },
+    {
+      "id": "s09-numbers",
+      "kind": "card",
+      "card": "numbers",
+      "title": "Honest numbers",
+      "min": 14,
+      "lines": [
+        { "text": "On tickets it never saw, a conflict flagged by the rules is right about two times in three, and the rules catch 21 to 28 percent of reworded conflicts." },
+        { "text": "Three in four real conflicts are flagged or shown among the closest decisions. Every number and every error is published." }
+      ]
+    },
+    {
+      "id": "s10-end",
+      "kind": "card",
+      "card": "end",
+      "title": "End card",
+      "min": 9,
+      "lines": [
+        { "text": "Tenet: your team's decisions, checked before code exists." },
+        { "text": "Built by Xin Wan, with Claude from Anthropic as an AI teammate.", "say": "Built by Shin Wan, with Claude from Anthropic as an A I teammate." }
+      ]
+    }
+  ]
+}

@@ -8,3 +8,5 @@ video/raw/
 .forge-tunnel/
 .venv/
 .manifest.prod.bak
+video/voice/
+video/build/
