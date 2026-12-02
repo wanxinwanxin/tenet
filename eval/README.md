@@ -62,6 +62,7 @@ Recall on the held-out half nearly tripled and precision rose, but most of the d
 rules now know the vocabulary of these domains, and unseen decisions still use phrasings they do not. Precision in a
 large mixed register is low because other teams' decisions apply literally ("no Kafka" from another team flags this
 team's Kafka ticket); scoping decisions to projects ("applies to") is the fix, and the pooled number is a worst case.
+(Scoping is now built and measured: see [Scoping](#scoping-another-teams-decisions-2026-12-02) below.)
 
 The earlier sets, re-run with the final round-2 engine (commit `c7d0852`) and the strict "surfaced". Their summary
 numbers were watched as a regression check during tuning. When the agent-written-guardrail run dropped from 66% to
@@ -114,6 +115,58 @@ and [`-pooled`](results-ai-reading-test-pooled.md).
   half has now been read twice; nothing was tuned on it.
 - Caveat: Claude Code adds its own context (~2,160 tokens per call) around the app's prompt, and may not use the
   same effort setting as a plain Forge LLM call, so a Forge call could score somewhat differently.
+
+## Scoping: another team's decisions (2026-12-02)
+
+In a company with more than one team, the register holds every team's decisions, and the rules apply them literally
+to everyone's work: another team's "No Kafka" flags this team's Kafka ticket. With 170 other teams' decisions pooled
+in, rules-only precision on the held-out half fell from 71% to 32%, and 19 of 58 no-conflict tickets were flagged.
+
+Tenet now scopes every decision ([`src/engine/scope.js`](../src/engine/scope.js)). A decision applies to:
+
+1. the projects on an explicit **"Applies to:"** line (an ADR's guardrail section, the end of a decision item, or a
+   line on its page), or to every project when that line says **"All teams"** (or "company-wide", "all projects");
+2. every project, when its Confluence space is marked **company-wide** in Settings;
+3. the projects its **space is linked to**: a link in Settings, the sample space's link to the sample project, or a
+   Jira project with the same key as the space;
+4. the project of the work item it was decided on (Jira "Decision:" comments, decisions recorded from a work item).
+
+Otherwise its scope is unknown. An unknown decision still applies when it cannot belong to another team: the site
+has one team, or the work item's project has no linked space and the decision comes from the only space with
+unlinked decisions. Anything else is *unsure*. Out-of-scope and unsure decisions are shown on the work item as
+**context**, with the verdict they would have given and how to fix the scope; they are never a conflict and never
+block the gate. Work with no project (a plan, "Try your own") is checked against every decision, as before.
+
+Measured with `node eval/run.mjs eval/paraphrase.json --split=test --pool=… --scoped=…`: every decision lives in its
+team's space and every ticket in its team's project. The scoping rules were written before this run and not changed
+after it. Full output: [`results-paraphrase-test-pooled-scoped.md`](results-paraphrase-test-pooled-scoped.md) and
+[`-unlinked`](results-paraphrase-test-pooled-unlinked.md).
+
+| Held-out half + 170 other teams' decisions (196 in the register) | Conflict P / R | Flagged P / R | Surfaced | No-conflict tickets flagged (58) |
+|---|---|---|---|---|
+| Not scoped (before) | 32% / 28% | 17% / 25% | 74% | 19 (33%) |
+| **Scoped, every team's space linked to its project** | **71% / 28%** | **62% / 25%** | **77%** | **4 (7%)** |
+| Scoped, only this team's spaces linked | 71% / 28% | 62% / 25% | 72% | 4 (7%) |
+| Scoped, only the other teams' spaces linked | 71% / 28% | 62% / 25% | 77% | 4 (7%) |
+| Scoped, no space linked to any project | – / 0% | – / 0% | 65% | 0 (0%) |
+| For reference: this team's decisions only (no pool) | 71% / 28% | 62% / 25% | 77% | 4 (7%) |
+
+- **Linked** (either side is enough): the same numbers as a register holding only this team's decisions. All 21
+  extra false alarms are gone, no real conflict is lost, and 64 would-be verdicts from other teams' decisions are
+  shown as context instead.
+- **Only this team's spaces linked**: the other teams' decisions are *unsure*, so they are still context, but they
+  still compete for the three "closest decisions" slots, so surfaced drops from 77% to 72%. Preferring decisions in
+  scope there is the obvious next change; it was not made, because this half is held out.
+- **Nothing linked, several spaces**: the safe reading costs every flag. All 93 would-be verdicts, including 12 of
+  the 43 real conflicts, appear as "Tenet can't tell whether this applies to …" context, and one Settings line per
+  space fixes it. A site whose decisions come from one space is not affected: one team, so everything applies, as
+  before.
+- **The sample is unaffected**: its space is linked to its project by the sample installer. An integration test
+  checks that the 14 KPAY work items get the same verdicts before and after a second team's decisions (one space
+  linked by key, one not linked) arrive.
+- **Limits**: in the eval one space maps to one project. Real sites have spaces shared by teams, teams with several
+  projects, and decisions in personal spaces; those become *unsure* (context) until someone links them or adds
+  "Applies to:".
 
 ## A third set, scored once
 
