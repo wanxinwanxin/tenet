@@ -22,6 +22,7 @@ const ALIASES = {
   psql: 'postgres',
   gql: 'graphql',
   momentjs: 'moment',
+  rmq: 'rabbitmq',
   'moment.js': 'moment',
   datefns: 'date-fns',
   js: 'javascript',
@@ -173,6 +174,8 @@ export function tokenizeWithOffsets(text) {
     const raw = m[0].toLowerCase();
     // "US" (the country) is not "us" (the pronoun).
     if (m[0] === 'US' || m[0] === 'U.S' || m[0] === 'USA') token = 'usa';
+    // REST the API style ("REST endpoint", "RESTful", "rest API"), not "encrypted at rest".
+    if (m[0] === 'REST' || raw === 'restful' || (raw === 'rest' && /^\s*(?:apis?|endpoints?|calls?|services?|interfaces?|clients?|routes?)\b/i.test(src.slice(re.lastIndex)))) token = 'rest-api';
     // "our own flag service" / "roll our own" mean homegrown; "its own database" does not.
     if (raw === 'own' && ['our', 'my', 'roll', 'build'].includes(prevRaw)) token = 'homegrown';
     if (token) out.push({ token, start: m.index, end: m.index + m[0].length });

@@ -136,6 +136,16 @@ const RAW = [
     members: ['schema', 'column', 'columns', 'migration', 'migrations', 'rename', 'drop', 'alter'],
   },
   {
+    name: 'payment providers',
+    keys: ['psp', 'psps', 'acquirer', 'acquirers', 'payment service provider', 'payment service providers', 'payment processor', 'payment processors', 'payment gateway', 'payment gateways', 'acquirer or psp', 'psp or acquirer'],
+    members: ['stripe', 'adyen', 'braintree', 'checkout.com', 'worldpay', 'paypal', 'cybersource', 'authorize.net', 'nuvei', 'mollie', 'square', 'global payments', 'fiserv', 'elavon', 'rapyd', 'dlocal', 'acquirer', 'psp'],
+  },
+  {
+    name: 'datastores',
+    keys: ['datastore', 'datastores', 'data store', 'data stores', 'database technology', 'database technologies'],
+    members: ['postgres', 'mysql', 'mariadb', 'mongodb', 'dynamodb', 'cassandra', 'cosmosdb', 'firestore', 'couchdb', 'cockroachdb', 'redis', 'memcached', 'valkey', 'elasticsearch', 'opensearch', 'snowflake', 'bigquery', 'clickhouse'],
+  },
+  {
     name: 'manual changes',
     keys: ['click-ops', 'clickops', 'manual change', 'manual changes'],
     members: ['click-ops', 'clickops', 'by hand', 'manually', 'manual change', 'aws console', 'in the console'],

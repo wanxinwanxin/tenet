@@ -100,7 +100,17 @@ export function findWindow(text, refISO) {
   if (!dates.length) return null;
   const src = String(text || '').toLowerCase();
   if (dates.length >= 2) {
-    let [a, b] = [dates[0].value, dates[1].value];
+    // Prefer two dates joined as a range ("from Nov 20 to Jan 6", "Dec 18 – Jan 5") over a date that
+    // only says when the decision was made ("Eng leads 2026-11-04, peak freeze: … from … to …").
+    let pair = [dates[0], dates[1]];
+    for (let i = 0; i + 1 < dates.length; i++) {
+      const between = src.slice(dates[i].index, dates[i + 1].index).replace(/^\S+(?:\s+\d{1,2}(?:st|nd|rd|th)?)?(?:,?\s+\d{4})?/, '');
+      if (/^\s*(?:-|–|—|to|through|thru|until|till|and)\s*$/i.test(between) || /^\s*(?:-|–|—|to|through|thru|until|till)\b/i.test(between)) {
+        pair = [dates[i], dates[i + 1]];
+        break;
+      }
+    }
+    let [a, b] = [pair[0].value, pair[1].value];
     if (b < a) {
       // "Dec 18 to Jan 5" without years: roll the end date into the next year.
       const by = +b.slice(0, 4) + 1;

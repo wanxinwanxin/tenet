@@ -95,7 +95,8 @@ function mentionIndex(sent, term) {
   }
   // The named thing, or (for a class such as PHI) any concrete member of it.
   let hit = anchors.every((a) => sent.set.has(a)) ? anchors : null;
-  if (!hit && term.alts) hit = term.alts.find((alt) => alt.every((a) => sent.set.has(a))) || null;
+  // A class member the decision itself prefers ("no second PSP" when Adyen is the one) is not ruled out.
+  if (!hit && term.alts) hit = term.alts.find((alt) => alt.every((a) => sent.set.has(a)) && !(term.preferred || []).includes(alt.join(' '))) || null;
   if (!hit) return -1;
   if (term.verbs?.length && !term.verbs.some((v) => sent.verbs.has(v))) return -1;
   if (term.context?.length && !term.context.some((c) => sent.set.has(c) || sent.verbs.has(verbKey(c)))) return -1;
@@ -153,6 +154,7 @@ const LACK_CUES = new Set(
 );
 // Plain negations only: "doesn't write any data" does not touch data; "drop the visits column" does.
 const NOT_CUES = new Set('without no not never don doesn won cannot isn aren nothing'.split(' '));
+const ENFORCE = /\b(?:reject\w*|block\w*|den(?:y|ies|ied)|refus\w*|return\w*\s+(?:an?\s+)?(?:4\d\d|error)|4\d\d|validat\w*|enforc\w*|alert\w*|detect\w*|warn\w*|lint\w*|guard\w*|fail\w*\s+(?:the\s+)?(?:request|post|call|build|deploy))\b/i;
 const CLAUSE_WORDS = new Set('and but then so because since while with plus'.split(' '));
 
 /**
@@ -165,6 +167,8 @@ function presence(sents) {
   const lacks = new Set();
   const touches = new Set();
   for (const s of sents) {
+    // "Return 400 on journal posts with no Idempotency-Key": rejecting the lacking case follows the rule.
+    const enforcing = ENFORCE.test(s.sentence);
     for (let i = 0; i < s.toks.length; i++) {
       const t = s.toks[i];
       if (t.hint) {
@@ -183,7 +187,7 @@ function presence(sents) {
         words += 1;
         if (CLAUSE_WORDS.has(raw)) break;
         if (LACK_CUES.has(raw)) {
-          lack = true;
+          lack = !enforcing;
           deny = NOT_CUES.has(raw);
           break;
         }
@@ -200,8 +204,12 @@ function presence(sents) {
   return { has, lacks, touches };
 }
 
+const MOVE_OR_COMPARE = /\b(?:from|instead\s+of|rather\s+than|replac\w*|migrat\w*|mov\w*|switch\w*|port\w*|swap\w*|off|away|over|vs\.?|versus|compar\w*|evaluat\w*|benchmark\w*|consolidat\w*)\b/i;
+
 // Talking about a thing is not using it: "reword changelog entries that mention jQuery".
-const NEUTRAL = /\b(?:mention(?:s|ed|ing)?|changelog|release notes|glossary|typo|spelling|wording|reword\w*|docs?|documentation|readme|runbook|wiki)\b/i;
+const NEUTRAL = /\b(?:mention(?:s|ed|ing)?|changelog|release notes|glossary|typo|spelling|wording|reword\w*|docs?|documentation|readme|runbook|wiki|post-?mortem|retro(?:spective)?|cheat\s*sheet)\b/i;
+// A work item that is itself a document about something: no verdict, only context.
+const DOC_TICKET = /^\s*(?:design\s+doc|docs?|documentation|runbook|post-?mortem|retro(?:spective)?|rfc|write-?up|cheat\s*sheet|faq|wiki|readme|adr\s+draft|draft\s+adr)\b/i;
 
 function findMentions(sents, term, prefer = []) {
   const hits = [];
@@ -324,6 +332,7 @@ export function evaluate(item, decisions, opts = {}) {
   // What the work says it has, and what it says it goes without ("without an idempotency key").
   const said = presence(sents);
   const affirms = (t) => said.has.has(t) || said.has.has(verbKey(t));
+  const docOnly = DOC_TICKET.test(item.summary || '');
   const lacksOnly = (t) => !affirms(t) && (said.lacks.has(t) || said.lacks.has(verbKey(t)));
   const touches = (t) => said.touches.has(t) || said.touches.has(verbKey(t));
   const index = opts.index || buildIndex(decisions);
@@ -504,8 +513,10 @@ export function evaluate(item, decisions, opts = {}) {
         const term = { label: alt.member, anchors: alt.anchors, verbs: [], context: [] };
         const h = findMentions(sents, term, g.prefer || [])[0];
         if (!h || h.removal) continue;
-        // Mentioning the preferred thing too ("move from MongoDB to Postgres") is not a violation.
-        if ((g.prefer || []).some((p) => p.anchors.every((a) => h.sent.set.has(a)))) continue;
+        // Moving to or comparing with the preferred thing ("move from MongoDB to Postgres", "MongoDB vs
+        // Postgres") is not a violation; adding a rival next to it ("Stripe as a fallback when Adyen
+        // fails") is.
+        if ((g.prefer || []).some((p) => p.anchors.every((a) => h.sent.set.has(a))) && MOVE_OR_COMPARE.test(h.sent.sentence)) continue;
         const label = sents.length ? h.sent.sentence.slice(h.sent.toks[h.idx].start, h.sent.toks[h.idx].end) : alt.member;
         const strong = g.kind === 'standard' || g.standard;
         if (strong) verdict = 'conflict';
@@ -517,7 +528,7 @@ export function evaluate(item, decisions, opts = {}) {
 
     // Preferences followed (only worth saying when the work is not in conflict).
     if (verdict !== 'conflict') {
-      for (const term of g.prefer || []) {
+      for (const term of (g.prefer || []).filter((t) => !t.rivalsOnly)) {
         // "skip the idempotency keys", "no Postgres": naming a preferred thing to go without it is not following it.
         const hits = findMentions(sents, term).filter((h) => !lacksOnly(h.sent.toks[h.idx].token));
         if (hits.length) {
@@ -556,6 +567,12 @@ export function evaluate(item, decisions, opts = {}) {
         base.reasons.push(`Touches ${g.requires.whenLabel || g.requires.when.join(' ')}: ${d.id} requires ${g.requires.mustLabel || g.requires.must.join(', ')}. Not mentioned yet.`);
       }
       if (hit) base.evidence.push(hitEvidence(hit.sent, hit.idx, whenTerm));
+    }
+
+    if (docOnly && verdict && verdict !== 'related') {
+      verdict = null;
+      base.reasons.length = 0;
+      base.evidence.length = 0;
     }
 
     // Plain relevance.

@@ -27,19 +27,22 @@ const GENERIC = new Set(
   'cluster instance server service library dependency tool framework system layer component feature solution technology tech stack pattern approach code thing data store storage option way kind type version vendor provider product platform module package work integration change update fix rename drop stuff item'.split(' ')
 );
 
+// Who or what uses a thing ("no new consumers", "no new jobs"): on its own, not a thing to rule out.
+const ROLE_NOUNS = new Set('consumer caller client user job rule integration customer merchant project team endpoint dependency use usage'.split(' '));
+
 // Qualifiers that do not narrow a requirement's subject much ("database migrations" ≈ "migrations").
 const SOFT_QUALIFIERS = new Set('database db new all any service app application code team schema'.split(' '));
 
 // Adjectives that do not identify the thing itself ("raw card numbers" ≈ "card numbers"), and
 // vendor prefixes ("AWS Lambda" ≈ "Lambda") when something more specific is left.
-const MODIFIERS = new Set('raw plain full entire whole complete actual real aws amazon google gcp azure microsoft apache'.split(' '));
+const MODIFIERS = new Set('raw plain full entire whole complete actual real unmasked unencrypted cleartext plaintext unredacted untokenised untokenized aws amazon google gcp azure microsoft apache'.split(' '));
 
 // Context that only states the decision's scope ("in new frontend code", "for all services"):
 // tickets rarely repeat it, so it is not required for a match.
 const BROAD_CONTEXT = new Set('code codebase frontend backend service app application project product system repo repository web stack platform team production prod new existing'.split(' '));
 
 // Leading words dropped from an object phrase.
-const LEADING = /^(?:a|an|the|any|more|additional|further|extra|our|another|other|separate|its|their|your|from|in|into|on|with|via|through|using|even|not\s+even|no|not)\s+/i;
+const LEADING = /^(?:a|an|the|any|more|additional|further|extra|our|another|other|second|third|separate|its|their|your|from|in|into|on|with|via|through|using|even|not\s+even|no|not)\s+/i;
 
 // List items that are not things ("…, or otherwise", "port what's left to Datadog").
 const STOP_OBJECTS = new Set('it them this that these those straight directly anything everything nothing otherwise etc others anywhere all any one ones'.split(' '));
@@ -56,12 +59,17 @@ const LIST_SPLIT = /\s*(?:,|\bor\b|\band\b|\bnor\b|\/)\s*/i;
 // Clauses that make a prohibition conditional: "No new microservices without a platform review".
 const CONDITION = /\s+(?:without|unless|except\s+(?:with|after|via)|absent)\s+(.+)$/i;
 
+const FILLER =
+  /\b(?:anywhere(?:\s+else)?|at\s+all|ever|whatsoever|in\s+any\s+(?:form|way|shape(?:\s+or\s+form)?)|of\s+any\s+kind|under\s+any\s+circumstances?|for\s+any\s+reason|in\s+any\s+case|whatever)\b/gi;
+
 function cleanPhrase(raw) {
   let p = String(raw || '')
     .replace(/[“”"'`]/g, '')
     .replace(/[.;:!?]+$/g, '')
     .trim();
   p = p.replace(PHRASE_STOP, '').trim();
+  // Emphasis is not part of the thing: "raw PANs anywhere", "CVVs at all", "card data of any kind".
+  p = p.replace(FILLER, ' ').replace(/\s+/g, ' ').trim();
   let prev;
   do {
     prev = p;
@@ -122,7 +130,7 @@ function makeTerm(phrase, verbs = [], context = [], unless = null, unlessLabel =
   const ctx = uniq(context).filter((c) => !anchors.includes(c));
   const t = { label: phrase, anchors, verbs: uniq(verbs), context: ctx.length && ctx.every((c) => BROAD_CONTEXT.has(c)) ? [] : ctx };
   // "another APM", "other gateways": a different one than the team's choice.
-  if (/^(?:an|any)?\s*other\b|^another\b|^different\b|^alternative\b/i.test(String(rawLabelFor.get(phrase) || ''))) t.other = true;
+  if (/^(?:an|any|a)?\s*(?:other|second|third|additional)\b|^another\b|^different\b|^alternative\b/i.test(String(rawLabelFor.get(phrase) || ''))) t.other = true;
   // Abstract classes match their concrete members: "PHI" ↔ "date of birth", "MRN", …
   const alts = membersFor(anchors);
   if (alts.length) {
@@ -154,8 +162,12 @@ function contextAnchors(raw) {
     const full = contentTokens(item).filter((t) => !/^[0-9.]+$/.test(t));
     if (full.join(' ') !== a.join(' ')) for (const m of membersFor(full)) out.push(...m);
   }
-  return uniq(out.filter((t) => !GENERIC.has(t)));
+  const kept = uniq(out.filter((t) => !GENERIC.has(t)));
+  // "in US regions": the place is the context, not the word "regions" (an EU region is not one).
+  const specific = kept.filter((t) => !PLACE_WORDS.has(t));
+  return specific.length ? specific : kept;
 }
+const PLACE_WORDS = new Set('region regions location locations country countries zone zones area areas site sites'.split(' '));
 
 // "PII in logs" → phrase "PII", context ["log"].
 function splitContext(phrase) {
@@ -202,12 +214,19 @@ const NEVER_PASSIVE = /^(.+?)\s+(?:is|are)\s+never\s+((?:\w+(?:ed|en)|sent|kept|
 const WE_RE_NOT = /\b(?:we['’]re|we\s+are)\s+(?:not|no\s+longer)\s+(\w+ing)\s+(.+)/i;
 const DONE_WITH = /\b(?:we['’]re|we\s+are|i['’]m)\s+(?:done|finished|through)\s+with\s+(.+)/i;
 const AVOID_X = /\b(?:avoid|ban|prohibit|forbid|disallow|reject)(?:s|ed)?\s+(?:using\s+|adding\s+|introducing\s+)?(.+)/i;
+// "Avoid storing raw card numbers …": the act and the thing.
+const AVOID_DOING = /\b(?:avoid|prohibit|forbid|disallow)(?:s|ed)?\s+(\w+ing)\s+(.+)/i;
+// "Raw PAN never leaves vault-svc": allowed only there. "PANs never enter Tidewater systems": nowhere.
+const NEVER_LEAVES = /^(.+?)\s+(?:never|must\s+not|may\s+not|does\s+not|do\s+not|cannot|can['’]t|shall\s+not|should\s+not|will\s+not|won['’]t)\s+(?:leaves?|exits?|go(?:es)?\s+(?:beyond|outside(?:\s+of)?))\s+(.+)$/i;
+const NEVER_ENTERS = /^(.+?)\s+(?:never|must\s+not|may\s+not|does\s+not|do\s+not|cannot|can['’]t|shall\s+not|should\s+not|will\s+not|won['’]t)\s+(?:enters?|touch(?:es)?|reach(?:es)?|lands?\s+in|hits?)\s+(.+)$/i;
+// "Under no circumstances should card numbers be written to disk."
+const NO_CIRCUMSTANCES = /^(?:under\s+no\s+circumstances?|in\s+no\s+case|at\s+no\s+time)\s*,?\s*(?:should|must|may|can|will|shall|are|is|do|does)\s+(.+?)\s+(?:be\s+)?(\w+(?:ed|en|t))\b\s*(.*)$/i;
 const X_IS_BANNED =
   /^(.+?)\s+(?:is|are)\s+(?:now\s+)?(?:deprecated|banned|forbidden|not\s+allowed|prohibited|off[- ]limits|not\s+permitted|disallowed|end[- ]of[- ]life|eol|frozen|in\s+maintenance\s+mode|being\s+(?:retired|removed|replaced|decommissioned|sunset))\b(.*)$/i;
 const X_GOES_AWAY =
   /^(.+?)\s+(?:goes\s+away|is\s+going\s+away|will\s+be\s+(?:removed|retired|decommissioned|switched\s+off|turned\s+off|sunset)|gets?\s+(?:switched|turned)\s+off)\b/i;
 // "Datadog is the observability standard", "Twilio Video is our video platform going forward"
-const STANDARD_DECL = /^(.+?)\s+(?:is|are)\s+(?:the|our)\s+(?:[\w-]+\s+){0,3}?(?:standard|platform|default|choice|provider|stack)\b/i;
+const STANDARD_DECL = /^(.+?)\s+(?:is|are)\s+(?:the|our)\s+(?:[\w-]+\s+){0,3}?(?:standard|platform|default|choice|provider|stack|bus|backbone|broker|system\s+of\s+record|source\s+of\s+truth|gateway|acquirer|processor|registry|pipeline|scheduler|orchestrator)\b/i;
 // "We will only share PHI with a vendor when a BAA is on file"
 const ONLY_WHEN = /\b(?:we\s+)?(?:will\s+|can\s+|may\s+)?only\s+(\w+)\s+(.+?)\s+(?:when|if|after|once|while)\s+(.+)$/i;
 // "GraphQL is allowed for the internal mobile BFF only"
@@ -220,6 +239,11 @@ const ONLY_X_FOR = /^only\s+(?:use\s+)?(.+?)\s+(?:for|in|on|within)\s+(.+)$/i;
 // "Settlement files are only sent over SFTP", "Card data may only be transferred via the vault API".
 const ONLY_VIA =
   /^(.+?)\s+(?:(?:is|are|must\s+be|may\s+be|can\s+be|will\s+be|should\s+be)\s+only|(?:may|can|must)\s+only\s+be|only\s+(?:go|goes|travel|travels|move|moves))\s+(\w+)?\s*(?:over|via|through|using|by|with)\s+(.+)$/i;
+
+const ONLY_LIST = /^(.+?)\s+(?:is|are)\s+(?!only\b|not\b|allowed\b|permitted\b|for\b)(.+?)\s+only[.!]?$/i;
+const GO_THROUGH = /^(?:all|every|each|any)\s+(.+?)\s+(?:go|goes|must\s+go|run|runs|are\s+routed|is\s+routed)\s+(?:only\s+)?(?:through|via)\s+(.+?)(?:\s+only)?[.!]?$|^(.+?)\s+(?:go|goes|run|runs|are\s+routed|is\s+routed)\s+(?:only\s+)?(?:through|via)\s+(.+?)\s+only[.!]?$/i;
+// "REST is only for the public edge", "GraphQL is for the partner portal only": allowed only there.
+const X_JUST_FOR = /^(.+?)\s+(?:is|are|stays?|remains?)\s+(?:only|just|strictly|reserved)\s+(?:for|in|on|within|at)\s+(.+)$|^(.+?)\s+(?:is|are|stays?|remains?)\s+(?:for|in|on|within|at)\s+(.+?)\s+only[.!]?$/i;
 
 const PREFER_PATTERNS = [
   // use Y instead of / rather than / not X
@@ -325,9 +349,12 @@ function requirementFrom(subjectRaw, verb, objectRaw) {
   }
   // Keep short qualifiers ("OAuth 2.1 with PKCE"); drop long trailing ones ("…with the app version
   // currently in production"), which would make any work item look compliant.
+  obj = obj.replace(/\s*(?:,\s*(?:and|but|while|so|or)\s+|;\s*|\.\s+).*$/i, '');
   let mustPhrase = cleanPhrase(obj);
-  const qual = /\s+(?:with|in|for|on|from|before|after)\s+(.+)$/i.exec(mustPhrase);
-  if (qual && qual[1].split(/\s+/).length > 3) mustPhrase = mustPhrase.slice(0, qual.index);
+  const qual = /\s+(?:with|in|for|on|at|from|before|after)\s+(.+)$/i.exec(mustPhrase);
+  // "a second approver (four-eyes) in the ops console": where it happens is not what is required.
+  const head = qual ? mustPhrase.slice(0, qual.index) : '';
+  if (qual && (qual[1].split(/\s+/).length > 3 || (!/^\s+with\b/i.test(qual[0]) && anchorTokens(cleanPhrase(head)).length))) mustPhrase = head;
   const must = uniq([...splitList(mustPhrase).flatMap((p) => anchorTokens(p))]);
   if (!when.length || !must.length) return null;
   return {
@@ -360,7 +387,7 @@ export function deriveGuard(statement, opts = {}) {
   // mode 'sentence': "PHI in SMS, push notifications or email bodies: no visit reasons, …" — the
   // context ("in …") and a colon list apply to the whole phrase. mode 'item': one explicit item.
   const addAvoid = (raw, verb, extraContext = [], unlessRaw = null, unlessKind = 'scope', mode = 'sentence') => {
-    let body = String(raw || '');
+    let body = String(raw || '').replace(/\s+[-–—]\s+.*$/, '');
     let unlessLabel = unlessRaw ? cleanPhrase(unlessRaw.replace(/\([^)]*\)/g, ' ')) : null;
     let condKind = unlessRaw ? unlessKind : null;
     const cond = CONDITION.exec(body);
@@ -482,7 +509,7 @@ export function deriveGuard(statement, opts = {}) {
     // A short label before a colon ("Per security review:", "Expand/contract only:") is not the rule.
     const pre = /^([^:]{1,40}):\s+(?=\S)/.exec(clause);
     // A rule before the colon ("Never log cardholder data: no card numbers, CVV …") is kept.
-    if (pre && pre[1].trim().split(/\s+/).length <= 6 && !/^(?:avoid|prefer|requires?|applies)\b/i.test(pre[1]) && !/\b(?:never|no|not|don['’]t|avoid|ban|must|only|stop)\b/i.test(pre[1])) clause = clause.slice(pre[0].length);
+    if (pre && pre[1].trim().split(/\s+/).length <= 6 && !/^(?:avoid|prefer|requires?|applies)\b/i.test(pre[1]) && !/\b(?:never|no|not|don['’]t|avoid|ban|must|only|stop)\b/i.test(pre[1]) && !X_IS_BANNED.test(pre[1]) && !X_GOES_AWAY.test(pre[1]) && !STANDARD_DECL.test(pre[1])) clause = clause.slice(pre[0].length);
     // "until April 15, 2027, no new third-party scripts…": the rule expires.
     const until = /\buntil\s+([^,;]+)/i.exec(clause);
     if (until && kind !== 'freeze') {
@@ -519,6 +546,29 @@ export function deriveGuard(statement, opts = {}) {
         };
         continue;
       }
+    }
+
+    // "All card authorisations go through Adyen", "Refunds go through Worldpay only": Y is the standard.
+    const through = GO_THROUGH.exec(clause);
+    // Only when Tenet knows the target's rivals (payment gateways, brokers, …): otherwise every
+    // mention of an internal gateway would read as following the decision.
+    const throughTarget = through && splitList(String(through[2] || through[4]).replace(PHRASE_STOP, ''));
+    if (through && !/\b(?:not|never|no)\b/i.test(through[1] || through[3]) && throughTarget.some((x) => alternativesFor(contentTokens(x)).length)) {
+      const before = prefer.length;
+      addPrefer(through[2] || through[4]);
+      for (const t of prefer.slice(before)) t.rivalsOnly = true;
+      standard = true;
+      continue;
+    }
+    // "Payout rails are ACH, RTP, SEPA and push-to-card only": a closed list of known options.
+    const ol = ONLY_LIST.exec(clause);
+    const olItems = ol ? splitList(ol[2]) : [];
+    if (ol && olItems.length > 1 && olItems.some((x) => alternativesFor(contentTokens(x)).length) && !/\b(?:not|never|no)\b/i.test(ol[1])) {
+      const before = prefer.length;
+      addPrefer(ol[2]);
+      for (const t of prefer.slice(before)) t.rivalsOnly = true;
+      standard = true;
+      continue;
     }
 
     // "X is only sent over Y": Y is the standard for X; other channels conflict when X is named.
@@ -560,6 +610,11 @@ export function deriveGuard(statement, opts = {}) {
     }
 
     if (kind !== 'freeze') {
+      const justFor = X_JUST_FOR.exec(clause);
+      if (justFor && !/\b(?:not|never|no)\b/i.test(justFor[1] || justFor[3])) {
+        addAvoid((justFor[1] || justFor[3]).split(',')[0], null, [], justFor[2] || justFor[4], 'scope');
+        continue;
+      }
       const onlyWith = X_ONLY_WITH.exec(clause);
       if (onlyWith) {
         addAvoid(onlyWith[1].split(',')[0], null, [], onlyWith[2], 'process');
@@ -575,6 +630,22 @@ export function deriveGuard(statement, opts = {}) {
       if (ow) {
         // Allowed only once something is done (a BAA, a review): a check until it is.
         addAvoid(ow[2], ow[1], [], ow[3], 'process');
+        continue;
+      }
+      const lv = NEVER_LEAVES.exec(clause);
+      if (lv) {
+        addAvoid(lv[1], null, [], lv[2], 'scope');
+        continue;
+      }
+      const en = NEVER_ENTERS.exec(clause);
+      if (en) {
+        addAvoid(en[1]);
+        continue;
+      }
+      const nc = NO_CIRCUMSTANCES.exec(clause);
+      if (nc) {
+        const where = /^\s*(?:to|into|in|on|from|with|via|inside|within)\s+(.+)$/i.exec(nc[3]);
+        addAvoid(nc[1], baseVerb(nc[2]), where ? contextAnchors(where[1]) : []);
         continue;
       }
       const pas = PASSIVE.exec(clause);
@@ -634,6 +705,11 @@ export function deriveGuard(statement, opts = {}) {
         addAvoid(done[1]);
         continue;
       }
+      const ad = AVOID_DOING.exec(clause);
+      if (ad && !/^(?:using|adding|introducing)$/i.test(ad[1])) {
+        addAvoid(ad[2], ad[1]);
+        continue;
+      }
       const av = AVOID_X.exec(clause);
       if (av) {
         addAvoid(av[1]);
@@ -647,7 +723,8 @@ export function deriveGuard(statement, opts = {}) {
       const no = NO_X.exec(clause);
       if (no && !/\bno\s+(?:longer|one|matter|need|later|earlier|more\s+than|less\s+than|exceptions?)\b/i.test(clause)) {
         // Slogans ("No BAA, no integration") are emphasis, not a list of banned things.
-        if (!/,\s*no\s+/i.test(no[1])) addAvoid(no[1]);
+        const bare = anchorTokens(cleanPhrase(no[1].replace(PHRASE_STOP, ''))).every((t) => ROLE_NOUNS.has(t) || GENERIC.has(t));
+        if (!/,\s*no\s+/i.test(no[1]) && !(bare && avoid.length)) addAvoid(no[1]);
         continue;
       }
     }
@@ -740,6 +817,10 @@ export function deriveGuard(statement, opts = {}) {
     else if (prefer.length) kind = 'standard';
   }
 
+  // Class members the decision itself prefers are never ruled out by its abstract bans.
+  const preferredKeys = prefer.map((t) => t.anchors.join(' '));
+  for (const t of avoid) if (t.alts?.length && preferredKeys.length) t.preferred = preferredKeys;
+
   const dedupe = (terms) => {
     const seen = new Set();
     return terms.filter((t) => {
@@ -758,6 +839,8 @@ export function deriveGuard(statement, opts = {}) {
     if (t.anchors.length > 2) continue;
     for (const alt of alternativesFor(t.anchors)) {
       if (preferKeys.has(alt.member) || avoidKeys.has(alt.member) || alternatives.some((a) => a.member === alt.member)) continue;
+      // "SEPA" is not a rival when "SEPA Credit Transfer" is on the list.
+      if (prefer.some((p) => alt.anchors.every((x) => p.anchors.includes(x)))) continue;
       alternatives.push({ ...alt, preferred: t.label });
     }
   }
@@ -794,7 +877,7 @@ export function describeGuard(g) {
   if (g.avoid?.length && g.kind !== 'freeze') {
     parts.push(
       `Avoid: ${g.avoid
-        .map((t) => (t.unless ? `${t.label} (only with ${t.unlessLabel || t.unless.join(' ')})` : t.label))
+        .map((t) => (t.unless ? `${t.label} (only ${t.unlessKind === 'scope' ? 'for' : 'with'} ${t.unlessLabel || t.unless.join(' ')})` : t.label))
         .join(', ')}`
     );
   }

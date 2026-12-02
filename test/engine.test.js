@@ -452,3 +452,54 @@ test('a qualifier is the scope of a preference, not something ruled out', () => 
   assert.equal(s.prefer.length, 0, describeGuard(s));
   assert.deepEqual(labels(deriveGuard('Store secrets in Vault, not in environment variables.').avoid), ['environment variables']);
 });
+
+// ---------- Payments wording (generic parser fixes; examples written for these tests) ----------
+
+test('payments wording: filler words, gerunds and "under no circumstances" are not part of the thing', () => {
+  const pan = deriveGuard('Never store unmasked PANs anywhere outside the vault.');
+  assert.ok(pan.avoid.every((t) => !t.anchors.includes('anywhere')), describeGuard(pan));
+  assert.equal(verdictOn('Never store unmasked PANs anywhere outside the vault.', 'Store the card number in the orders table'), 'conflict');
+  assert.equal(verdictOn('Avoid persisting raw card numbers anywhere except the token vault.', 'Persist card numbers in the refunds table'), 'conflict');
+  assert.deepEqual(labels(deriveGuard('Under no circumstances should card numbers be written to disk.').avoid), ['card numbers']);
+  assert.deepEqual(labels(deriveGuard('No floats for amounts anywhere - APIs, SDKs, events.').avoid), ['floats']);
+});
+
+test('payments wording: "X only" decisions keep both sides', () => {
+  const gw = 'All card authorisations go through Worldpay.';
+  assert.equal(verdictOn(gw, 'Add Braintree for card auths in LATAM'), 'conflict');
+  assert.equal(verdictOn(gw, 'Tune the Worldpay auth timeout'), 'none', 'naming the standard is not following a decision');
+  const rails = 'Payout rails are ACH, RTP and SEPA Credit Transfer only.';
+  assert.equal(verdictOn(rails, 'Add Zelle payouts for gig workers'), 'conflict');
+  assert.equal(verdictOn(rails, 'Cut SEPA payouts over to the new sponsor bank'), 'none', 'a listed rail is not a rival');
+  const gql = 'GraphQL is only for the partner portal.';
+  assert.equal(verdictOn(gql, 'GraphQL API for the mobile app'), 'conflict');
+  assert.notEqual(verdictOn(gql, 'Partner portal: GraphQL schema for invoices'), 'conflict');
+  assert.equal(verdictOn('Raw PAN never leaves the vault service.', 'Add card.number to the decline log line'), 'conflict');
+  assert.equal(verdictOn('Card numbers never enter our systems.', 'Collect the card number in the onboarding form'), 'conflict');
+  assert.equal(verdictOn('Kafka is our event bus for ledger events.', 'Publish ledger events to SQS'), 'conflict');
+  // A provider class does not rule out the team's own provider.
+  assert.equal(verdictOn('All authorisations go through Adyen; we will not add a second PSP.', 'Tune the Adyen capture call'), 'none');
+});
+
+test('payments wording: REST the API style is not "at rest"', () => {
+  const d = 'Use gRPC between internal services, not REST.';
+  assert.equal(verdictOn(d, 'Expose a REST endpoint for the fraud worker'), 'conflict');
+  assert.equal(verdictOn(d, 'Encrypt payee records at rest'), 'none');
+});
+
+test('payments wording: requirements, status prefixes, follow-ups, documents and freeze ranges', () => {
+  // Where a requirement happens is not what it requires.
+  assert.equal(verdictOn('Large refunds need a second approver in the ops console.', 'Ops console: bulk large refunds'), 'check');
+  // Rejecting the lacking case follows the rule.
+  assert.notEqual(verdictOn('Every journal post must carry an idempotency key.', 'Reject journal posts with no idempotency key'), 'conflict');
+  // "Jenkins is in maintenance mode: no new jobs" is about Jenkins, not every job.
+  const j = 'Jenkins is in maintenance mode: no new jobs.';
+  assert.equal(verdictOn(j, 'Port the build from Jenkins to GitHub Actions'), 'aligned');
+  assert.equal(verdictOn(j, 'Add a nightly job to GitHub Actions'), 'none');
+  assert.deepEqual(labels(deriveGuard('The v1 payouts API is deprecated; no new consumers.').avoid), ['v1 payouts API']);
+  // A document about a thing does not do it.
+  assert.equal(verdictOn('We will not run Kafka.', 'Postmortem: the Kafka outage on the old cluster'), 'none');
+  // The decision's own date is not the freeze.
+  const f = deriveGuard('Ops sync 2026-11-04: freeze from 2026-11-20 to 2027-01-06 for payment services; no production deploys.', { refDate: '2026-12-02' });
+  assert.deepEqual(f.window, { from: '2026-11-20', until: '2027-01-06' });
+});
