@@ -30,8 +30,13 @@ const GENERIC = new Set(
 // Qualifiers that do not narrow a requirement's subject much ("database migrations" ≈ "migrations").
 const SOFT_QUALIFIERS = new Set('database db new all any service app application code team schema'.split(' '));
 
-// Adjectives that do not identify the thing itself ("raw card numbers" ≈ "card numbers").
-const MODIFIERS = new Set('raw plain full entire whole complete actual real'.split(' '));
+// Adjectives that do not identify the thing itself ("raw card numbers" ≈ "card numbers"), and
+// vendor prefixes ("AWS Lambda" ≈ "Lambda") when something more specific is left.
+const MODIFIERS = new Set('raw plain full entire whole complete actual real aws amazon google gcp azure microsoft apache'.split(' '));
+
+// Context that only states the decision's scope ("in new frontend code", "for all services"):
+// tickets rarely repeat it, so it is not required for a match.
+const BROAD_CONTEXT = new Set('code codebase frontend backend service app application project product system repo repository web stack platform team production prod new existing'.split(' '));
 
 // Leading words dropped from an object phrase.
 const LEADING = /^(?:a|an|the|any|more|additional|further|extra|our|another|other|separate|its|their|your|from|in|into|on|with|via|through|using|even|not\s+even|no|not)\s+/i;
@@ -98,7 +103,8 @@ function makeTerm(phrase, verbs = [], context = [], unless = null, unlessLabel =
   if (!anchors.length) return null;
   // A bare generic word ("renames", "work") is not a rule unless a verb or context narrows it.
   if (anchors.every((a) => GENERIC.has(a)) && !verbs.length && !context.length) return null;
-  const t = { label: phrase, anchors, verbs: uniq(verbs), context: uniq(context) };
+  const ctx = uniq(context);
+  const t = { label: phrase, anchors, verbs: uniq(verbs), context: ctx.length && ctx.every((c) => BROAD_CONTEXT.has(c)) ? [] : ctx };
   // Abstract classes match their concrete members: "PHI" ↔ "date of birth", "MRN", …
   const alts = membersFor(anchors);
   if (alts.length) {
@@ -182,6 +188,9 @@ const ONLY_WHEN = /\b(?:we\s+)?(?:will\s+|can\s+|may\s+)?only\s+(\w+)\s+(.+?)\s+
 const X_ONLY_FOR =
   /^(.+?)\s+(?:is|are)\s+(?:only\s+)?(?:allowed|permitted|ok|okay|acceptable|approved|fine)\s+(?:only\s+)?(?:for|in|on|within|inside|where|when|if)\s+(.+?)(?:\s+only)?$/i;
 const ONLY_X_FOR = /^only\s+(?:use\s+)?(.+?)\s+(?:for|in|on|within)\s+(.+)$/i;
+// "Settlement files are only sent over SFTP", "Card data may only be transferred via the vault API".
+const ONLY_VIA =
+  /^(.+?)\s+(?:(?:is|are|must\s+be|may\s+be|can\s+be|will\s+be|should\s+be)\s+only|(?:may|can|must)\s+only\s+be|only\s+(?:go|goes|travel|travels|move|moves))\s+(\w+)?\s*(?:over|via|through|using|by|with)\s+(.+)$/i;
 
 const PREFER_PATTERNS = [
   // use Y instead of / rather than / not X
@@ -252,6 +261,8 @@ function requirementFrom(subjectRaw, verb, objectRaw) {
   const whenAll = anchorTokens(cleanPhrase(subj));
   const hard = whenAll.filter((t) => !SOFT_QUALIFIERS.has(t));
   const when = hard.length ? hard : whenAll;
+  // A class subject ("database migrations") is touched by its members ("add a column").
+  for (const m of membersFor(when)) whenAlts.push(m);
   let obj = String(objectRaw || '');
   // "be registered in the Kong gateway…" → the thing is after the preposition.
   if (/^be$/i.test(verb) || /^(?:be\s+)?\w+ed\s+(?:in|with|through|via|by|to)\s+/i.test(obj)) {
@@ -379,6 +390,7 @@ export function deriveGuard(statement, opts = {}) {
     }
   }
   let residency = null;
+  const altSubject = [];
 
   // 2. Review dates ("revisit in Q2", "review by March 2027").
   const rv = REVIEW.exec(text);
@@ -437,6 +449,15 @@ export function deriveGuard(statement, opts = {}) {
         };
         continue;
       }
+    }
+
+    // "X is only sent over Y": Y is the standard for X; other channels conflict when X is named.
+    const via = ONLY_VIA.exec(clause);
+    if (via) {
+      addPrefer(via[3]);
+      standard = true;
+      altSubject.push(...splitList(via[1]).map(anchorTokens).filter((a) => a.length));
+      continue;
     }
 
     let matched = false;
@@ -593,6 +614,10 @@ export function deriveGuard(statement, opts = {}) {
   }
   if (ex.reviewBy) reviewBy = ex.reviewBy;
 
+  // "Use Stripe for all card payments; do not integrate other gateways": a standard, so another
+  // member of the family (Adyen) is a conflict, not just a different preference.
+  if (prefer.length && (/\b(?:no|not|never|don['’]t|do\s+not|won['’]t)\b[^.;]*\b(?:other|another|alternative|different)\s+\w+/i.test(text) || /\buse\s+.+?\s+for\s+(?:all|every|any)\b/i.test(text))) standard = true;
+
   if (kind !== 'freeze') {
     if (avoid.length) kind = 'prohibition';
     else if (residency) kind = 'residency';
@@ -633,6 +658,7 @@ export function deriveGuard(statement, opts = {}) {
     window,
     recurring,
     residency,
+    altSubject: altSubject.length ? altSubject : undefined,
     reviewBy,
     topics: uniq(contentTokens(text)).slice(0, 24),
   };

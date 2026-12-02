@@ -12,7 +12,7 @@
 import { tokenizeWithOffsets, contentTokens, sentences, snippet, verbKey, uniq } from './text.js';
 import { inWindow, addDays } from './dates.js';
 import { describeGuard } from './extract.js';
-import { sharedFamilies } from './families.js';
+import { sharedFamilies, alternativesFor } from './families.js';
 import { findPlaces, isBusinessDayBeforeUsHoliday } from './geo.js';
 
 // Words that, shortly before a forbidden thing, mean the work is removing it.
@@ -403,7 +403,9 @@ export function evaluate(item, decisions, opts = {}) {
     }
 
     // Alternatives to a team standard ("standardise on Postgres" vs "store events in MongoDB").
-    if (g.kind !== 'freeze') {
+    // "Settlement files are only sent over SFTP": other channels count only when the subject is named.
+    const altScoped = !g.altSubject?.length || g.altSubject.some((a) => a.every((t) => allTokens.has(t)));
+    if (g.kind !== 'freeze' && altScoped) {
       for (const alt of g.alternatives || []) {
         const term = { label: alt.member, anchors: alt.anchors, verbs: [], context: [] };
         const h = findMentions(sents, term, g.prefer || [])[0];
@@ -441,9 +443,14 @@ export function evaluate(item, decisions, opts = {}) {
       const satisfied = g.requires.must.some((t) => allTokens.has(t));
       const whenTerm = { label: g.requires.when.join(' '), anchors: g.requires.when, alts: g.requires.whenAlts || [], verbs: [], context: [] };
       const hit = findMentions(sents, whenTerm)[0];
+      // A different member of the required thing's family ("hashed with bcrypt" when Argon2 is required).
+      const rival = satisfied ? null : g.requires.must.flatMap((m) => alternativesFor([m])).find((a) => a.anchors.every((t) => allTokens.has(t)));
       if (satisfied) {
         if (!verdict) verdict = 'aligned';
         base.reasons.push(`Covers ${d.id}'s requirement: ${g.requires.label}.`);
+      } else if (rival) {
+        verdict = 'conflict';
+        base.reasons.push(`Uses ${rival.member}, but ${d.id} requires ${g.requires.mustLabel || g.requires.must.join(' ')} (${rival.family}).`);
       } else if (!verdict || verdict === 'aligned' || verdict === 'related') {
         verdict = 'check';
         base.reasons.push(`Touches ${g.requires.whenLabel || g.requires.when.join(' ')}: ${d.id} requires ${g.requires.mustLabel || g.requires.must.join(', ')}. Not mentioned yet.`);

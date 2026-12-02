@@ -154,17 +154,17 @@ test('guardrail correction and dismissal', async () => {
 
 test("a decision with no rule gets Rovo's reading, labelled as Rovo's", async () => {
   await seedAll();
-  const { decision } = await service.recordDecision({ statement: 'Settlement files are only sent over SFTP.' }, { accountId: site.me });
+  const { decision } = await service.recordDecision({ statement: 'Chargeback evidence is assembled by the disputes team.' }, { accountId: site.me });
   assert.equal(decision.ruleFrom, null, 'no rule recognised from the wording');
-  const res = await actions.updateGuardrail({ decisionId: decision.id, avoid: 'email, Slack, shared drive', context: { accountId: site.me, jira: { issueKey: 'KPAY-6' } } });
+  const res = await actions.updateGuardrail({ decisionId: decision.id, avoid: 'chargeback evidence outside the disputes team, merchant success team', context: { accountId: site.me, jira: { issueKey: 'KPAY-6' } } });
   assert.equal(res.ruleFrom, 'rovo');
-  const created = await jiraMod.createIssue({ projectKey: 'KPAY', issueTypeId: '10001', summary: 'Email the settlement file to the new acquirer', description: adf.doc([adf.p('They cannot do SFTP yet.')]), labels: [] }, 'user');
+  const created = await jiraMod.createIssue({ projectKey: 'KPAY', issueTypeId: '10001', summary: 'Let the merchant success team assemble chargeback evidence', description: adf.doc([adf.p('Disputes are swamped.')]), labels: [] }, 'user');
   const ev = await service.evaluateIssue(created.key);
   const v = ev.verdicts.find((x) => x.decisionId === decision.id);
   assert.equal(v?.verdict, 'conflict');
   assert.equal(v.ruleFrom, 'rovo');
   // Edited later by a person in Tenet: labelled as theirs.
-  await service.updateGuardrail(decision.id, { avoid: 'email, Slack' }, { accountId: site.me });
+  await service.updateGuardrail(decision.id, { avoid: 'merchant success team' }, { accountId: site.me });
   assert.equal(service.decisionView(await storeMod.getDecision(decision.id)).ruleFrom, 'person');
 });
 

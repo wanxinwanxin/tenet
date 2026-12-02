@@ -22,7 +22,15 @@ export const FAMILIES = [
   { name: 'email providers', members: ['sendgrid', 'ses', 'mailgun', 'postmark', 'mailchimp'] },
   { name: 'cloud providers', members: ['aws', 'gcp', 'azure'] },
   { name: 'payment gateways', members: ['stripe', 'adyen', 'braintree', 'checkout.com', 'worldpay'] },
-  { name: 'secret stores', members: ['vault', 'secrets manager', 'parameter store', 'doppler', '1password'] },
+  { name: 'secret stores', members: ['vault', 'secrets manager', 'secret manager', 'parameter store', 'doppler', '1password', 'key vault'] },
+  { name: 'password hashing', members: ['argon2', 'argon2id', 'bcrypt', 'scrypt', 'pbkdf2', 'md5', 'sha1', 'sha-1', 'sha256', 'sha-256', 'sha512'] },
+  { name: 'file transfer channels', members: ['sftp', 'ftp', 'ftps', 'email', 'slack', 's3', 'http', 'shared drive', 'google drive', 'dropbox', 'usb', 'teams', 'box', 'as2', 'onedrive', 'sharepoint', 'wetransfer'] },
+  { name: 'workflow engines', members: ['temporal', 'cadence', 'step functions', 'airflow', 'cron', 'quartz', 'celery beat', 'argo workflows', 'conductor'] },
+  { name: 'tracing libraries', members: ['opentelemetry', 'otel', 'dd-trace', 'jaeger client', 'zipkin', 'new relic agent', 'elastic apm'] },
+  { name: 'logging libraries', members: ['logback', 'slf4j', 'log4j', 'java.util.logging', 'tinylog'] },
+  { name: 'HTTP clients', members: ['axios', 'fetch', 'superagent', 'got', 'ky', 'request', 'jquery'] },
+  { name: 'state management', members: ['redux', 'mobx', 'zustand', 'recoil', 'jotai', 'xstate', 'vuex', 'pinia'] },
+  { name: 'utility libraries', members: ['lodash', 'underscore', 'ramda'] },
 ];
 
 import { tokenize } from './text.js';

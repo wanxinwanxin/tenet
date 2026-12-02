@@ -117,7 +117,7 @@ const RAW = [
   },
   {
     name: 'schema changes',
-    keys: ['schema', 'schema change', 'schema changes', 'database schema'],
+    keys: ['schema', 'schema change', 'schema changes', 'database schema', 'migration', 'migrations', 'database migration', 'database migrations', 'schema migration', 'schema migrations', 'db migration', 'db migrations', 'ddl', 'ddl change', 'ddl changes'],
     members: ['schema', 'column', 'columns', 'migration', 'migrations', 'rename', 'drop', 'alter'],
   },
   {

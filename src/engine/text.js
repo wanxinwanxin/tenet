@@ -252,6 +252,7 @@ export function verbStem(word) {
 const ALIASES_VERB = {
   logs: 'log', logged: 'log', logging: 'log', log: 'log', ran: 'run', sent: 'send', built: 'build',
   written: 'write', wrote: 'write', made: 'make', kept: 'keep', spun: 'spin', brought: 'bring', held: 'hold',
+  using: 'use', used: 'use', uses: 'use',
 };
 
 // Verbs people use for the same act in tickets: "persist", "retain" and "save" all store; "print"
