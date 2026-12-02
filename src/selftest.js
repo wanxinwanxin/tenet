@@ -96,7 +96,11 @@ export async function selftest(request) {
       case 'unpack': {
         // Take the starter pack off the demo site again: trash its page; the sync retires its decisions.
         const meta = await store.getMeta(`pack:${q.key || 'payments-change-control'}`);
-        if (meta?.pageId) await confluence.deletePage(meta.pageId);
+        if (meta?.pageId) {
+          // Empty the page (the app has write, not delete, scope); its decisions are then retired.
+          const page = await confluence.getPage(meta.pageId);
+          await confluence.updatePage({ id: page.id, title: page.title, adfDoc: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Starter guardrails removed from this demo site.' }] }] }, version: page.version.number + 1, message: 'Tenet demo cleanup' });
+        }
         await store.setMeta(`pack:${q.key || 'payments-change-control'}`, null);
         let retired = 0;
         for (const d of await store.listDecisions({ fresh: true })) {

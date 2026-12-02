@@ -66,11 +66,6 @@ export async function createPage({ spaceId, title, adfDoc, parentId }, as = 'use
   return call(as, route`/wiki/api/v2/pages`, { method: 'POST', body: JSON.stringify(body) }, 'create page');
 }
 
-/** Move a page to the trash (dev diagnostics only). */
-export async function deletePage(id, as = 'app') {
-  return call(as, route`/wiki/api/v2/pages/${id}`, { method: 'DELETE' }, 'delete page');
-}
-
 export async function getPage(id, as = 'app') {
   return call(as, route`/wiki/api/v2/pages/${id}?body-format=atlas_doc_format&include-labels=true`, {}, 'get page');
 }

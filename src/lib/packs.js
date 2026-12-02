@@ -68,10 +68,10 @@ export const PAYMENTS_PACK = {
     },
     {
       key: 'no-secrets-in-code',
-      statement: 'Never put secrets in source code, config files, tickets or chat; use the secrets manager.',
-      why: 'Secrets in repositories and tickets are copied, cached and rarely rotated.',
-      // No "prefer: secrets manager": a preferred secret store would make every other "vault"
-      // (the card vault) look like a rival secret store.
+      statement: 'Never put secrets in source code, config files, tickets or chat.',
+      why: 'Secrets in repositories and tickets are copied, cached and rarely rotated. Applications read them from the secrets manager at runtime.',
+      // No preferred secret store in the statement or the rule: it would make every other
+      // "vault" (the card vault) look like a rival secret store.
       avoid: ['API key', 'password', 'private key', 'access token', 'connection string', 'client secret'],
     },
     {
