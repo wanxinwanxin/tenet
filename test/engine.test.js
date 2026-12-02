@@ -309,3 +309,91 @@ test('recurring windows: weekdays and the business day before a US bank holiday'
   assert.equal(v('Ship push-to-card retry change', '2027-11-23'), 'none');
   assert.equal(v('Release the marketing site redesign', '2027-02-05'), 'none'); // not a payout service
 });
+
+// ---------- Scope: another team's decisions are context, not conflicts ----------------------
+
+import { scopeContext, appliesTo, parseSpaceLinks, isAllTeams } from '../src/engine/scope.js';
+import { decisionsFromPage, splitAppliesTo, scopeFrom } from '../src/engine/records.js';
+import { adf } from '../src/engine/adf.js';
+
+const teamDec = (id, statement, space, extra = {}) => ({
+  id,
+  statement,
+  title: statement,
+  status: 'active',
+  source: { type: 'confluence', spaceKey: space },
+  guard: deriveGuard(statement),
+  ...extra,
+});
+
+test('scope: a linked space applies to its project only; elsewhere it is context', () => {
+  const decisions = [teamDec('PAY-1', 'Never use Kafka; use SQS for async jobs.', 'PAYDEC'), teamDec('DATA-1', 'Use Snowflake for the warehouse.', 'DATADEC')];
+  const links = { spaceProjects: { PAYDEC: ['PAY'], DATADEC: ['DATA'] } };
+  const item = (projectKey) => ({ key: `${projectKey}-9`, projectKey, summary: 'Publish clickstream events to a Kafka topic', description: '' });
+  const own = evaluate(item('PAY'), decisions, { links, today: '2026-12-01' });
+  assert.equal(own.verdicts.find((v) => v.decisionId === 'PAY-1').verdict, 'conflict');
+  const other = evaluate(item('DATA'), decisions, { links, today: '2026-12-01' });
+  const v = other.verdicts.find((x) => x.decisionId === 'PAY-1');
+  assert.equal(v.verdict, 'related');
+  assert.deepEqual([v.scoped.state, v.scoped.wouldBe, v.scoped.appliesTo], ['out', 'conflict', 'PAY']);
+  assert.match(v.reasons[0], /Applies to PAY, not DATA: shown as context/);
+  assert.equal(other.counts.conflict, 0);
+  // Not offered among the closest decisions on the other team's work either.
+  assert.ok(!nearest(item('DATA'), decisions, { links }).some((n) => n.decisionId === 'PAY-1'));
+});
+
+test('scope: unlinked decisions from several spaces are unsure, shown as context; one space applies everywhere', () => {
+  const two = [teamDec('A-1', 'Never use Kafka.', 'ALPHA'), teamDec('B-1', 'Use Postgres for new services.', 'BETA')];
+  const item = { key: 'X-1', projectKey: 'X', summary: 'Add a Kafka consumer for orders', description: '' };
+  const unsure = evaluate(item, two, {}).verdicts.find((v) => v.decisionId === 'A-1');
+  assert.equal(unsure.verdict, 'related');
+  assert.equal(unsure.scoped.state, 'unsure');
+  assert.match(unsure.reasons[0], /can't tell whether this decision applies to X/);
+  // One team on the site (one space with decisions): as before scoping existed.
+  assert.equal(evaluate(item, [two[0]], {}).verdicts[0].verdict, 'conflict');
+  // A plan with no project is checked against every decision.
+  assert.equal(evaluate({ summary: 'Add a Kafka consumer', description: '' }, two, {}).verdicts[0].verdict, 'conflict');
+});
+
+test('scope: "Applies to: all teams" and company-wide spaces apply everywhere; an explicit project list wins', () => {
+  const links = { spaceProjects: { PAYDEC: ['PAY'], DATADEC: ['DATA'] }, companySpaces: ['ENG'] };
+  const item = { key: 'DATA-3', projectKey: 'DATA', summary: 'Add a Kafka topic for clickstream', description: '' };
+  const all = teamDec('PAY-1', 'Never use Kafka.', 'PAYDEC', { scope: scopeFrom(['All teams']) });
+  const company = teamDec('ENG-1', 'Never use Kafka.', 'ENG');
+  const named = teamDec('PAY-2', 'Never use Kafka.', 'PAYDEC', { scope: scopeFrom(['DATA']) });
+  for (const d of [all, company, named]) {
+    const ctx = scopeContext([d, teamDec('DATA-1', 'Use Snowflake.', 'DATADEC')], links);
+    assert.equal(appliesTo(d, 'DATA', ctx), 'in', d.id);
+    assert.equal(evaluate(item, [d], { scoping: ctx }).verdicts[0].verdict, 'conflict', d.id);
+  }
+  assert.ok(isAllTeams('company-wide') && isAllTeams('All projects.') && !isAllTeams('payments'));
+});
+
+test('scope: the sample space is linked to the sample project, so a second team stays separate', () => {
+  // A judge's site: the KPAY sample (space linked by the sample installer) and their own space ENG
+  // (not linked), with their own project SCRUM.
+  const links = { spaceProjects: { KPAYDEC: ['KPAY'] } };
+  const decisions = [teamDec('K-1', 'Never log cardholder data.', 'KPAYDEC'), teamDec('E-1', 'Never use Kafka.', 'ENG')];
+  const ctx = scopeContext(decisions, links);
+  assert.equal(appliesTo(decisions[1], 'SCRUM', ctx), 'in', 'their own space applies to their own project');
+  assert.equal(appliesTo(decisions[1], 'KPAY', ctx), 'unsure', 'but only as context on the sample project');
+  assert.equal(appliesTo(decisions[0], 'SCRUM', ctx), 'out', "and the sample's rules stay on the sample project");
+  // A recorded decision with no space: one linked team on the site, so it applies.
+  const solo = scopeContext([decisions[0], { id: 'T-1', statement: 'Never use Kafka.', status: 'active', source: { type: 'tenet' } }], links);
+  assert.equal(appliesTo({ id: 'T-1', source: { type: 'tenet' } }, 'KPAY', solo), 'in');
+});
+
+test('scope: "Applies to:" on a decision item or on the page; space links typed in settings', () => {
+  assert.deepEqual(splitAppliesTo('Never use Kafka for payment events. Applies to: all teams.'), { text: 'Never use Kafka for payment events.', appliesTo: ['all teams'] });
+  assert.deepEqual(splitAppliesTo('Use SQS (applies to: PAY, CHK)').appliesTo, ['PAY', 'CHK']);
+  const page = {
+    id: '9',
+    title: 'Platform decisions',
+    body: adf.doc([adf.p('Applies to: all teams'), adf.decisions(['Never use Kafka.', 'Use Postgres. Applies to: PAY'])]),
+  };
+  const [a, b] = decisionsFromPage(page, { spaceKey: 'PLAT' });
+  assert.equal(a.scope.all, true);
+  assert.deepEqual(b.scope.projects, ['PAY']);
+  assert.equal(b.statement, 'Use Postgres.');
+  assert.deepEqual(parseSpaceLinks('paydec=PAY; DATA = DP, DW\nbad'), { PAYDEC: ['PAY'], DATA: ['DP', 'DW'] });
+});

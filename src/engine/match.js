@@ -14,6 +14,7 @@ import { inWindow, addDays } from './dates.js';
 import { describeGuard } from './extract.js';
 import { sharedFamilies, alternativesFor } from './families.js';
 import { findPlaces, isBusinessDayBeforeUsHoliday } from './geo.js';
+import { appliesTo, scopeContext, scopeLabel } from './scope.js';
 
 // Words that, shortly before a forbidden thing, mean the work is removing it.
 const REMOVAL_BASES =
@@ -216,9 +217,9 @@ export function isActive(d, today) {
   return true;
 }
 
-function inScope(d, item) {
+// Components narrow a decision within its projects (which projects: see scope.js).
+function inComponents(d, item) {
   const sc = d.scope || {};
-  if (sc.projects?.length && item.projectKey && !sc.projects.includes(item.projectKey)) return false;
   if (sc.components?.length && item.components?.length) {
     const lc = item.components.map((c) => c.toLowerCase());
     if (!sc.components.some((c) => lc.includes(c.toLowerCase()))) return false;
@@ -256,11 +257,12 @@ function fmtDay(iso) {
  * Evaluate a work item (or plan) against decisions.
  * @param {object} item { key?, summary, description, labels?, components?, projectKey?, dueDate?, done? }
  * @param {object[]} decisions decision records (see store)
- * @param {object} [opts] { today: ISO date, relatedLimit: number, index }
+ * @param {object} [opts] { today: ISO date, relatedLimit: number, index, scoping (scopeContext), links }
  * @returns {{ verdicts: object[], counts: object }}
  */
 export function evaluate(item, decisions, opts = {}) {
   const today = opts.today || new Date().toISOString().slice(0, 10);
+  const scoping = opts.scoping || scopeContext(decisions, opts.links || {});
   const sents = analyse(item);
   const allTokens = new Set(sents.flatMap((s) => [...s.set]));
   const allVerbs = new Set(sents.flatMap((s) => [...s.verbs]));
@@ -298,7 +300,9 @@ export function evaluate(item, decisions, opts = {}) {
       }
       continue;
     }
-    if (!inScope(d, item)) continue;
+    if (!inComponents(d, item)) continue;
+    // Another team's decision, or one Tenet cannot place, is never enforced here (see below).
+    const where = appliesTo(d, item.projectKey, scoping);
 
     let verdict = null;
 
@@ -491,14 +495,33 @@ export function evaluate(item, decisions, opts = {}) {
       base.reasons.push(`Shares context: ${strong.slice(0, 4).join(', ')}.`);
     }
 
+    if (verdict && where !== 'in') {
+      // Shown as context, never as a conflict: the safe reading when the decision may belong to
+      // another team. Plain word overlap with another team's decision is not shown at all.
+      if (verdict === 'related' && where === 'out') continue;
+      if (verdict !== 'related') {
+        const label = scopeLabel(d, scoping);
+        base.scoped = { state: where, wouldBe: verdict, appliesTo: label.text, how: label.how };
+        base.reasons.unshift(
+          where === 'out'
+            ? `Applies to ${label.text}, not ${item.projectKey}: shown as context, not enforced here.`
+            : `Tenet can't tell whether this decision applies to ${item.projectKey}: shown as context, not enforced. Link its space to a project in Tenet's settings, or add an "Applies to:" line.`
+        );
+        verdict = 'related';
+      }
+    }
     if (verdict) verdicts.push({ ...base, verdict, reasons: uniq(base.reasons) });
   }
 
-  verdicts.sort((a, b) => VERDICT_RANK[a.verdict] - VERDICT_RANK[b.verdict] || b.score - a.score);
-  // Keep every conflict/check/aligned; cap plain related ones.
+  // Would-be conflicts from other teams rank after this team's verdicts, before plain context.
+  const rank = (v) => (v.scoped ? 2.5 : VERDICT_RANK[v.verdict]);
+  verdicts.sort((a, b) => rank(a) - rank(b) || b.score - a.score);
+  // Keep every conflict/check/aligned; cap the context shown (scoped and plain related, separately).
   const limit = opts.relatedLimit ?? 3;
+  const scopedLimit = opts.scopedLimit ?? 3;
   let related = 0;
-  const kept = verdicts.filter((v) => v.verdict !== 'related' || related++ < limit);
+  let scopedN = 0;
+  const kept = verdicts.filter((v) => v.verdict !== 'related' || (v.scoped ? scopedN++ < scopedLimit : related++ < limit));
   const counts = { conflict: 0, check: 0, aligned: 0, related: 0 };
   for (const v of kept) counts[v.verdict]++;
   return { verdicts: kept, counts };
@@ -531,9 +554,13 @@ export function search(query, decisions, opts = {}) {
  * miss is never a blank screen: the person can see what Tenet considered and teach it.
  * @returns {{ decisionId, statement, score, matched: string[] }[]}
  */
-export function nearest(item, decisions, { exclude = [], limit = 3, today = null } = {}) {
+export function nearest(item, decisions, { exclude = [], limit = 3, today = null, scoping = null, links = {} } = {}) {
   const skip = new Set(exclude);
-  const active = decisions.filter((d) => !skip.has(d.id) && isActive(d, today || new Date().toISOString().slice(0, 10)));
+  const sc = scoping || scopeContext(decisions, links);
+  // Another team's decisions are not offered as the closest ones (unsure ones still are).
+  const active = decisions.filter(
+    (d) => !skip.has(d.id) && isActive(d, today || new Date().toISOString().slice(0, 10)) && appliesTo(d, item.projectKey, sc) !== 'out'
+  );
   if (!active.length) return [];
   const text = fieldsOf(item).map((f) => f.text).join(' ');
   const workTokens = new Set(tokenizeWithOffsets(text).map((t) => t.token));

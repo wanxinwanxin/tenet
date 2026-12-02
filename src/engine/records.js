@@ -3,6 +3,7 @@
 
 import { extractDecisionItems, parseAdr, adfToText, normaliseRef } from './adf.js';
 import { deriveGuard } from './extract.js';
+import { isAllTeams } from './scope.js';
 
 const DECISION_COMMENT = /^\s*(?:◇\s*)?(?:decision|decided|we decided(?: that)?|final decision|agreed)\s*[:\-–—]\s*(.+)$/is;
 
@@ -10,6 +11,11 @@ export function scopeFrom(appliesTo = []) {
   const scope = { projects: [], components: [], labels: [] };
   for (const raw of appliesTo) {
     const v = raw.trim();
+    if (!v) continue;
+    if (isAllTeams(v)) {
+      scope.all = true;
+      continue;
+    }
     const m = v.match(/^(project|component|label)s?\s*[:=]?\s*(.+)$/i);
     if (m) {
       const k = m[1].toLowerCase();
@@ -18,6 +24,17 @@ export function scopeFrom(appliesTo = []) {
     else scope.components.push(v);
   }
   return scope;
+}
+
+// "… Applies to: all teams." at the end of a decision, or on its own line on the page.
+const APPLIES_TAIL = /\s*[([]?\s*\bapplies to\s*[:\-–]\s*([^)\]\n]+?)\s*[)\]]?\s*\.?\s*$/i;
+const APPLIES_LINE = /^\s*applies to\s*[:\-–]\s*(.+?)\s*\.?\s*$/im;
+
+/** Split a trailing "Applies to: …" off a decision's text. */
+export function splitAppliesTo(text) {
+  const m = APPLIES_TAIL.exec(String(text || ''));
+  if (!m) return { text: String(text || ''), appliesTo: [] };
+  return { text: String(text).slice(0, m.index).trim(), appliesTo: m[1].split(/\s*(?:,|;|\band\b)\s*/).filter(Boolean) };
 }
 
 function firstSentence(text, max = 160) {
@@ -66,17 +83,22 @@ export function decisionsFromPage(page, { baseUrl = '', spaceKey = null } = {}) 
     });
   }
 
+  // A page-wide "Applies to:" line scopes every decision item on the page that has none of its own.
+  const pageLine = APPLIES_LINE.exec(adfToText(body) || '');
+  const pageApplies = pageLine ? pageLine[1].split(/\s*(?:,|;|\band\b)\s*/).filter(Boolean) : [];
   for (const item of extractDecisionItems(body)) {
+    const own = splitAppliesTo(item.text);
+    const text = own.appliesTo.length ? own.text : item.text;
     out.push({
       ...common,
       sourceKey: `confluence:${page.id}:${item.localId || item.text.slice(0, 40)}`,
-      statement: item.text,
-      title: firstSentence(item.text, 90),
+      statement: text,
+      title: firstSentence(text, 90),
       rationale: item.heading ? `From “${page.title}” › ${item.heading}` : `From “${page.title}”`,
       status: 'active',
       ownerAccountId: item.mentions[0]?.id || page.authorId || page.version?.authorId || null,
       decidedAt: item.dates[0] || decidedAt,
-      scope: { projects: [], components: [], labels: [] },
+      scope: scopeFrom(own.appliesTo.length ? own.appliesTo : pageApplies),
       source: { ...common.source, kind: 'decision-item', localId: item.localId },
     });
   }
