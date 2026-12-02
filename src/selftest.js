@@ -116,7 +116,9 @@ export async function selftest(request) {
         break;
       }
       case 'check':
-        out = (await service.checkPlan(q.text || '')).verdicts.filter((v) => v.verdict !== 'related').map((v) => ({ id: v.decisionId, verdict: v.verdict, reason: v.reasons[0] }));
+        out = (await service.checkPlan(q.text || '', { projectKey: q.project || null })).verdicts
+          .filter((v) => v.verdict !== 'related' || v.scoped)
+          .map((v) => ({ id: v.decisionId, verdict: v.verdict, scoped: v.scoped || null, reason: v.reasons[0], appliesTo: v.decision?.appliesTo?.text }));
         break;
       case 'brief':
         out = await service.ensureBrief?.(q.key, { force: true });
