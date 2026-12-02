@@ -74,16 +74,11 @@ modules:
       function: sweep
       interval: hour
 
-  # Development-only diagnostics (404 outside development). Remove before production deploys.
-  webtrigger:
-    - key: tenet-selftest
-      function: selftest
-
   # ---------------------------------------------------------------- Rovo
   rovo:agent:
     - key: tenet-agent
       name: Tenet
-      description: Enforces your team's decisions (PCI, SOX, architecture) on Jira work items and agent plans, and records new ones.
+      description: Checks Jira work items and agent plans against your team's decisions (PCI, SOX, architecture), and records new ones.
       icon: resource:icons;tenet.svg
       prompt: resource:agent-prompt;tenet-agent.md
       conversationStarters:
@@ -405,8 +400,6 @@ modules:
       handler: index.generateEvidence
     - key: review-gate
       handler: index.reviewGate
-    - key: selftest
-      handler: index.selftest
 
 resources:
   - key: issue-ui

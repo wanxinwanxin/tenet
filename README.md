@@ -1,6 +1,6 @@
 # Tenet
 
-**Your team's decisions, enforced on every Jira ticket and every coding agent, before code exists.**
+**Tenet checks every Jira ticket and every coding agent's plan against your team's decisions, before code exists.**
 
 Tenet is a Forge app for Jira (with Confluence) for engineering teams that work under rules: PCI DSS scope, SOX change
 control, data residency, and their own architecture decisions. It reads the decisions the team writes down, flags
@@ -36,7 +36,7 @@ works where the work is: on the ticket, at the moment a human or an agent picks 
 | **Change-control evidence** | *Generate change-control evidence* (Tenet page → Evidence, or the `generate-evidence` tool from Rovo/MCP) writes a dated Confluence page for a project and period: each checked work item, the decisions it touched, conflicts found, acknowledgements and exceptions with their reasons (who and when), review-gate blocks, status changes and agent checks. Tenet collects evidence for change-control reviews; it does not make anyone compliant. |
 | **Review gate** | The `Tenet: no open conflicts` workflow validator (a Jira admin adds it to the *In Review* / *Done* transitions: a workflow edit) blocks the move while a conflict is open and records each block for the evidence pack. People acknowledge a conflict in the panel (log an exception with a reason, or mark it not relevant), which leaves an audit comment on the work item. If Tenet itself fails, the gate lets the move through rather than lock a team out, but marks it *not checked* on the work item, in the panel and in the evidence pack. |
 | **Team scope** | Link a Confluence space to Jira projects (Settings, or give them the same key) and its decisions apply to those projects only; an *Applies to:* line names projects or *All teams*, and a space can be marked company-wide. Another team's decision shows on a work item as context, with the verdict it would have given, never as a conflict, and it never blocks the gate. Projects with no linked space get every decision from spaces linked to nothing, so a site with nothing linked works with no setup. In the sample, the card-data rules apply to all teams and the team's ADRs to KPAY. |
-| **No dead ends** | When nothing is flagged, the panel and *Try your own* show up to three closest decisions that share a topic with the work and what they share ("Valkey ≈ Redis (caches)"); an unrelated ticket ("Fix typo") shows none. **This should conflict** saves the team's wording as an alias on that decision, logged on the decision and the work item, so a miss teaches Tenet the team's vocabulary. |
+| **Closest decisions** | When nothing is flagged, the panel and *Try your own* show up to three closest decisions that share a topic with the work and what they share ("Valkey ≈ Redis (caches)"); an unrelated ticket ("Fix typo") shows none. **This should conflict** saves the team's wording as an alias on that decision, logged on the decision and the work item, so a miss teaches Tenet the team's vocabulary. |
 | **Rovo reads what the rules can't** | A decision whose wording Tenet cannot turn into a rule is marked *No rule yet* with **Ask Rovo to read it** (one decision, or up to ten from the register). The Tenet agent proposes what it rules out, prefers and requires, in the words tickets use, and saves it after the person confirms; the rule is labelled *Rovo's reading*. Uses the site's Rovo; no Forge LLM cost. |
 | **Starter guardrails** | For teams in PCI DSS scope or running SOX-scoped systems: twelve ready-made decisions (card data in logs, CVV after authorisation, tokens not PANs, card data leaving the CDE, production data in test, change tickets, self-approval, emergency changes, secrets in code, shared accounts, payment-page scripts, transfer channels). An admin adds them from the Tenet page; they land on a Confluence page as ordinary ◇ decisions, labelled as starter rules to review and adapt. A starting point, not an interpretation of PCI DSS or SOX. |
 | **Second opinion in Rovo** | One click opens the Tenet agent on the work item. Rovo's model weighs the flagged decisions and the near misses Tenet returns, explains which really apply, and offers to add an alias. Uses the site's Rovo; no Forge LLM cost. |
@@ -94,7 +94,7 @@ flowchart LR
   the register, or by an agent through `update-guardrail`.
 - **Deterministic first, judgement on request.** Tenet's checks are literal and explainable; Rovo (or your coding
   agent) is the judgement layer for the near misses, and every miss can become a team alias.
-- **AI does the understanding once; Tenet enforces it everywhere.** When Rovo or Claude records a decision it supplies
+- **AI does the understanding once; Tenet applies it everywhere.** When Rovo or Claude records a decision it supplies
   the guardrail. From then on every ticket, every plan and every agent is checked against it, with no LLM call and no
   cost per check. Tenet makes no Forge LLM calls; reasoning happens in Rovo or in your own agent.
 - **Stays current.** Jira triggers re-check a work item when it is created or edited. Decision comments are harvested
@@ -122,7 +122,7 @@ a city for a region), with negations and keyword traps as controls. Its held-out
 shown as *aligned* does not count.
 
 On earlier sets (other industries) the rules now reach 60% / 38% and 41% / 27%; with decisions written by an agent
-(the Rovo-reading path), 42% / 66%. The mock judge's 15 reworded pairs all get the expected verdict (before, 6 of 15
+(the Rovo-reading path), 42% / 66%. An outside reviewer's 15 reworded pairs (used as a dev check) all get the expected verdict (before, 6 of 15
 got any verdict and one was a false conflict).
 
 What this means: the literal rules are right about two times in three and catch about a quarter of reworded
@@ -182,6 +182,10 @@ npm install
 npm test            # engine unit tests + end-to-end tests against a fake Jira/Confluence site
 forge deploy && forge install
 ```
+
+`manifest.yml` is the production manifest. `scripts/deploy-dev.sh` deploys to the development environment with a
+dev-only diagnostics web trigger (`src/selftest.js`, which returns 404 in any other environment) and restores the
+manifest afterwards.
 
 Code map: `src/engine/` (pure logic: ADF parsing, guardrail extraction, matching), `src/lib/` (Forge storage, Jira
 and Confluence clients, sync, service, sample data), `src/actions.js` (Rovo/MCP tools), `src/resolvers.js` (UI

@@ -1,5 +1,6 @@
 // Development-only diagnostics, reachable through a web trigger URL. Returns 404 in any
-// environment other than development. Removed from the manifest before production deploys.
+// environment other than development. Not in manifest.yml (the production manifest): only
+// scripts/deploy-dev.sh adds its web trigger, for development deploys.
 import { getAppContext } from '@forge/api';
 import * as confluence from './lib/confluence.js';
 import * as jira from './lib/jira.js';
