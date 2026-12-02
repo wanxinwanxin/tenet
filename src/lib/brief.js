@@ -49,7 +49,7 @@ export function buildBrief(ev, byId, today) {
 
   const body = [adf.p(adf.strong(TENET_BLOCK_TITLE), ` (updated ${today} by Tenet; do not edit)`)];
   if (conflicts.length) {
-    body.push(adf.p(adf.strong('Conflicts: change the plan, or acknowledge with a reason in the Tenet panel before review.')));
+    body.push(adf.p(adf.strong('Conflicts: change the plan, or ask a person to acknowledge the conflict with a reason in the Tenet panel. Agents: stop and ask before implementing these.')));
     body.push(listOf(conflicts, byId));
   }
   if (checks.length) {

@@ -42,8 +42,9 @@ modules:
           type: string
           searchAlias: tenetVerdict
 
-  # Gate for review/done: an admin adds it to the "In Review" / "Done" transitions. Pure Jira
-  # expression over the issue property Tenet maintains, so it is instant and needs no function.
+  # Gate for review/done: an admin adds it to the "In Review" / "Done" transitions (a workflow
+  # edit). A function, so it can record each block as evidence; on Tenet's own errors it allows the
+  # transition and records it as "not checked".
   jira:workflowValidator:
     - key: tenet-no-open-conflicts
       name: 'Tenet: no open conflicts'

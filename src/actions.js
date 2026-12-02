@@ -153,7 +153,8 @@ export const getWorkBrief = wrap('get-work-brief', async (p, w) => {
     candidates: brief.nearest,
     nextSteps: brief.nextSteps,
     instructions:
-      'Treat conflicts as blocking: follow the preferred alternative or ask the team to supersede the decision. ' +
+      'For each conflict, stop and ask a human before implementing that part: quote the decision and evidence, offer its preferred alternative. ' +
+      'Tenet matches literally and misses differently worded conflicts, so also judge the candidates (closest decisions not flagged). ' +
       'If you make a new decision while working, call record-decision with the work item key.',
   };
 });
