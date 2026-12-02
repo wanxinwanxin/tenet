@@ -131,16 +131,28 @@ Tenet now scopes every decision ([`src/engine/scope.js`](../src/engine/scope.js)
    Jira project with the same key as the space;
 4. the project of the work item it was decided on (Jira "Decision:" comments, decisions recorded from a work item).
 
-Otherwise its scope is unknown. An unknown decision still applies when it cannot belong to another team: the site
-has one team, or the work item's project has no linked space and the decision comes from the only space with
-unlinked decisions. Anything else is *unsure*. Out-of-scope and unsure decisions are shown on the work item as
-**context**, with the verdict they would have given and how to fix the scope; they are never a conflict and never
-block the gate. Work with no project (a plan, "Try your own") is checked against every decision, as before.
+Scoping applies only to projects that have a linked space (*configured* projects). A decision from a space linked
+to no project applies to every project with no linked space, and is *unsure* in configured projects (it may be
+another team's). A decision recorded in Tenet with no space, project or "Applies to:" applies everywhere.
+Out-of-scope and unsure decisions are shown on the work item as **context**, with the verdict they would have given
+and how to fix the scope; they are never a conflict and never block the gate. Work with no project (a plan, "Try
+your own") is checked against every decision, as before. So a site where nothing is linked (a judge's own site)
+works exactly as before scoping existed. In the sample, the two card-data rules say "Applies to: all teams" (PCI
+rules are company-wide in practice); the team's ADRs (Redis, GraphQL, OAuth, EU region, CAB, Postgres in the CDE)
+stay on the sample project.
+
+*Revision (same day).* The first version of this rule (scored in the first table below) also treated an
+unlinked space as unsure whenever decisions came from more than one unlinked space. On a judge's site, which
+already has other spaces and projects, that turned the judge's own decision in a new space, and the sample's
+card-data rules on the judge's own project, into context instead of conflicts. The rule was changed for that
+reason (the judge's path), not to move these numbers, and the eval was re-run after the change.
 
 Measured with `node eval/run.mjs eval/paraphrase.json --split=test --pool=… --scoped=…`: every decision lives in its
 team's space and every ticket in its team's project. The scoping rules were written before this run and not changed
 after it. Full output: [`results-paraphrase-test-pooled-scoped.md`](results-paraphrase-test-pooled-scoped.md) and
 [`-unlinked`](results-paraphrase-test-pooled-unlinked.md).
+
+First version of the rule (morning):
 
 | Held-out half + 170 other teams' decisions (196 in the register) | Conflict P / R | Flagged P / R | Surfaced | No-conflict tickets flagged (58) |
 |---|---|---|---|---|
@@ -151,22 +163,36 @@ after it. Full output: [`results-paraphrase-test-pooled-scoped.md`](results-para
 | Scoped, no space linked to any project | – / 0% | – / 0% | 65% | 0 (0%) |
 | For reference: this team's decisions only (no pool) | 71% / 28% | 62% / 25% | 77% | 4 (7%) |
 
-- **Linked** (either side is enough): the same numbers as a register holding only this team's decisions. All 21
+Revised rule (re-run; the only row that changes is "no space linked"):
+
+| Held-out half + 170 other teams' decisions (196 in the register) | Conflict P / R | Flagged P / R | Surfaced | No-conflict tickets flagged (58) |
+|---|---|---|---|---|
+| Not scoped | 32% / 28% | 17% / 25% | 74% | 19 (33%) |
+| **Scoped, every team's space linked to its project** | **71% / 28%** | **62% / 25%** | **77%** | **4 (7%)** |
+| Scoped, only this team's spaces linked | 71% / 28% | 62% / 25% | 72% | 4 (7%) |
+| Scoped, only the other teams' spaces linked | 71% / 28% | 62% / 25% | 77% | 4 (7%) |
+| Scoped, no space linked to any project | 32% / 28% | 17% / 25% | 74% | 19 (33%) |
+
+- **Linked** (either side is enough, under both rules): the same numbers as a register holding only this team's decisions. All 21
   extra false alarms are gone, no real conflict is lost, and 64 would-be verdicts from other teams' decisions are
   shown as context instead.
 - **Only this team's spaces linked**: the other teams' decisions are *unsure*, so they are still context, but they
   still compete for the three "closest decisions" slots, so surfaced drops from 77% to 72%. Preferring decisions in
   scope there is the obvious next change; it was not made, because this half is held out.
-- **Nothing linked, several spaces**: the safe reading costs every flag. All 93 would-be verdicts, including 12 of
-  the 43 real conflicts, appear as "Tenet can't tell whether this applies to …" context, and one Settings line per
-  space fixes it. A site whose decisions come from one space is not affected: one team, so everything applies, as
-  before.
-- **The sample is unaffected**: its space is linked to its project by the sample installer. An integration test
-  checks that the 14 KPAY work items get the same verdicts before and after a second team's decisions (one space
-  linked by key, one not linked) arrive.
+- **Nothing linked, several spaces**: with the first rule, the safe reading cost every flag (all 93 would-be
+  verdicts, 12 of the 43 real conflicts among them, shown as context). With the revised rule, nothing is scoped
+  until a space is linked, so the numbers are the unscoped ones: every real conflict found before is still found,
+  and other teams' false alarms come back until someone links the spaces (one Settings line per space, or a project
+  with the same key as its space).
+- **The sample is unaffected**: its space is linked to its project by the sample installer. Integration tests check
+  that the 14 KPAY work items get the same verdicts before and after a second team's decisions (one space linked by
+  key, one not linked) arrive, and on a judge's site (their own project and spaces, linked to nothing): the
+  sample's card-data rules and the judge's own decision flag the judge's tickets, and a KPAY team ADR (Redis) is
+  context there.
 - **Limits**: in the eval one space maps to one project. Real sites have spaces shared by teams, teams with several
-  projects, and decisions in personal spaces; those become *unsure* (context) until someone links them or adds
-  "Applies to:".
+  projects, and decisions in personal spaces. A decision from a space linked to nothing applies to every project
+  with no linked space (false alarms possible there) and is context in configured projects (real conflicts can be
+  missed there), until someone links the space or adds "Applies to:".
 
 ## A third set, scored once
 

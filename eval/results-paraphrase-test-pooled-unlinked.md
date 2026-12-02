@@ -4,21 +4,21 @@ Dataset: `paraphrase.json` (test half) + 170 decisions from other teams in every
 
 | Verdict | Precision | Recall | F1 | TP | FP | FN |
 |---|---|---|---|---|---|---|
-| Conflict | 100% | 0% | 0% | 0 | 0 | 43 |
-| Flagged (conflict or check) | 100% | 0% | 0% | 0 | 0 | 52 |
-| Aligned | 100% | 0% | 0% | 0 | 0 | 24 |
+| Conflict | 32% | 28% | 30% | 12 | 26 | 31 |
+| Flagged (conflict or check) | 17% | 25% | 20% | 13 | 62 | 39 |
+| Aligned | 17% | 13% | 14% | 3 | 15 | 21 |
 
-Conflicts surfaced (flagged as conflict or check, or among the 3 closest decisions shown when not flagged; a conflict shown as aligned does not count): **65%** (28/43); picking the 3 at random would give 2%.
+Conflicts surfaced (flagged as conflict or check, or among the 3 closest decisions shown when not flagged; a conflict shown as aligned does not count): **74%** (32/43); picking the 3 at random would give 29%.
 
-No-conflict work items (no gold conflict or check) flagged: **0 of 58** (0%).
+No-conflict work items (no gold conflict or check) flagged: **19 of 58** (33%).
 
-Shown as context instead of a verdict: 0 would-be verdicts from other teams' decisions, 93 from decisions Tenet could not place; 12 of the 43 gold conflicts were among them.
+Shown as context instead of a verdict: 0 would-be verdicts from other teams' decisions, 0 from decisions Tenet could not place; 0 of the 43 gold conflicts were among them.
 
 Confusion matrix (rows: gold, columns: predicted):
 
 | gold \ pred | conflict | check | aligned | none |
 |---|---|---|---|---|
-| conflict | 0 | 0 | 0 | 43 |
-| check | 0 | 0 | 0 | 9 |
-| aligned | 0 | 0 | 0 | 24 |
-| none | 0 | 0 | 0 | 20054 |
+| conflict | 12 | 0 | 0 | 31 |
+| check | 0 | 1 | 0 | 8 |
+| aligned | 1 | 0 | 3 | 20 |
+| none | 25 | 36 | 15 | 19978 |
