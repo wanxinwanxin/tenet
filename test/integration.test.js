@@ -525,3 +525,59 @@ test('evidence pack: a dated Confluence page with exceptions, blocks, transition
   assert.notEqual(again.title, res.title);
   await assert.rejects(service.generateEvidence({ projectKey: 'not a key' }), /project key/);
 });
+
+// Scoping: a second team's decisions never change the sample's verdicts, and are shown on the
+// sample's work only as context.
+test("another team's decisions are context on KPAY work, and the 14 KPAY verdicts do not change", async () => {
+  await seedAll();
+  const keys = [...site.issues.keys()].filter((k) => k.startsWith('KPAY-'));
+  assert.equal(keys.length, 14);
+  const verdictsOf = async () => {
+    const out = {};
+    for (const k of keys) {
+      const ev = await service.evaluateIssue(k);
+      out[k] = ev.verdicts.filter((v) => v.verdict !== 'related').map((v) => `${v.decisionId}:${v.verdict}`).sort().join(' ');
+    }
+    return out;
+  };
+  const before = await verdictsOf();
+  // Team two: project DATA with a space of the same key. Team three: space ENG, linked to nothing.
+  await jiraMod.createProject({ key: 'DATA', name: 'Data platform', leadAccountId: site.me }, 'user');
+  const confluenceMod = await import('../src/lib/confluence.js');
+  const data = await confluenceMod.createSpace({ key: 'DATA', name: 'Data platform decisions' });
+  const dp = await confluenceMod.createPage({ spaceId: data.id, title: 'Data decisions', adfDoc: adf.doc([adf.decisions(['Never log card payloads or request bodies.', 'Never use Kafka; publish events to Kinesis.'])]) });
+  await confluenceMod.addLabels(dp.id, ['decision']);
+  const eng = await confluenceMod.createSpace({ key: 'ENG', name: 'Engineering handbook' });
+  const ep = await confluenceMod.createPage({ spaceId: eng.id, title: 'Engineering decisions', adfDoc: adf.doc([adf.decisions(['Never use MongoDB.'])]) });
+  await confluenceMod.addLabels(ep.id, ['decision']);
+  await storeMod.saveSettings({ watchedSpaces: ['KPAYDEC', 'DATA', 'ENG'] });
+  await storeMod.setMeta('projectKeys', undefined);
+  await sync.syncConfluence({ full: true });
+  const all = await storeMod.listDecisions({ fresh: true });
+  assert.ok(all.some((d) => d.source?.spaceKey === 'DATA') && all.some((d) => d.source?.spaceKey === 'ENG'), 'space keys resolved on sync');
+
+  assert.deepEqual(await verdictsOf(), before, 'the sample verdicts are unchanged');
+  // KPAY-1 logs card payloads: DATA's own logging decision shows as context, not a second conflict.
+  const k1 = await service.evaluateIssue('KPAY-1');
+  assert.equal(k1.counts.conflict, 1);
+  const ctx = k1.verdicts.find((v) => v.scoped && v.statement.startsWith('Never log card payloads'));
+  assert.equal(ctx.scoped.state, 'out');
+  assert.equal(ctx.scoped.appliesTo, 'DATA');
+  // KPAY-14 adds MongoDB: ENG's unlinked decision might be another team's, so it is context.
+  const k14 = await service.evaluateIssue('KPAY-14');
+  assert.equal(k14.verdicts.find((v) => v.statement === 'Never use MongoDB.').scoped.state, 'unsure');
+  // DATA's own work gets DATA's decisions, and not the sample's.
+  const make = async (projectKey, summary) => (await jiraMod.createIssue({ projectKey, issueTypeId: '10001', summary, description: adf.doc([adf.p('')]), labels: [] }, 'user')).key;
+  const d1 = await service.evaluateIssue(await make('DATA', 'Publish ledger events to a Kafka topic'));
+  assert.ok(d1.verdicts.some((v) => v.verdict === 'conflict' && /Kafka/.test(v.statement)));
+  const d2 = await service.evaluateIssue(await make('DATA', 'Store CVV in the merchant table'));
+  assert.equal(d2.counts.conflict, 0, "the sample's card rules are KPAY's");
+  // An admin marks ENG company-wide: now it applies to KPAY too.
+  await storeMod.saveSettings({ companySpaces: ['ENG'] });
+  assert.ok((await service.evaluateIssue('KPAY-14')).verdicts.some((v) => v.verdict === 'conflict' && v.statement === 'Never use MongoDB.'));
+  // The register says where each decision applies.
+  const list = await service.listAllDecisions();
+  assert.equal(list.find((d) => d.statement === 'Never use Kafka; publish events to Kinesis.').appliesTo.text, 'DATA');
+  assert.equal(list.find((d) => d.statement === 'Never use MongoDB.').appliesTo.text, 'All teams');
+  assert.equal(list.find((d) => /^Never log cardholder data/.test(d.statement)).appliesTo.text, 'KPAY');
+});

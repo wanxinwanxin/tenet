@@ -8,6 +8,7 @@ import * as sync from './sync.js';
 import { evaluate, search as searchDecisions, isActive, nearest, suggestAlias } from '../engine/match.js';
 import { describeGuard, deriveGuard } from '../engine/extract.js';
 import { toRecord, scopeFrom, mergeExplicit } from '../engine/records.js';
+import { scopeContext, scopeLabel } from '../engine/scope.js';
 import { adf, normaliseRef } from '../engine/adf.js';
 import { addDays } from '../engine/dates.js';
 import { hasTime } from './memo.js';
@@ -39,7 +40,7 @@ export function ruleFrom(d) {
   return 'wording';
 }
 
-export function decisionView(d, byId = null) {
+export function decisionView(d, byId = null, scoping = null) {
   return {
     id: d.id,
     alias: d.alias || null,
@@ -63,7 +64,43 @@ export function decisionView(d, byId = null) {
     supersedes: (d.supersedes || []).map((id) => ({ id, title: byId?.get(id)?.title || null })),
     supersededBy: d.supersededBy ? { id: d.supersededBy, title: byId?.get(d.supersededBy)?.title || null } : null,
     scope: d.scope || null,
+    appliesTo: scopeLabel(d, scoping),
   };
+}
+
+// ---------- Scope: which decisions apply to which projects --------------------------------
+
+const PROJECT_KEYS_TTL = 3600 * 1000; // a new project is linked to its same-key space within the hour
+
+async function projectKeys() {
+  const cached = await store.getMeta('projectKeys');
+  if (cached?.at && Date.now() - Date.parse(cached.at) < PROJECT_KEYS_TTL) return cached.keys || [];
+  try {
+    const keys = (await jira.listProjects('app')).map((p) => p.key);
+    await store.setMeta('projectKeys', { at: new Date().toISOString(), keys });
+    return keys;
+  } catch (e) {
+    console.log(`project keys: ${e.message}`);
+    return cached?.keys || [];
+  }
+}
+
+/** The links scoping needs: space→project links and company-wide spaces from Settings, the sample's own link, project keys. */
+export async function scopeLinks(settings = null) {
+  const s = settings || (await store.getSettings());
+  const spaceProjects = { ...(s.spaceProjects || {}) };
+  const sample = s.sample || {};
+  if (sample.projectKey) {
+    if (sample.spaceKey && !spaceProjects[sample.spaceKey]) spaceProjects[sample.spaceKey] = [sample.projectKey];
+    if (sample.spaceId && !spaceProjects[`#${sample.spaceId}`]) spaceProjects[`#${sample.spaceId}`] = spaceProjects[sample.spaceKey] || [sample.projectKey];
+  }
+  return { spaceProjects, companySpaces: s.companySpaces || [], projectKeys: await projectKeys(), sampleProject: sample.projectKey || null };
+}
+
+/** All decisions, with what evaluate() needs to scope them. */
+export async function register() {
+  const [decisions, links] = await Promise.all([store.listDecisions(), scopeLinks()]);
+  return { decisions, links, scoping: scopeContext(decisions, links) };
 }
 
 function propertySummary(result) {
@@ -141,9 +178,9 @@ export async function canManage(decision, accountId) {
 export async function evaluateIssue(key, { issue = null, accountId = null, persist = true, as = 'app' } = {}) {
   const raw = issue || (as === 'user' ? (await readIssueFor(key, accountId)).issue : await jira.getIssue(key, 'app'));
   const item = jira.toWorkItem(raw);
-  const decisions = await store.listDecisions();
+  const { decisions, scoping } = await register();
   const dismissed = await store.getDismissals(item.key);
-  const result = evaluate(item, decisions, { today: today(), relatedLimit: 3 });
+  const result = evaluate(item, decisions, { today: today(), relatedLimit: 3, scoping });
   const byId = new Map(decisions.map((d) => [d.id, d]));
   for (const v of result.verdicts) {
     const d = byId.get(v.decisionId);
@@ -157,7 +194,7 @@ export async function evaluateIssue(key, { issue = null, accountId = null, persi
   const summary = propertySummary(result);
   // No dead ends: the closest decisions that were not flagged, and words that could teach Tenet.
   const flagged = result.verdicts.filter((v) => v.verdict !== 'related').map((v) => v.decisionId);
-  const near = nearest(item, decisions, { exclude: flagged, limit: 3, today: today() }).map((n) => ({
+  const near = nearest(item, decisions, { exclude: flagged, limit: 3, today: today(), scoping }).map((n) => ({
     ...n,
     suggest: suggestAlias(item, byId.get(n.decisionId)),
   }));
@@ -189,12 +226,12 @@ export async function evaluateIssue(key, { issue = null, accountId = null, persi
 
 /** Check free text (an agent's plan, a draft ticket) against decisions. */
 export async function checkPlan(text, { projectKey = null } = {}) {
-  const decisions = await store.listDecisions();
-  const result = evaluate({ summary: '', description: String(text || ''), projectKey }, decisions, { today: today(), relatedLimit: 5 });
+  const { decisions, scoping } = await register();
+  const result = evaluate({ summary: '', description: String(text || ''), projectKey }, decisions, { today: today(), relatedLimit: 5, scoping });
   const byId = new Map(decisions.map((d) => [d.id, d]));
   return {
     counts: result.counts,
-    verdicts: result.verdicts.map((v) => ({ ...v, decision: decisionView(byId.get(v.decisionId), byId) })),
+    verdicts: result.verdicts.map((v) => ({ ...v, decision: decisionView(byId.get(v.decisionId), byId, scoping) })),
   };
 }
 
@@ -275,9 +312,9 @@ export async function decisionDetail(id, { accountId = null } = {}) {
 }
 
 export async function listAllDecisions() {
-  const decisions = await store.listDecisions();
+  const { decisions, scoping } = await register();
   const byId = new Map(decisions.map((d) => [d.id, d]));
-  return decisions.map((d) => decisionView(d, byId));
+  return decisions.map((d) => decisionView(d, byId, scoping));
 }
 
 export async function conflicts({ projectKey = null, includeChecks = true, max = 50, accountId = null } = {}) {

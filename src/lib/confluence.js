@@ -130,3 +130,18 @@ export async function wikiBase() {
 export async function getSpace(id, as = 'app') {
   return call(as, route`/wiki/api/v2/spaces/${id}`, {}, 'get space');
 }
+
+const spaceKeys = new Map();
+/** A space's key from its id (cached per invocation); null if it cannot be read. */
+export async function spaceKeyOf(id) {
+  if (!id) return null;
+  if (!spaceKeys.has(String(id))) {
+    try {
+      spaceKeys.set(String(id), (await getSpace(id))?.key || null);
+    } catch (e) {
+      console.log(`space ${id}: ${e.message}`);
+      return null;
+    }
+  }
+  return spaceKeys.get(String(id));
+}

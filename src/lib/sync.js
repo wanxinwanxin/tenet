@@ -83,7 +83,9 @@ export async function relink() {
 export async function syncPage(pageId, { spaceKey = null } = {}) {
   const page = await confluence.getPage(pageId);
   const base = await confluence.wikiBase();
-  const raws = decisionsFromPage(page, { baseUrl: base, spaceKey });
+  // The space key decides which projects the page's decisions apply to (see engine/scope.js).
+  const key = spaceKey || (await confluence.spaceKeyOf(page.spaceId));
+  const raws = decisionsFromPage(page, { baseUrl: base, spaceKey: key });
   return upsertRaw(raws, { sourcePrefix: `confluence:${page.id}:` });
 }
 

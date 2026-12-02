@@ -8,6 +8,7 @@ import * as seed from './lib/seed.js';
 import * as store from './lib/store.js';
 import * as jira from './lib/jira.js';
 import { tryOwn } from './lib/tryit.js';
+import { parseSpaceLinks } from './engine/scope.js';
 
 const resolver = new Resolver();
 
@@ -156,6 +157,8 @@ define('settings.save', async (patch) => {
   if (patch.autoCheck !== undefined) allowed.autoCheck = Boolean(patch.autoCheck);
   if (patch.watchedSpaces !== undefined) allowed.watchedSpaces = String(patch.watchedSpaces).split(/[\s,]+/).filter(Boolean);
   if (patch.cql !== undefined) allowed.cql = String(patch.cql);
+  if (patch.spaceProjects !== undefined) allowed.spaceProjects = typeof patch.spaceProjects === 'string' ? parseSpaceLinks(patch.spaceProjects) : patch.spaceProjects || {};
+  if (patch.companySpaces !== undefined) allowed.companySpaces = String(patch.companySpaces).split(/[\s,]+/).map((k) => k.toUpperCase()).filter(Boolean);
   return store.saveSettings(allowed);
 });
 

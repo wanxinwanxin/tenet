@@ -183,6 +183,10 @@ function confluence(method, path, body) {
     site.spaces.set(id, s);
     return json(200, s);
   }
+  if ((m = p.match(/^\/wiki\/api\/v2\/spaces\/([^/]+)$/)) && method === 'GET') {
+    const sp = site.spaces.get(m[1]);
+    return sp ? json(200, sp) : json(404, { message: 'no space' });
+  }
   if ((m = p.match(/^\/wiki\/api\/v2\/spaces\/([^/]+)\/pages$/))) {
     const title = url.searchParams.get('title');
     const list = [...site.pages.values()].filter((pg) => pg.spaceId === m[1] && (!title || pg.title === title));
