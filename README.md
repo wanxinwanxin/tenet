@@ -138,7 +138,13 @@ loses nothing. Method, every number and every error: [`eval/`](eval/README.md).
 
 ## Try it (judges: about 2 minutes)
 
-1. Install Tenet from the installation link onto a Jira Cloud site (Confluence on the same site is recommended).
+**Requires:** an Atlassian Cloud site with Jira, Confluence and Rovo enabled. Rovo is used only by the Tenet agent in
+Rovo chat (also opened by **Ask Tenet in Rovo**), **Ask Rovo to read it** and **Second opinion (Rovo)**. Everything
+else works without Rovo: the issue panel, JQL search, the review gate, change-control evidence, **Try your own** and
+the MCP tools for Claude Code. Tenet makes no Forge LLM calls.
+
+1. Install Tenet from the installation link onto the site. (On a Jira-only site Tenet still works: the sample team's
+   decisions are then kept in Tenet instead of Confluence.)
 2. Open **Apps → Tenet** in Jira and click **Load the sample team**. It creates *Kestrel Payments*, a fictional card
    processor: a Confluence space with ADR pages and meeting notes containing ◇ decisions (PCI DSS, SOX, EU data
    residency, architecture), and a Jira project `KPAY` with 14 work items, then checks every one.
