@@ -243,7 +243,9 @@ const REQUIREMENT =
 const DEPRECATE = /\b(?:will\s+|are\s+going\s+to\s+|plan\s+to\s+)?(?:deprecate|sunset|retire|remove|phase\s+out|decommission|drop|kill)\s+(.+)/i;
 
 const FREEZE = /\b(?:change|code|deploy(?:ment)?|release|production|prod|launch|merge|feature|holiday|peak|year[- ]end)\s+freeze\b|\bfreeze\s+(?:on|for)\s+(?:deploy|release|change)/i;
-const NO_DEPLOYS = /\b(?:no|zero|don['’]t|do\s+not|never)\s+(?:[\w-]+\s+){0,3}?(?:deploy|deploys|deployments|releases|release|changes|launches|rollouts|ship)\b/i;
+const NO_DEPLOYS = /\b(?:no|zero)\s+(?:production\s+|prod\s+)?(?:deploy|deploys|deployments|releases|changes|launches|rollouts)\b/i;
+// "no web app releases from March 8 through March 12": qualified releases in a bounded window.
+const NO_RELEASES_QUALIFIED = /\b(?:no|zero|don['’]t|do\s+not|never)\s+(?:[\w-]+\s+){1,3}?(?:deploys|deployments|releases|launches|rollouts)\b/i;
 // Recurring windows: "no deploys on Fridays", "…or on the business day before a US bank holiday".
 const WEEKDAYS = { sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 };
 const ON_DAYS = /\b(?:on|over)\s+(?:a\s+|the\s+)?((?:(?:sun|mon|tues|wednes|thurs|fri|satur)days?|weekends?)(?:\s*(?:,|or|and|\/)\s*(?:(?:sun|mon|tues|wednes|thurs|fri|satur)days?|weekends?))*)/i;
@@ -408,8 +410,12 @@ export function deriveGuard(statement, opts = {}) {
 
   // 1. Freeze windows, one-off ("from March 8 through March 12") or recurring ("on Fridays").
   let recurring = null;
-  if (FREEZE.test(text) || NO_DEPLOYS.test(text)) {
+  const qualified = NO_RELEASES_QUALIFIED.test(text) && !FREEZE.test(text) && !NO_DEPLOYS.test(text);
+  if (FREEZE.test(text) || NO_DEPLOYS.test(text) || qualified || /\b(?:no|never|don['’]t|do\s+not)\b[^.]*\b(?:deploy|release|ship)\w*\b[^.]*\bon\s+(?:(?:sun|mon|tues|wednes|thurs|fri|satur)days?|weekends?)\b/i.test(text)) {
     window = findWindow(text, opts.refDate);
+    // A qualified ban with only an end date ("no app-store releases until March 31") is a
+    // temporary prohibition, not a freeze on all releases.
+    if (qualified && window && !window.from) window = null;
     const days = ON_DAYS.exec(text);
     const beforeHoliday = BEFORE_HOLIDAY.test(text);
     if (window) {
@@ -582,7 +588,8 @@ export function deriveGuard(statement, opts = {}) {
         // "Calypso, the legacy scheduler, is frozen: bug fixes and security patches only"
         const scope = /:\s*(.+?)\s+only\b/i.exec(banned[2] || '');
         // "Secrets (passwords, API keys, …) are not permitted in source code repositories, …"
-        const where = /^\s*(?:in|into|inside|within|on|for)\s+(.+)$/i.exec(banned[2] || '');
+        // ("… is deprecated in favour of OpenTelemetry" names the replacement, not a place.)
+        const where = /^\s*(?:in\s+favou?r\s+of|in\s+place\s+of|for\s+now|for\s+the\s+time\s+being)\b/i.test(banned[2] || '') ? null : /^\s*(?:in|into|inside|within|on|for)\s+(.+)$/i.exec(banned[2] || '');
         const subject = /\(/.test(banned[1]) ? banned[1] : banned[1].split(',')[0];
         // "… is prohibited from being replicated to …": that act, in that place.
         const being = /^\s*from\s+being\s+(\w+)\s*(?:(?:to|in|into|on|with)\s+(.+))?$/i.exec(banned[2] || '');
