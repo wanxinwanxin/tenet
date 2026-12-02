@@ -146,7 +146,7 @@ export function samplePages(today) {
         adf.decisions(['Never log cardholder data (PAN, CVV, or full card payloads).'], 'kpay-cards'),
         adf.h(2, 'Card storage'),
         adf.p('Raw card numbers in application databases put every database in PCI scope.'),
-        adf.decisions(['Services must never store raw card numbers (PAN); use the tokenisation vault.'], 'kpay-tokens'),
+        adf.decisions(['Services must never store raw card numbers (PAN) or CVV codes; use the tokenisation vault for card numbers.'], 'kpay-tokens'),
         adf.h(2, 'Feature flags'),
         adf.decisions(['Feature flags live in Flagpole, the platform flag service; do not build homegrown flag systems.'], 'kpay-flags'),
         adf.h(2, 'Service sprawl'),
