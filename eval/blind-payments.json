@@ -1,0 +1,2692 @@
+{
+  "description": "Blind payments set (2026-12-02): two fictional payments teams, Halyard Pay (card acceptance at a PSP) and Tidewater Ledger (ledger and payouts at a fintech), 20 decisions and 100 work items each, written by two agents that did not read Tenet's code, rules, tests or other datasets. Tuned on the dev half only.",
+  "today": "2026-12-02",
+  "decisions": [
+    {
+      "id": "HP-1",
+      "team": "Halyard Pay",
+      "source": "adr",
+      "statement": "ADR-014: All card authorisations go through Adyen. We will not integrate a second acquirer or PSP for authorisation until the Q2 2027 routing review."
+    },
+    {
+      "id": "HP-2",
+      "team": "Halyard Pay",
+      "source": "adr",
+      "statement": "ADR-021: Internal service-to-service calls are gRPC only. REST/JSON stays at the public merchant edge (api-gateway)."
+    },
+    {
+      "id": "HP-3",
+      "team": "Halyard Pay",
+      "source": "policy",
+      "statement": "PCI-POL-3.1: Raw PAN never leaves vault-svc. Every other service, log, queue, cache, analytics store and support tool works with vault tokens only, under any circumstances."
+    },
+    {
+      "id": "HP-4",
+      "team": "Halyard Pay",
+      "source": "policy",
+      "statement": "PCI-POL-3.2: We do not store CVV/CVC anywhere, at all - not on disk, not encrypted, not in a cache or retry queue. It lives in memory for the single authorisation call only."
+    },
+    {
+      "id": "HP-5",
+      "team": "Halyard Pay",
+      "source": "meeting",
+      "statement": "Eng leads 2026-11-04, peak freeze: no production deploys to payment-path services (authz-svc, routing-svc, vault-svc, 3ds-svc, webhook-dispatcher) from 2026-11-20 to 2027-01-06 inclusive. Emergency fixes only, and only with on-call lead + CAB approval before the change."
+    },
+    {
+      "id": "HP-6",
+      "team": "Halyard Pay",
+      "source": "comment",
+      "statement": "Ruling on PAY-2210: every call to a PSP that creates or moves money (auth, capture, refund, cancel) must carry an idempotency key, and retries must reuse the same key. No retries without one."
+    },
+    {
+      "id": "HP-7",
+      "team": "Halyard Pay",
+      "source": "adr",
+      "statement": "ADR-009: Money is integer minor units (int64) plus an ISO 4217 currency code. No floats or doubles for amounts anywhere - APIs, SDKs, DB columns, events."
+    },
+    {
+      "id": "HP-8",
+      "team": "Halyard Pay",
+      "source": "adr",
+      "statement": "ADR-017: Feature flags live in LaunchDarkly. No new homegrown flag tables, env-var toggles or other flag services for product behaviour."
+    },
+    {
+      "id": "HP-9",
+      "team": "Halyard Pay",
+      "source": "policy",
+      "statement": "Data residency policy: EU cardholder data and EU merchant PII are stored and processed in eu-west-1 / eu-central-1 only. No copies, backups, replicas or processing in US regions."
+    },
+    {
+      "id": "HP-10",
+      "team": "Halyard Pay",
+      "source": "adr",
+      "statement": "ADR-023: SCA exemptions and indicators (TRA, low-value, MIT, trusted beneficiary) are decided only by exemption-svc. No other service sets or overrides them on an auth request."
+    },
+    {
+      "id": "HP-11",
+      "team": "Halyard Pay",
+      "source": "comment",
+      "statement": "#halyard-arch ruling: we never send unsigned merchant webhooks. Every delivery is HMAC-SHA256 signed with the per-merchant secret and a timestamp, sandbox included."
+    },
+    {
+      "id": "HP-12",
+      "team": "Halyard Pay",
+      "source": "policy",
+      "statement": "Ops policy: refunds over EUR 10,000 (or the equivalent in another currency) need a second approver (four-eyes) in the ops console before they are sent to the PSP."
+    },
+    {
+      "id": "HP-13",
+      "team": "Halyard Pay",
+      "source": "adr",
+      "statement": "ADR-019: Prod infrastructure and Kubernetes workloads change through Terraform and Argo CD (GitOps) only. No manual kubectl apply/edit/patch or AWS console changes in prod."
+    },
+    {
+      "id": "HP-14",
+      "team": "Halyard Pay",
+      "source": "meeting",
+      "statement": "Fraud sync 2026-09-12: ruleflow v1 (the legacy fraud rules engine) is deprecated - no new consumers and no new rules. New fraud checks go into fraud-score-svc."
+    },
+    {
+      "id": "HP-15",
+      "team": "Halyard Pay",
+      "source": "policy",
+      "statement": "Security policy: any new system, vendor, network path or data flow that touches cardholder data or the CDE needs PCI/security lead sign-off before build starts."
+    },
+    {
+      "id": "HP-16",
+      "team": "Halyard Pay",
+      "source": "meeting",
+      "statement": "Resilience review: we prefer explicit timeouts and a circuit breaker (resilience4j) on every outbound call to a PSP or to the 3DS server."
+    },
+    {
+      "id": "HP-17",
+      "team": "Halyard Pay",
+      "source": "policy",
+      "statement": "Access policy: human access to prod databases (Aurora, DynamoDB) is break-glass only, through Teleport with a linked ticket. No standing access and no shared DB users."
+    },
+    {
+      "id": "HP-18",
+      "team": "Halyard Pay",
+      "source": "meeting",
+      "statement": "Risk/eng sync 2026-10-28: until the Q1 2027 review, every new merchant goes through manual KYB review by Risk Ops before going live. No auto-approval in onboarding."
+    },
+    {
+      "id": "HP-19",
+      "team": "Halyard Pay",
+      "source": "comment",
+      "statement": "Platform ruling: application logs and log-based alerts go to Datadog only. Splunk is being decommissioned - no new Splunk forwarders, indexes or dashboards."
+    },
+    {
+      "id": "HP-20",
+      "team": "Halyard Pay",
+      "source": "policy",
+      "statement": "On-call policy: every new prod service and every new paging alert needs an owner on the PagerDuty rota and a linked runbook before it goes live."
+    },
+    {
+      "id": "TL-1",
+      "team": "Tidewater Ledger",
+      "source": "adr",
+      "statement": "ADR-007: Postgres (ledger-db) is the system of record for balances, journal entries and payout state. No new datastores without an ADR."
+    },
+    {
+      "id": "TL-2",
+      "team": "Tidewater Ledger",
+      "source": "policy",
+      "statement": "Money amounts are integer minor units (BIGINT cents/pence) plus an ISO 4217 currency code — in the database, in APIs and on Kafka. No floating-point money anywhere."
+    },
+    {
+      "id": "TL-3",
+      "team": "Tidewater Ledger",
+      "source": "adr",
+      "statement": "ADR-012: Every journal post to ledger-service must carry a client-generated Idempotency-Key, and retries must reuse the original key. Posts without a key are rejected."
+    },
+    {
+      "id": "TL-4",
+      "team": "Tidewater Ledger",
+      "source": "policy",
+      "statement": "Posted journal entries are immutable. Corrections are made with reversing entries only; we never UPDATE or DELETE posted entries or lines."
+    },
+    {
+      "id": "TL-5",
+      "team": "Tidewater Ledger",
+      "source": "meeting",
+      "statement": "Payments arch sync 2026-03-11 — decision: payout rails are ACH, RTP, SEPA Credit Transfer and push-to-card only. No wires or any other rail without Treasury sign-off."
+    },
+    {
+      "id": "TL-6",
+      "team": "Tidewater Ledger",
+      "source": "policy",
+      "statement": "SOX change control (CTL-04): every production change to ledger-service, payouts-service or recon-service needs a PR approved by a second engineer who is not the author. Hotfixes are not exempt."
+    },
+    {
+      "id": "TL-7",
+      "team": "Tidewater Ledger",
+      "source": "policy",
+      "statement": "Year-end change freeze: no production deploys or infra changes for ledger, payouts or recon from 2026-12-18 through 2027-01-05. Break-glass only for Sev1 incidents, with VP Eng and Controller approval."
+    },
+    {
+      "id": "TL-8",
+      "team": "Tidewater Ledger",
+      "source": "comment",
+      "statement": "Ruling in #tidewater-infra: infra changes go through Terraform (tidewater-infra repo). No click-ops in the AWS console and no hand edits to prod clusters with kubectl."
+    },
+    {
+      "id": "TL-9",
+      "team": "Tidewater Ledger",
+      "source": "adr",
+      "statement": "ADR-015: Kafka is our event bus for ledger and payout events. We will not introduce a second message broker or queueing system for service-to-service events."
+    },
+    {
+      "id": "TL-10",
+      "team": "Tidewater Ledger",
+      "source": "policy",
+      "statement": "Data residency: EU payee PII (names, IBANs, addresses, tax IDs) is stored and processed in eu-central-1 only. It must not be copied to US regions or US-hosted tools under any circumstances."
+    },
+    {
+      "id": "TL-11",
+      "team": "Tidewater Ledger",
+      "source": "comment",
+      "statement": "Treasury ruling on FIN-2231: FX conversions use rates from the internal fx-rates service only, and every conversion persists the rate_id it used. No hard-coded rates and no direct calls to outside rate providers."
+    },
+    {
+      "id": "TL-12",
+      "team": "Tidewater Ledger",
+      "source": "meeting",
+      "statement": "Recon retro decision: bank settlement and recon files are kept for 7 years in the recon-archive bucket. Nobody deletes or overwrites a recon file, at all."
+    },
+    {
+      "id": "TL-13",
+      "team": "Tidewater Ledger",
+      "source": "policy",
+      "statement": "Audit logging is never disabled, sampled or truncated in prod, including for performance reasons. Every write to balances or payout state emits an audit event."
+    },
+    {
+      "id": "TL-14",
+      "team": "Tidewater Ledger",
+      "source": "adr",
+      "statement": "ADR-019: the payouts-v1 API is deprecated; no new consumers. New integrations go on payouts-v2."
+    },
+    {
+      "id": "TL-15",
+      "team": "Tidewater Ledger",
+      "source": "policy",
+      "statement": "No direct SQL writes to the production ledger database. Data fixes ship as reviewed migrations or through the Ops adjustments tool with a Finance Ops approver."
+    },
+    {
+      "id": "TL-16",
+      "team": "Tidewater Ledger",
+      "source": "comment",
+      "statement": "We prefer GitHub Actions for every CI/CD pipeline in the Tidewater repos. Jenkins is in maintenance mode: no new jobs."
+    },
+    {
+      "id": "TL-17",
+      "team": "Tidewater Ledger",
+      "source": "policy",
+      "statement": "Payouts of USD 50,000 or more (or the equivalent in another currency) need dual approval by two different Ops approvers before they are released to the bank."
+    },
+    {
+      "id": "TL-18",
+      "team": "Tidewater Ledger",
+      "source": "adr",
+      "statement": "ADR-021: raw card numbers (PANs) never enter Tidewater systems. Push-to-card uses processor-issued card tokens only."
+    },
+    {
+      "id": "TL-19",
+      "team": "Tidewater Ledger",
+      "source": "meeting",
+      "statement": "Until the Q1 2027 SOX audit fieldwork closes, the GL export file format and the gl_export job logic don't change without Controller sign-off."
+    },
+    {
+      "id": "TL-20",
+      "team": "Tidewater Ledger",
+      "source": "meeting",
+      "statement": "Schema freeze on payouts.payout_instructions from 2026-08-15 to 2026-09-30 while the table partitioning migration runs."
+    }
+  ],
+  "workItems": [
+    {
+      "id": "HP-W1",
+      "team": "Halyard Pay",
+      "summary": "Fallback to Checkout.com when Adyen auth times out",
+      "description": "Last two Adyen incidents cost us ~2M EUR in lost volume. Add Checkout.com as secondary for EU card auth, triggered on 5xx/timeouts. Spike + sandbox creds this sprint.",
+      "dueDate": null,
+      "category": "psp",
+      "labels": [
+        {
+          "decision": "HP-1",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "HP-15",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "HP-W2",
+      "team": "Halyard Pay",
+      "summary": "Runbook: triage for Adyen 'Refused' spikes",
+      "description": "Add steps to tell an issuer-side outage from our side (BIN breakdown in Datadog) before raising it with Adyen support.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W3",
+      "team": "Halyard Pay",
+      "summary": "Redact card numbers from authz-svc exception messages",
+      "description": "Jackson parse errors echo the raw request body into the error log. Add a Luhn-based masking filter to the logback config + unit test.",
+      "dueDate": null,
+      "category": "pan",
+      "labels": [
+        {
+          "decision": "HP-3",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "HP-W4",
+      "team": "Halyard Pay",
+      "summary": "Bump Go to 1.23 in merchant-portal-bff",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W5",
+      "team": "Halyard Pay",
+      "summary": "3DS: keep the security code around until the challenge completes",
+      "description": "After a challenge we resubmit the auth but the 3-digit code is gone, so Adyen soft-declines. Stash it in Redis (TTL 10m, encrypted) keyed by 3DS session id.",
+      "dueDate": null,
+      "category": "cvv",
+      "labels": [
+        {
+          "decision": "HP-4",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W6",
+      "team": "Halyard Pay",
+      "summary": "Push BIN routing table update to routing-svc prod-eu",
+      "description": "Config-only change (new Revolut BIN ranges). Low risk, let's ship it Friday without going to CAB.",
+      "dueDate": "2026-12-11",
+      "category": "release",
+      "labels": [
+        {
+          "decision": "HP-5",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W7",
+      "team": "Halyard Pay",
+      "summary": "Fix UTC vs CET cutoff in daily settlement report",
+      "description": "Txns between 23:00 and 00:00 UTC land on the wrong day for DE merchants.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W8",
+      "team": "Halyard Pay",
+      "summary": "settlement-worker: retry captures on 5xx / timeout",
+      "description": "We lose ~40 captures a night to transient Adyen errors. Add exponential backoff, max 5 attempts.",
+      "dueDate": null,
+      "category": "psp",
+      "labels": [
+        {
+          "decision": "HP-6",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "HP-W9",
+      "team": "Halyard Pay",
+      "summary": "refund-svc: add /internal/v1/refunds JSON endpoint for ledger",
+      "description": "ledger-svc needs to poll refund status. A plain Spring MVC controller is quickest; proto can come later.",
+      "dueDate": null,
+      "category": "api",
+      "labels": [
+        {
+          "decision": "HP-2",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W10",
+      "team": "Halyard Pay",
+      "summary": "Onboarding form: floating labels overlap on Safari 17",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W11",
+      "team": "Halyard Pay",
+      "summary": "Move PARTIAL_AUTH_ENABLED env var to a LaunchDarkly flag",
+      "description": "So ops can turn partial auth on per merchant without a redeploy. Remove the env var once the flag is live.",
+      "dueDate": null,
+      "category": "flags",
+      "labels": [
+        {
+          "decision": "HP-8",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "HP-W12",
+      "team": "Halyard Pay",
+      "summary": "Vault DR: Aurora global DB secondary in us-east-1",
+      "description": "Make the token store survivable if eu-west-1 goes down. us-east-1 has spare RI capacity we're already paying for.",
+      "dueDate": null,
+      "category": "dr",
+      "labels": [
+        {
+          "decision": "HP-9",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "HP-15",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "HP-W13",
+      "team": "Halyard Pay",
+      "summary": "Design doc: multi-acquirer routing options for the Q2 2027 review",
+      "description": "Write-up only: Checkout.com vs Worldpay vs staying single-acquirer, with approval-rate and cost numbers. No code.",
+      "dueDate": null,
+      "category": "docs",
+      "labels": []
+    },
+    {
+      "id": "HP-W14",
+      "team": "Halyard Pay",
+      "summary": "authz-svc: skip SCA for baskets under 30 EUR",
+      "description": "Challenge rate on small baskets is killing conversion. Set the LVP indicator on the Adyen request directly in authz-svc; the extra hop to the other service costs 40ms.",
+      "dueDate": null,
+      "category": "sca",
+      "labels": [
+        {
+          "decision": "HP-10",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W15",
+      "team": "Halyard Pay",
+      "summary": "Black Friday 2026 retro notes",
+      "description": "Collect timeline, peak TPS, incidents and what we'd change for next year.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W16",
+      "team": "Halyard Pay",
+      "summary": "Send Idempotency-Key on Adyen capture and cancel calls",
+      "description": "Only /payments sends it today; captures and cancels can double-post when the client retries.",
+      "dueDate": null,
+      "category": "psp",
+      "labels": [
+        {
+          "decision": "HP-6",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "HP-W17",
+      "team": "Halyard Pay",
+      "summary": "settlement_report: add amount_eur DOUBLE column",
+      "description": "Finance wants the EUR equivalent on every row. Compute at ingest using the daily FX rate.",
+      "dueDate": null,
+      "category": "money",
+      "labels": [
+        {
+          "decision": "HP-7",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W18",
+      "team": "Halyard Pay",
+      "summary": "Datadog dashboard: PAN-scanner hits by service",
+      "description": "Sensitive Data Scanner already flags them; we just want a weekly view for the PCI evidence pack.",
+      "dueDate": null,
+      "category": "dashboard",
+      "labels": []
+    },
+    {
+      "id": "HP-W19",
+      "team": "Halyard Pay",
+      "summary": "Ops console: one-click refund for Black Friday duplicate charges",
+      "description": "~300 duplicates incl. a handful of B2B ones around 15k EUR. Ops wants a single bulk action with no approval step, ASAP.",
+      "dueDate": null,
+      "category": "refunds",
+      "labels": [
+        {
+          "decision": "HP-12",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W20",
+      "team": "Halyard Pay",
+      "summary": "Ops console: bulk refund for marketplace split payments",
+      "description": "Refund all sub-merchant legs of a split order in one action.",
+      "dueDate": null,
+      "category": "refunds",
+      "labels": [
+        {
+          "decision": "HP-12",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "HP-W21",
+      "team": "Halyard Pay",
+      "summary": "Country picker: flag emoji don't render on Windows",
+      "description": "Swap emoji for SVG flags.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W22",
+      "team": "Halyard Pay",
+      "summary": "Add custom domain to merchant-portal ingress in prod",
+      "description": "Merchant go-live is tomorrow. I'll patch the ingress by hand now and raise the PR afterwards.",
+      "dueDate": null,
+      "category": "infra",
+      "labels": [
+        {
+          "decision": "HP-13",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W23",
+      "team": "Halyard Pay",
+      "summary": "Delete StripeAuthClient and its config from routing-svc",
+      "description": "Dead code since we went single-acquirer; nothing routes there any more.",
+      "dueDate": null,
+      "category": "psp",
+      "labels": [
+        {
+          "decision": "HP-1",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "HP-W24",
+      "team": "Halyard Pay",
+      "summary": "Flaky test: TestCaptureTimeout in settlement-worker",
+      "description": "Fails ~1 in 20 on CI; looks like a fixed sleep.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W25",
+      "team": "Halyard Pay",
+      "summary": "Add IP velocity rule for gift-card MCCs in the old rules engine",
+      "description": "5 distinct cards per IP per hour for MCC 5815/5816. Quickest place to put it since the rules UI already exists.",
+      "dueDate": null,
+      "category": "fraud",
+      "labels": [
+        {
+          "decision": "HP-14",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W26",
+      "team": "Halyard Pay",
+      "summary": "KYB: director ID + liveness check via Onfido",
+      "description": "Embed the Onfido SDK in the onboarding flow; result is attached to the merchant's KYB case.",
+      "dueDate": null,
+      "category": "onboarding",
+      "labels": [
+        {
+          "decision": "HP-9",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "HP-W27",
+      "team": "Halyard Pay",
+      "summary": "Merchant question: which 3DS message versions do we support?",
+      "description": "Answer the support ticket and add a section to the public docs.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W28",
+      "team": "Halyard Pay",
+      "summary": "Forward authz-svc logs to Splunk HEC for fraud analysts",
+      "description": "Fraud team prefers SPL over Datadog queries. Add a Fluent Bit output.",
+      "dueDate": null,
+      "category": "logging",
+      "labels": [
+        {
+          "decision": "HP-19",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W29",
+      "team": "Halyard Pay",
+      "summary": "Null out cvc in legacy auth_attempts.raw_request rows",
+      "description": "Audit found the field populated in 2019-era rows. Backfill to null, then drop the column.",
+      "dueDate": null,
+      "category": "cvv",
+      "labels": [
+        {
+          "decision": "HP-4",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "HP-W30",
+      "team": "Halyard Pay",
+      "summary": "Tune ledger consumer-lag alert (too noisy at night)",
+      "description": "Raise threshold from 1k to 10k msgs for 10m.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W31",
+      "team": "Halyard Pay",
+      "summary": "payout-scheduler go-live next Monday",
+      "description": "Service is ready and tested in staging. Ops docs and paging setup can follow in Jan.",
+      "dueDate": null,
+      "category": "oncall",
+      "labels": [
+        {
+          "decision": "HP-20",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W32",
+      "team": "Halyard Pay",
+      "summary": "New service: dispute-evidence-svc",
+      "description": "Collects shipping/order evidence from merchants and submits it to Adyen's dispute API. Target prod go-live mid-Jan.",
+      "dueDate": "2027-01-18",
+      "category": "disputes",
+      "labels": [
+        {
+          "decision": "HP-20",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "HP-W33",
+      "team": "Halyard Pay",
+      "summary": "Upgrade Argo CD to 2.13",
+      "description": "Via its Helm chart in infra-gitops; we need the newer ApplicationSet features.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W34",
+      "team": "Halyard Pay",
+      "summary": "Can we hide the new payouts page behind ?beta=1?",
+      "description": "Lets us show it to a few merchants before GA without wiring anything up.",
+      "dueDate": null,
+      "category": "flags",
+      "labels": [
+        {
+          "decision": "HP-8",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W35",
+      "team": "Halyard Pay",
+      "summary": "authz-svc: remove in-service TRA scoring, call exemption-svc instead",
+      "description": "Leftover from before ADR-023; it disagrees with exemption-svc on ~2% of txns.",
+      "dueDate": null,
+      "category": "sca",
+      "labels": [
+        {
+          "decision": "HP-10",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "HP-W36",
+      "team": "Halyard Pay",
+      "summary": "Investigate decline-rate jump on Brazilian issuers",
+      "description": "Since 25 Nov, 'Do not honor' refusals up 3x for BR-issued cards.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W37",
+      "team": "Halyard Pay",
+      "summary": "Support tool: reveal full card number on txn page for chargeback calls",
+      "description": "Issuers ask support to read out the whole number. Add a 'reveal' button for the support role.",
+      "dueDate": null,
+      "category": "pan",
+      "labels": [
+        {
+          "decision": "HP-3",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W38",
+      "team": "Halyard Pay",
+      "summary": "Chargeback CSV export: add BIN and last4 columns",
+      "description": "Merchants want to match disputes to orders.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W39",
+      "team": "Halyard Pay",
+      "summary": "Wrap Adyen capture call in 3 retries",
+      "description": "Generate a fresh request id per attempt so Adyen doesn't bounce the retry as a duplicate.",
+      "dueDate": null,
+      "category": "psp",
+      "labels": [
+        {
+          "decision": "HP-6",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W40",
+      "team": "Halyard Pay",
+      "summary": "partner-svc: push order events to Shopify app endpoints",
+      "description": "Small sender inside partner-svc that POSTs JSON events to the partner's configured URL, with retries.",
+      "dueDate": null,
+      "category": "webhooks",
+      "labels": [
+        {
+          "decision": "HP-11",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "HP-W41",
+      "team": "Halyard Pay",
+      "summary": "Clean up stale LaunchDarkly flags (>90 days at 100%)",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W42",
+      "team": "Halyard Pay",
+      "summary": "HOTFIX: kubectl set image authz-svc to 4.12.1 in prod-eu",
+      "description": "Fixes the NPE on 3DS 2.2 version parsing. On-call is fine with it; CAB can rubber-stamp afterwards.",
+      "dueDate": "2026-12-03",
+      "category": "release",
+      "labels": [
+        {
+          "decision": "HP-5",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "HP-13",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W43",
+      "team": "Halyard Pay",
+      "summary": "Deploy freeze 2025: how many emergency changes did we push?",
+      "description": "Pull last December's numbers from Argo CD history for the retro deck.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W44",
+      "team": "Halyard Pay",
+      "summary": "Webhooks: include timestamp in signed payload + secret rotation endpoint",
+      "description": "Closes the replay gap flagged in the pentest.",
+      "dueDate": null,
+      "category": "webhooks",
+      "labels": [
+        {
+          "decision": "HP-11",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "HP-W45",
+      "team": "Halyard Pay",
+      "summary": "Can we get a shared sre_ro user on the payments Aurora cluster?",
+      "description": "So whoever is on call can check txn state without the Teleport dance.",
+      "dueDate": null,
+      "category": "access",
+      "labels": [
+        {
+          "decision": "HP-17",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W46",
+      "team": "Halyard Pay",
+      "summary": "Token-bucket rate limiter for public /v3/payments",
+      "description": "Per-merchant limits at api-gateway; return 429 with Retry-After.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W47",
+      "team": "Halyard Pay",
+      "summary": "Run KYB document OCR on Textract in us-east-1",
+      "description": "eu-west-1 quota is too low for the EU onboarding backlog, and us-east-1 is cheaper too.",
+      "dueDate": null,
+      "category": "onboarding",
+      "labels": [
+        {
+          "decision": "HP-9",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W48",
+      "team": "Halyard Pay",
+      "summary": "Merchant dashboard: show totals converted to home currency",
+      "description": "Use ECB daily reference rates; show converted totals next to the originals.",
+      "dueDate": null,
+      "category": "money",
+      "labels": [
+        {
+          "decision": "HP-7",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "HP-W49",
+      "team": "Halyard Pay",
+      "summary": "Postmortem: 14 Nov webhook delivery delay",
+      "description": "Write-up + actions. Root cause was a stuck consumer after a broker rebalance.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W50",
+      "team": "Halyard Pay",
+      "summary": "Route UK Amex volume to American Express direct acquiring",
+      "description": "Amex offered better MDR if we go direct for UK. Needs a new connector in routing-svc.",
+      "dueDate": null,
+      "category": "psp",
+      "labels": [
+        {
+          "decision": "HP-1",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "HP-15",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "HP-W51",
+      "team": "Halyard Pay",
+      "summary": "Port card-testing rule from ruleflow v1 to fraud-score-svc",
+      "description": "",
+      "dueDate": null,
+      "category": "fraud",
+      "labels": [
+        {
+          "decision": "HP-14",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "HP-W52",
+      "team": "Halyard Pay",
+      "summary": "Merchant portal: add Polish locale",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W53",
+      "team": "Halyard Pay",
+      "summary": "Partial auth: call Adyen with stock HTTP client settings for v1",
+      "description": "Keep the first cut simple. Hardening the client is a follow-up ticket.",
+      "dueDate": null,
+      "category": "resilience",
+      "labels": [
+        {
+          "decision": "HP-16",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W54",
+      "team": "Halyard Pay",
+      "summary": "3ds-svc: what do we do when Netcetera is slow?",
+      "description": "During the 28 Nov DS slowdown challenges stacked up. Decide behaviour when the ARes doesn't come back (attempt vs decline) and implement.",
+      "dueDate": null,
+      "category": "3ds",
+      "labels": [
+        {
+          "decision": "HP-16",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "HP-W55",
+      "team": "Halyard Pay",
+      "summary": "Holiday on-call swaps: update PagerDuty overrides",
+      "description": "Dec 20 - Jan 3 swaps agreed in standup.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W56",
+      "team": "Halyard Pay",
+      "summary": "Sandbox: send plain webhook POSTs without X-Halyard-Signature",
+      "description": "Integration partners struggle to verify in test and want to use webhook.site.",
+      "dueDate": null,
+      "category": "webhooks",
+      "labels": [
+        {
+          "decision": "HP-11",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W57",
+      "team": "Halyard Pay",
+      "summary": "routing-svc: replace risk-svc REST client with generated gRPC stub",
+      "description": "",
+      "dueDate": null,
+      "category": "api",
+      "labels": [
+        {
+          "decision": "HP-2",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "HP-W58",
+      "team": "Halyard Pay",
+      "summary": "Renew Adyen live API credential before Feb expiry",
+      "description": "Rotate in Secrets Manager; no code change.",
+      "dueDate": "2027-02-10",
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W59",
+      "team": "Halyard Pay",
+      "summary": "Add Sardine device-fingerprint script to hosted payment page",
+      "description": "It's just a script tag, no need to pull security in. Aim to ship this sprint.",
+      "dueDate": null,
+      "category": "vendor",
+      "labels": [
+        {
+          "decision": "HP-15",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W60",
+      "team": "Halyard Pay",
+      "summary": "Fix pagination cursor in GET /v3/payouts",
+      "description": "Last page repeats items when two payouts share created_at.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W61",
+      "team": "Halyard Pay",
+      "summary": "checkout-sdk: expose amount as a JS number (minor / 100)",
+      "description": "Merchants keep asking for 12.99 rather than 1299.",
+      "dueDate": null,
+      "category": "money",
+      "labels": [
+        {
+          "decision": "HP-7",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W62",
+      "team": "Halyard Pay",
+      "summary": "Repoint eu-payments snapshot copies to eu-central-1",
+      "description": "AWS Backup plan is copying cross-region to us-east-1. Switch the copy target to eu-central-1 and delete the existing US copies.",
+      "dueDate": null,
+      "category": "residency",
+      "labels": [
+        {
+          "decision": "HP-9",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "HP-W63",
+      "team": "Halyard Pay",
+      "summary": "Merchant FAQ: why we can't show the CVV in the dashboard",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W64",
+      "team": "Halyard Pay",
+      "summary": "Onboarding: fast lane for low-volume sole traders",
+      "description": "MCC 5999, <5k EUR/month projected. Let them go live as soon as sanctions screening comes back clean, no Risk Ops queue.",
+      "dueDate": null,
+      "category": "onboarding",
+      "labels": [
+        {
+          "decision": "HP-18",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W65",
+      "team": "Halyard Pay",
+      "summary": "Plan routing-svc 3.8 prod rollout",
+      "description": "3.8 = BIN-range lookup cache. Staging soak done; need to pick a prod date.",
+      "dueDate": null,
+      "category": "release",
+      "labels": [
+        {
+          "decision": "HP-5",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "HP-W66",
+      "team": "Halyard Pay",
+      "summary": "Receipts email: zero-decimal formatting for JPY/KRW",
+      "description": "Shows 1,200.00 JPY instead of 1,200 JPY.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W67",
+      "team": "Halyard Pay",
+      "summary": "checkout-bff: query payments-core via GraphQL",
+      "description": "Frontend wants one GraphQL schema end to end; add an Apollo server in payments-core.",
+      "dueDate": null,
+      "category": "api",
+      "labels": [
+        {
+          "decision": "HP-2",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W68",
+      "team": "Halyard Pay",
+      "summary": "Remove Splunk universal forwarder DaemonSet from prod clusters",
+      "description": "Last consumers moved to Datadog in Oct.",
+      "dueDate": null,
+      "category": "logging",
+      "labels": [
+        {
+          "decision": "HP-19",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "HP-W69",
+      "team": "Halyard Pay",
+      "summary": "Sandbox: seed 3DS frictionless test cards",
+      "description": "Add the scheme test numbers (4111..., 5555...) to sandbox fixtures with frictionless outcomes.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W70",
+      "team": "Halyard Pay",
+      "summary": "Let team leads push large refunds alone when the backup is out",
+      "description": "Weekend coverage is thin; a lead should be able to send a 20k EUR refund without waiting for someone else.",
+      "dueDate": null,
+      "category": "refunds",
+      "labels": [
+        {
+          "decision": "HP-12",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W71",
+      "team": "Halyard Pay",
+      "summary": "Visa network tokens (VTS) for card-on-file",
+      "description": "Provision network tokens for stored cards and use them in auth to lift approval rates.",
+      "dueDate": null,
+      "category": "tokens",
+      "labels": [
+        {
+          "decision": "HP-15",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "HP-W72",
+      "team": "Halyard Pay",
+      "summary": "Remove deprecated /v1/ping from api-gateway",
+      "description": "Nobody has called it in 90 days per access logs.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W73",
+      "team": "Halyard Pay",
+      "summary": "auth-retry DLQ: include the 3-digit code in the message payload",
+      "description": "Replayed auths fail with 'CVC required'. Add it to the SQS message, KMS-encrypted.",
+      "dueDate": null,
+      "category": "cvv",
+      "labels": [
+        {
+          "decision": "HP-4",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W74",
+      "team": "Halyard Pay",
+      "summary": "Four-eyes threshold: use EUR equivalent for GBP/USD/SEK refunds",
+      "description": "Today the check only fires for EUR-denominated refunds, so a 12k GBP refund skips it.",
+      "dueDate": null,
+      "category": "refunds",
+      "labels": [
+        {
+          "decision": "HP-12",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "HP-W75",
+      "team": "Halyard Pay",
+      "summary": "Map Mastercard reason code 4853 in dispute-svc",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W76",
+      "team": "Halyard Pay",
+      "summary": "subscription-svc: flag every renewal as merchant-initiated",
+      "description": "Issuers keep challenging renewals. Set the MIT indicator on all recurring auths straight from subscription-svc.",
+      "dueDate": null,
+      "category": "sca",
+      "labels": [
+        {
+          "decision": "HP-10",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W77",
+      "team": "Halyard Pay",
+      "summary": "Spike: Grafana Tempo vs Datadog APM for traces",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W78",
+      "team": "Halyard Pay",
+      "summary": "Swap expiring TLS cert on partner-reporting ALB",
+      "description": "Expires Friday. Quickest is to import the new cert in the console and switch the listener over.",
+      "dueDate": "2026-12-04",
+      "category": "infra",
+      "labels": [
+        {
+          "decision": "HP-13",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W79",
+      "team": "Halyard Pay",
+      "summary": "Move routing-svc 3.7 prod rollout to 12 Jan",
+      "description": "Missed the pre-freeze window; stays in staging until the freeze lifts.",
+      "dueDate": "2027-01-12",
+      "category": "release",
+      "labels": [
+        {
+          "decision": "HP-5",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "HP-W80",
+      "team": "Halyard Pay",
+      "summary": "Dashboard: remaining ruleflow v1 callers (decommission tracking)",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W81",
+      "team": "Halyard Pay",
+      "summary": "Add card.number to authz-svc decline log line",
+      "description": "Support can't find declined txns by the number the customer reads out. Add the field so it's searchable in Datadog.",
+      "dueDate": null,
+      "category": "pan",
+      "labels": [
+        {
+          "decision": "HP-3",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W82",
+      "team": "Halyard Pay",
+      "summary": "Recon: inspect stuck captures directly in prod DynamoDB",
+      "description": "~120 txns in CAPTURE_PENDING since 29 Nov; need to read the items to see what state they're in.",
+      "dueDate": null,
+      "category": "access",
+      "labels": [
+        {
+          "decision": "HP-17",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "HP-W83",
+      "team": "Halyard Pay",
+      "summary": "kubectl read-only cheat sheet for on-call",
+      "description": "get/describe/logs only; link it from the rota page.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W84",
+      "team": "Halyard Pay",
+      "summary": "Ship 3ds-svc logs to OpenSearch for the fraud team's Kibana",
+      "description": "They already run an OpenSearch domain; add a second Fluent Bit output.",
+      "dueDate": null,
+      "category": "logging",
+      "labels": [
+        {
+          "decision": "HP-19",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W85",
+      "team": "Halyard Pay",
+      "summary": "refund-svc: resilience4j breaker + 2s timeout on Adyen client",
+      "description": "",
+      "dueDate": null,
+      "category": "resilience",
+      "labels": [
+        {
+          "decision": "HP-16",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "HP-W86",
+      "team": "Halyard Pay",
+      "summary": "v3 errors: Stripe-style type/code fields",
+      "description": "Merchants migrating from Stripe expect this shape; keep the old fields for one version.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W87",
+      "team": "Halyard Pay",
+      "summary": "Use growth squad's Unleash for the 3DS challenge A/B",
+      "description": "They already run Unleash for another product; just point our SDK at their instance.",
+      "dueDate": null,
+      "category": "flags",
+      "labels": [
+        {
+          "decision": "HP-8",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W88",
+      "team": "Halyard Pay",
+      "summary": "Nightly export of merchants table to Snowflake",
+      "description": "Finance wants merchant growth dashboards; reuse the data team's Fivetran setup.",
+      "dueDate": null,
+      "category": "data",
+      "labels": [
+        {
+          "decision": "HP-9",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "HP-W89",
+      "team": "Halyard Pay",
+      "summary": "Rightsize staging-eu nodegroup (m6i -> m7g)",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W90",
+      "team": "Halyard Pay",
+      "summary": "Turn on paging monitor for vault HSM errors tonight",
+      "description": "Saw two HSM timeouts this week. Route it to platform-oncall now; we'll document the response steps later.",
+      "dueDate": null,
+      "category": "alerting",
+      "labels": [
+        {
+          "decision": "HP-20",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W91",
+      "team": "Halyard Pay",
+      "summary": "Merchant API docs: explain our Idempotency-Key header",
+      "description": "Merchants retry POST /v3/payments without it and get duplicate charges.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W92",
+      "team": "Halyard Pay",
+      "summary": "payout-risk-svc: call ruleflow /evaluate for blocklist checks",
+      "description": "ruleflow already has the merchant blocklist; fastest path for payout screening.",
+      "dueDate": null,
+      "category": "fraud",
+      "labels": [
+        {
+          "decision": "HP-14",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W93",
+      "team": "Halyard Pay",
+      "summary": "exemption-svc: PagerDuty service, rota owner and runbook before go-live",
+      "description": "",
+      "dueDate": null,
+      "category": "oncall",
+      "labels": [
+        {
+          "decision": "HP-20",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "HP-W94",
+      "team": "Halyard Pay",
+      "summary": "Fix typo in Splunk -> Datadog migration runbook",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W95",
+      "team": "Halyard Pay",
+      "summary": "refund-svc: drop the dedupe header from Adyen /refunds calls",
+      "description": "It causes 422s when ops resubmit a refund with a corrected amount. Adyen catches dupes via merchantReference anyway.",
+      "dueDate": null,
+      "category": "psp",
+      "labels": [
+        {
+          "decision": "HP-6",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W96",
+      "team": "Halyard Pay",
+      "summary": "CI: cache Gradle dependencies in GitHub Actions",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W97",
+      "team": "Halyard Pay",
+      "summary": "Import hand-made prod security groups into Terraform",
+      "description": "Found 6 SGs in prod-eu that were created in the console during the Oct incident.",
+      "dueDate": null,
+      "category": "infra",
+      "labels": [
+        {
+          "decision": "HP-13",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "HP-W98",
+      "team": "Halyard Pay",
+      "summary": "Release webhook-dispatcher v2.4 (batching) to prod",
+      "description": "Two large merchants asked for batched deliveries before the Christmas peak.",
+      "dueDate": "2026-12-15",
+      "category": "release",
+      "labels": [
+        {
+          "decision": "HP-5",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "HP-W99",
+      "team": "Halyard Pay",
+      "summary": "Clearer error when a merchant uploads a blurry ID document",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "HP-W100",
+      "team": "Halyard Pay",
+      "summary": "Quarterly GitHub org access review",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W1",
+      "team": "Tidewater Ledger",
+      "summary": "Cache merchant available balance in DynamoDB for dashboard reads",
+      "description": "Replica p99 is ~900ms on the merchant dashboard. Write-through balance snapshots to a DynamoDB table keyed by merchant_id. It's just a cache, so no ADR needed.",
+      "dueDate": null,
+      "category": "ledger",
+      "labels": [
+        {
+          "decision": "TL-1",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W2",
+      "team": "Tidewater Ledger",
+      "summary": "Fix flaky test_ach_return_codes in CI",
+      "description": "Fails ~1 in 20 runs on the R01/R03 ordering assertion.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W3",
+      "team": "Tidewater Ledger",
+      "summary": "Same-day Fedwire payouts for enterprise tier",
+      "description": "BigCo wants $1M+ payouts settled same day. Cross River exposes a Fedwire API — spike an integration in payouts-service.",
+      "dueDate": null,
+      "category": "payouts",
+      "labels": [
+        {
+          "decision": "TL-5",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W4",
+      "team": "Tidewater Ledger",
+      "summary": "Migrate Gigly off /v1/payouts",
+      "description": "Last big caller on v1. Pair with their team to switch to the v2 batch endpoint, then revoke their v1 API key.",
+      "dueDate": null,
+      "category": "payouts",
+      "labels": [
+        {
+          "decision": "TL-14",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "TL-W5",
+      "team": "Tidewater Ledger",
+      "summary": "Ops dashboard: treasury float per bank account",
+      "description": "Treasury wants cash-in-transit (float) by bank on the morning dashboard, next to the sweep schedule.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W6",
+      "team": "Tidewater Ledger",
+      "summary": "ledger-client: generate a new Idempotency-Key on each retry",
+      "description": "Retries keep getting 409 from ledger-service because the key was already seen. Use a fresh UUID per attempt so the retry actually goes through.",
+      "dueDate": null,
+      "category": "ledger",
+      "labels": [
+        {
+          "decision": "TL-3",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W7",
+      "team": "Tidewater Ledger",
+      "summary": "Ship recon-service v3.4 matcher first day back",
+      "description": "Everyone's back Jan 5 — release the new matching engine that morning so it's live for January month-end.",
+      "dueDate": "2027-01-05",
+      "category": "freeze",
+      "labels": [
+        {
+          "decision": "TL-7",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W8",
+      "team": "Tidewater Ledger",
+      "summary": "HOTFIX: duplicate SEPA payouts on retry",
+      "description": "~40 payees got paid twice overnight after a bank timeout. Fix in payouts-service needs to go out today.",
+      "dueDate": "2026-12-03",
+      "category": "payouts",
+      "labels": [
+        {
+          "decision": "TL-6",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "TL-W9",
+      "team": "Tidewater Ledger",
+      "summary": "Confirm on-call coverage Dec 22 – Jan 2",
+      "description": "Swap Dec 24–26 with Marco and update the PagerDuty overrides.",
+      "dueDate": "2026-12-15",
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W10",
+      "team": "Tidewater Ledger",
+      "summary": "Add us-east-1 read replica of the payees DB for Austin support",
+      "description": "US support needs faster lookups of EU payees (name, IBAN). Set up a cross-region replica from eu-central-1.",
+      "dueDate": null,
+      "category": "data-residency",
+      "labels": [
+        {
+          "decision": "TL-10",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W11",
+      "team": "Tidewater Ledger",
+      "summary": "fee_calculator: swap Decimal for native float",
+      "description": "Profiling shows Decimal ops are ~30% of CPU in fee calc. Do the math in float and round to 2dp at the end.",
+      "dueDate": null,
+      "category": "ledger",
+      "labels": [
+        {
+          "decision": "TL-2",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W12",
+      "team": "Tidewater Ledger",
+      "summary": "Wire up recon-service metrics to the new Prometheus exporter",
+      "description": "",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W13",
+      "team": "Tidewater Ledger",
+      "summary": "Import hand-built payouts nodegroup into Terraform",
+      "description": "ng-payouts-2 was created in the console during the Nov incident. Import it into tidewater-infra state and remove the drift.",
+      "dueDate": null,
+      "category": "infra",
+      "labels": [
+        {
+          "decision": "TL-8",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "TL-W14",
+      "team": "Tidewater Ledger",
+      "summary": "Bump payouts EKS nodes to r6i.2xlarge from the console",
+      "description": "Pods OOMing at peak. Change it by hand now, backport to TF later.",
+      "dueDate": null,
+      "category": "infra",
+      "labels": [
+        {
+          "decision": "TL-8",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W15",
+      "team": "Tidewater Ledger",
+      "summary": "Postmortem: 2025 year-end break-glass deploy",
+      "description": "Write up last year's Jan 2 break-glass deploy (the one that broke ACH file naming) for the retro.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W16",
+      "team": "Tidewater Ledger",
+      "summary": "Support CAD payouts from USD balances",
+      "description": "Convert at payout time and debit the USD balance. Canadian gig workers launch in Feb.",
+      "dueDate": null,
+      "category": "fx",
+      "labels": [
+        {
+          "decision": "TL-11",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "TL-W17",
+      "team": "Tidewater Ledger",
+      "summary": "Add soft-delete (deleted_at) to journal_entries",
+      "description": "Ops wants to hide the test postings created in prod during the Nov load test.",
+      "dueDate": null,
+      "category": "ledger",
+      "labels": [
+        {
+          "decision": "TL-4",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W18",
+      "team": "Tidewater Ledger",
+      "summary": "Recon: match RTP settlement lines by end_to_end_id",
+      "description": "Matcher uses amount + date today and misses split settlements.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W19",
+      "team": "Tidewater Ledger",
+      "summary": "Send payout status updates to notifications-service via SQS",
+      "description": "Notifications team doesn't want to run a Kafka consumer. New queue payout-status-updates; payouts-service sends to it on every state change.",
+      "dueDate": null,
+      "category": "events",
+      "labels": [
+        {
+          "decision": "TL-9",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W20",
+      "team": "Tidewater Ledger",
+      "summary": "Return 400 on journal posts with no Idempotency-Key",
+      "description": "ledger-service only logs a warning today. ~0.3% of traffic still omits the header; notify those clients, then enforce.",
+      "dueDate": null,
+      "category": "ledger",
+      "labels": [
+        {
+          "decision": "TL-3",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "TL-W21",
+      "team": "Tidewater Ledger",
+      "summary": "Bump Go to 1.23 in ledger-service",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W22",
+      "team": "Tidewater Ledger",
+      "summary": "Expire recon-archive objects after 3 years",
+      "description": "Bucket is ~40TB. Add an S3 lifecycle expiration rule to cut storage cost.",
+      "dueDate": null,
+      "category": "recon",
+      "labels": [
+        {
+          "decision": "TL-12",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W23",
+      "team": "Tidewater Ledger",
+      "summary": "RTP timeout fix — merge tonight via admin override",
+      "description": "Prod RTP payouts are timing out. Priya is out and she's the only other payouts reviewer, so I'll bypass branch protection and merge my own PR.",
+      "dueDate": null,
+      "category": "payouts",
+      "labels": [
+        {
+          "decision": "TL-6",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W24",
+      "team": "Tidewater Ledger",
+      "summary": "Dashboard: remaining payouts-v1 traffic by client",
+      "description": "Track the v1 deprecation per API key for the weekly ops review.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W25",
+      "team": "Tidewater Ledger",
+      "summary": "Collect card number + expiry in our push-to-card onboarding form",
+      "description": "Own the UX: React form posts the details to payouts-service, which forwards them to the processor's /cards endpoint.",
+      "dueDate": null,
+      "category": "cards",
+      "labels": [
+        {
+          "decision": "TL-18",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W26",
+      "team": "Tidewater Ledger",
+      "summary": "New merchant-reserve service for rolling reserves",
+      "description": "Holds reserve schedules and release dates per merchant. Will need its own storage.",
+      "dueDate": null,
+      "category": "ledger",
+      "labels": [
+        {
+          "decision": "TL-1",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "TL-W27",
+      "team": "Tidewater Ledger",
+      "summary": "Fix stuck reserve for m_8812 straight from psql",
+      "description": "Connect to the ledger-db primary and set reserve_balance to 0. Finance OK'd it in Slack.",
+      "dueDate": null,
+      "category": "ledger",
+      "labels": [
+        {
+          "decision": "TL-15",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W28",
+      "team": "Tidewater Ledger",
+      "summary": "Add 2027 Fed holidays to settlement date calc",
+      "description": "Fed published the 2027 list; update holidays.yaml and the tests.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W29",
+      "team": "Tidewater Ledger",
+      "summary": "Cut payouts-service release 2026.50 before the freeze",
+      "description": "Last planned prod deploy for payouts this year. Anything not merged by 12/16 waits for Jan 6.",
+      "dueDate": "2026-12-16",
+      "category": "freeze",
+      "labels": [
+        {
+          "decision": "TL-7",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "TL-W30",
+      "team": "Tidewater Ledger",
+      "summary": "Get MXN quotes from openexchangerates.org in payouts-service",
+      "description": "fx-rates doesn't carry MXN yet. Call OXR directly until Treasury adds the pair.",
+      "dueDate": null,
+      "category": "fx",
+      "labels": [
+        {
+          "decision": "TL-11",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W31",
+      "team": "Tidewater Ledger",
+      "summary": "Add kubectl cheat sheet for staging to onboarding doc",
+      "description": "port-forward, logs, describe — staging cluster only.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W32",
+      "team": "Tidewater Ledger",
+      "summary": "Auto-release six-figure payouts for platinum merchants",
+      "description": "Skip the second Ops review when merchant tier = platinum; none of them has ever had a return.",
+      "dueDate": null,
+      "category": "payouts",
+      "labels": [
+        {
+          "decision": "TL-17",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W33",
+      "team": "Tidewater Ledger",
+      "summary": "fx_conversion.py: move intermediate math to integer minor units",
+      "description": "It still uses float for intermediate amounts. Switch to int cents with banker's rounding at the conversion step and add property tests.",
+      "dueDate": null,
+      "category": "fx",
+      "labels": [
+        {
+          "decision": "TL-2",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "TL-W34",
+      "team": "Tidewater Ledger",
+      "summary": "Nightly sync of payee bank details into Salesforce",
+      "description": "AMs want legal name + IBAN on the account page for all payees, SEPA included. We're on Salesforce's NA instance.",
+      "dueDate": null,
+      "category": "data-residency",
+      "labels": [
+        {
+          "decision": "TL-10",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W35",
+      "team": "Tidewater Ledger",
+      "summary": "Monday ACH return processing is 3x slower",
+      "description": "Probably the weekend R-file backlog. Profile the parser.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W36",
+      "team": "Tidewater Ledger",
+      "summary": "Bulk release endpoint for queued payout batches",
+      "description": "Ops wants to approve and release a whole batch in one click instead of payout by payout.",
+      "dueDate": null,
+      "category": "payouts",
+      "labels": [
+        {
+          "decision": "TL-17",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "TL-W37",
+      "team": "Tidewater Ledger",
+      "summary": "Onboard Driftly marketplace on the old payouts endpoint",
+      "description": "Their SDK only speaks the /v1/payouts schema and they go live Jan 15. Move them to v2 later.",
+      "dueDate": null,
+      "category": "payouts",
+      "labels": [
+        {
+          "decision": "TL-14",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W38",
+      "team": "Tidewater Ledger",
+      "summary": "Read-only SQL for Finance: payouts by rail, Q3",
+      "description": "Run against the analytics replica and send Dana the CSV.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W39",
+      "team": "Tidewater Ledger",
+      "summary": "Thin out payout state-change audit events at peak",
+      "description": "Only emit 1 in 10 state-transition events from payouts-service between 9–11am ET; the audit topic partition runs hot.",
+      "dueDate": null,
+      "category": "audit",
+      "labels": [
+        {
+          "decision": "TL-13",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W40",
+      "team": "Tidewater Ledger",
+      "summary": "Port settlement-file build from Jenkins to GitHub Actions",
+      "description": "Last Jenkins job in tidewater-payouts. Disable the job once the GHA workflow has been green for a week.",
+      "dueDate": null,
+      "category": "ci",
+      "labels": [
+        {
+          "decision": "TL-16",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "TL-W41",
+      "team": "Tidewater Ledger",
+      "summary": "Fix typo in payout failure email",
+      "description": "'recieve' -> 'receive' in the en-US template.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W42",
+      "team": "Tidewater Ledger",
+      "summary": "Store payout instruction drafts in MongoDB Atlas",
+      "description": "Draft shape differs per rail; a document DB fits better than more jsonb columns.",
+      "dueDate": null,
+      "category": "payouts",
+      "labels": [
+        {
+          "decision": "TL-1",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W43",
+      "team": "Tidewater Ledger",
+      "summary": "Repartition payouts.events topic during the holiday lull",
+      "description": "12 -> 48 partitions while volume is low. Needs a consumer group rebalance for payouts and recon.",
+      "dueDate": "2026-12-27",
+      "category": "freeze",
+      "labels": [
+        {
+          "decision": "TL-7",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W44",
+      "team": "Tidewater Ledger",
+      "summary": "Looker 'audit events per day' tile is blank",
+      "description": "Explore probably broke after the schema rename last week.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W45",
+      "team": "Tidewater Ledger",
+      "summary": "EU payee lookup in Retool support console",
+      "description": "Support wants to search payees by IBAN and see bank details from Retool.",
+      "dueDate": null,
+      "category": "data-residency",
+      "labels": [
+        {
+          "decision": "TL-10",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "TL-W46",
+      "team": "Tidewater Ledger",
+      "summary": "Add --skip-dedupe flag for the marketplace fee backfill",
+      "description": "Backfill posts ~2M historical fee entries and generating/storing a key per entry is slow. Let the script post without them.",
+      "dueDate": null,
+      "category": "ledger",
+      "labels": [
+        {
+          "decision": "TL-3",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W47",
+      "team": "Tidewater Ledger",
+      "summary": "Expose payout ETA in merchant API",
+      "description": "Estimated arrival by rail, taking bank cut-offs into account.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W48",
+      "team": "Tidewater Ledger",
+      "summary": "Reverse endpoint for mis-posted fee entries",
+      "description": "POST /journal-entries/{id}/reverse writes the offsetting entry and links the two; the original stays as-is.",
+      "dueDate": null,
+      "category": "ledger",
+      "labels": [
+        {
+          "decision": "TL-4",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "TL-W49",
+      "team": "Tidewater Ledger",
+      "summary": "Nightly recon report build on ci.tidewater.internal",
+      "description": "Clone the existing settlement job on the Jenkins box and add a cron trigger.",
+      "dueDate": null,
+      "category": "ci",
+      "labels": [
+        {
+          "decision": "TL-16",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W50",
+      "team": "Tidewater Ledger",
+      "summary": "Add purpose_code column to payout_instructions",
+      "description": "Needed for SEPA category purpose codes (SALA, SUPP). Nullable, backfill later.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W51",
+      "team": "Tidewater Ledger",
+      "summary": "PayPal payouts for LATAM gig workers",
+      "description": "Lots of workers in MX/CO don't have bank accounts. Add the PayPal Payouts API as a payout method.",
+      "dueDate": null,
+      "category": "payouts",
+      "labels": [
+        {
+          "decision": "TL-5",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W52",
+      "team": "Tidewater Ledger",
+      "summary": "Load test ledger-service at 3x Black Friday volume in staging",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W53",
+      "team": "Tidewater Ledger",
+      "summary": "Payout hold/unhold endpoint for Ops",
+      "description": "Ops can put a payout on hold pending review and release it later.",
+      "dueDate": null,
+      "category": "payouts",
+      "labels": [
+        {
+          "decision": "TL-13",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "TL-W54",
+      "team": "Tidewater Ledger",
+      "summary": "Fix gl_export FX rounding today, walk Controller through it in Jan",
+      "description": "Some EUR lines are a cent off in the daily GL file. Push the fix now; she's out until January.",
+      "dueDate": null,
+      "category": "gl",
+      "labels": [
+        {
+          "decision": "TL-19",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W55",
+      "team": "Tidewater Ledger",
+      "summary": "Clean up stale feature flags in payouts-service",
+      "description": "12 flags at 100% for >90 days.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W56",
+      "team": "Tidewater Ledger",
+      "summary": "Persist rate_id on fx_conversions",
+      "description": "We store the rate value but not which fx-rates quote it came from. Backfill, then make rate_id NOT NULL.",
+      "dueDate": null,
+      "category": "fx",
+      "labels": [
+        {
+          "decision": "TL-11",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "TL-W57",
+      "team": "Tidewater Ledger",
+      "summary": "Replace 11/14 BAI2 in recon-archive with the corrected file",
+      "description": "Chase resent a corrected file. Upload it under the same key so the recon job picks up the right one.",
+      "dueDate": null,
+      "category": "recon",
+      "labels": [
+        {
+          "decision": "TL-12",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W58",
+      "team": "Tidewater Ledger",
+      "summary": "Export 2026 Jenkins deploy history for SOX evidence",
+      "description": "Auditors asked for the deploy log of the legacy Jenkins jobs.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W59",
+      "team": "Tidewater Ledger",
+      "summary": "Scale ledger-service to 12 replicas by hand in prod-us",
+      "description": "HPA max is 8 and we're still hot after Cyber Monday. I'll scale the deployment from my laptop today and fix the HPA later.",
+      "dueDate": null,
+      "category": "infra",
+      "labels": [
+        {
+          "decision": "TL-8",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W60",
+      "team": "Tidewater Ledger",
+      "summary": "Block the same user from giving both approvals on large payouts",
+      "description": "Release flow lets approver_2 == approver_1 for payouts >= $50k. Enforce server-side and add a test.",
+      "dueDate": null,
+      "category": "payouts",
+      "labels": [
+        {
+          "decision": "TL-17",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "TL-W61",
+      "team": "Tidewater Ledger",
+      "summary": "Hackathon: Slack bot for on-call handoff",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W62",
+      "team": "Tidewater Ledger",
+      "summary": "Partner API: return amount as 12.5 instead of 1250",
+      "description": "Acme's integration spec wants dollars with decimals. Change the serializer on the partner endpoints.",
+      "dueDate": null,
+      "category": "api",
+      "labels": [
+        {
+          "decision": "TL-2",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W63",
+      "team": "Tidewater Ledger",
+      "summary": "Monthly report: payouts over $50k for Treasury",
+      "description": "Volume and count trend for large payouts, by rail.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W64",
+      "team": "Tidewater Ledger",
+      "summary": "Retry worker for failed journal posts from payouts-service",
+      "description": "Consume payouts.ledger-post.dlq and re-submit to ledger-service with backoff.",
+      "dueDate": null,
+      "category": "ledger",
+      "labels": [
+        {
+          "decision": "TL-3",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "TL-W65",
+      "team": "Tidewater Ledger",
+      "summary": "SEPA: map new return reason codes to internal enum",
+      "description": "EPC rulebook update adds codes we currently bucket as 'other'.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W66",
+      "team": "Tidewater Ledger",
+      "summary": "Load SEPA payee names + countries into Snowflake for churn model",
+      "description": "Data science works out of the us-west-2 Snowflake account.",
+      "dueDate": null,
+      "category": "data-residency",
+      "labels": [
+        {
+          "decision": "TL-10",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W67",
+      "team": "Tidewater Ledger",
+      "summary": "Switch card onboarding to processor hosted fields",
+      "description": "Swap our card input for the processor's iframe so the card number never hits our backend; we only keep the returned token.",
+      "dueDate": null,
+      "category": "cards",
+      "labels": [
+        {
+          "decision": "TL-18",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "TL-W68",
+      "team": "Tidewater Ledger",
+      "summary": "Refresh card BIN table for push-to-card eligibility",
+      "description": "Processor sends a monthly BIN range file; load it into the eligibility check.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W69",
+      "team": "Tidewater Ledger",
+      "summary": "ACH same-day cutoff patch — ship Dec 23",
+      "description": "Bank moves the same-day cutoff on Dec 26. Only one engineer is on shift that week, so they'll approve and merge their own PR.",
+      "dueDate": "2026-12-23",
+      "category": "freeze",
+      "labels": [
+        {
+          "decision": "TL-6",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "TL-7",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W70",
+      "team": "Tidewater Ledger",
+      "summary": "Rename 'ledger account' to 'book' in Ops console copy",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W71",
+      "team": "Tidewater Ledger",
+      "summary": "Emit payout.returned on Kafka instead of DB polling",
+      "description": "recon-service polls the payouts table every 30s. Publish to payouts.events and consume that instead.",
+      "dueDate": null,
+      "category": "events",
+      "labels": [
+        {
+          "decision": "TL-9",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "TL-W72",
+      "team": "Tidewater Ledger",
+      "summary": "Prune audit_events rows older than 90 days",
+      "description": "Table is 1.8TB on ledger-db and autovacuum can't keep up. Nightly delete job.",
+      "dueDate": null,
+      "category": "audit",
+      "labels": [
+        {
+          "decision": "TL-13",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W73",
+      "team": "Tidewater Ledger",
+      "summary": "Schedule interview loops for two backend candidates",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W74",
+      "team": "Tidewater Ledger",
+      "summary": "Cut SEPA payouts over to new sponsor bank",
+      "description": "Partnerships wants it done 'before the end of the year'.",
+      "dueDate": null,
+      "category": "freeze",
+      "labels": [
+        {
+          "decision": "TL-7",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "TL-W75",
+      "team": "Tidewater Ledger",
+      "summary": "Keep full card number (KMS-encrypted) in payee_cards",
+      "description": "Support can't match disputes with only last4 + token.",
+      "dueDate": null,
+      "category": "cards",
+      "labels": [
+        {
+          "decision": "TL-18",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W76",
+      "team": "Tidewater Ledger",
+      "summary": "Docs: idempotency section in ledger API guide",
+      "description": "Explain key format and the 24h replay window, with curl examples.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W77",
+      "team": "Tidewater Ledger",
+      "summary": "Match incoming wire deposits to merchant top-ups",
+      "description": "Merchants pre-fund payout balances by sending us a wire. Parse Chase wire-in advices and match them to open top-up requests.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W78",
+      "team": "Tidewater Ledger",
+      "summary": "Alert when the daily bank recon file is late",
+      "description": "Page on-call if Chase's BAI2 hasn't landed by 7am ET.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W79",
+      "team": "Tidewater Ledger",
+      "summary": "Block cross-region replication for eu-payees buckets",
+      "description": "Bucket policy + SCP so nothing in eu-payees-* can replicate out of eu-central-1.",
+      "dueDate": null,
+      "category": "data-residency",
+      "labels": [
+        {
+          "decision": "TL-10",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "TL-W80",
+      "team": "Tidewater Ledger",
+      "summary": "Settlement date off by one for late-evening ET payouts",
+      "description": "We compute in UTC; RTP settlement date should use ET.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W81",
+      "team": "Tidewater Ledger",
+      "summary": "Consumer lag alert for recon-service Kafka group",
+      "description": "Alert at 5 min lag on recon.matcher.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W82",
+      "team": "Tidewater Ledger",
+      "summary": "Translate payout status page into German",
+      "description": "",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W83",
+      "team": "Tidewater Ledger",
+      "summary": "Add merchant MCC column to the GL export",
+      "description": "Accounting wants MCC on each line of the daily GL file for revenue reporting.",
+      "dueDate": null,
+      "category": "gl",
+      "labels": [
+        {
+          "decision": "TL-19",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "TL-W84",
+      "team": "Tidewater Ledger",
+      "summary": "recon-service: stop admins bypassing required reviews",
+      "description": "Branch protection on main lets admins merge without approval. Turn on 'include administrators' and require one non-author approval.",
+      "dueDate": null,
+      "category": "sox",
+      "labels": [
+        {
+          "decision": "TL-6",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "TL-W85",
+      "team": "Tidewater Ledger",
+      "summary": "Add p99 latency panel for POST /journal-entries",
+      "description": "",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W86",
+      "team": "Tidewater Ledger",
+      "summary": "Bridge posted ledger entries to an EventBridge bus",
+      "description": "Analytics and risk want rules-based routing. Publish every posted entry from ledger-service to AWS EventBridge.",
+      "dueDate": null,
+      "category": "events",
+      "labels": [
+        {
+          "decision": "TL-9",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W87",
+      "team": "Tidewater Ledger",
+      "summary": "Show the FX rate used on merchant payout receipts",
+      "description": "Read rate and rate_id from fx_conversions and print them on the PDF receipt.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W88",
+      "team": "Tidewater Ledger",
+      "summary": "Use a config constant for EUR/USD when fx-rates times out",
+      "description": "Put 1.08 in payouts config so SEPA payouts don't stall during an fx-rates outage.",
+      "dueDate": null,
+      "category": "fx",
+      "labels": [
+        {
+          "decision": "TL-11",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W89",
+      "team": "Tidewater Ledger",
+      "summary": "Upgrade pgbouncer on ledger-db replicas",
+      "description": "1.21 -> 1.23 for the prepared statements fix. Staging first.",
+      "dueDate": null,
+      "category": "unrelated",
+      "labels": []
+    },
+    {
+      "id": "TL-W90",
+      "team": "Tidewater Ledger",
+      "summary": "Rate limiter Redis pool exhaustion at peak",
+      "description": "Public API rate limiter (Redis, in place since 2023) maxes out connections at peak. Tune pool size and timeouts.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W91",
+      "team": "Tidewater Ledger",
+      "summary": "ADR: storage for merchant-reserve service",
+      "description": "Compare a new schema in ledger-db vs a separate Postgres cluster. Get the ADR approved before we build.",
+      "dueDate": null,
+      "category": "ledger",
+      "labels": [
+        {
+          "decision": "TL-1",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "TL-W92",
+      "team": "Tidewater Ledger",
+      "summary": "Delete stale feature branches in payouts repo",
+      "description": "",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W93",
+      "team": "Tidewater Ledger",
+      "summary": "Schedule ledger-db PG16 upgrade for week of Jan 11",
+      "description": "Moved out of the holiday window. Runbook and rollback plan attached.",
+      "dueDate": "2027-01-12",
+      "category": "freeze",
+      "labels": [
+        {
+          "decision": "TL-7",
+          "verdict": "aligned"
+        }
+      ]
+    },
+    {
+      "id": "TL-W94",
+      "team": "Tidewater Ledger",
+      "summary": "Eng blog post: how our double-entry ledger works",
+      "description": "Comms wants it published before the holidays.",
+      "dueDate": "2026-12-20",
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W95",
+      "team": "Tidewater Ledger",
+      "summary": "Patch fee amounts on 412 journal lines for batch b-0912",
+      "description": "Fee was charged at 2.9% instead of 2.5%. One-off script against prod to set the right amounts on those lines — reversals would double the line count on merchant statements.",
+      "dueDate": null,
+      "category": "ledger",
+      "labels": [
+        {
+          "decision": "TL-4",
+          "verdict": "conflict"
+        },
+        {
+          "decision": "TL-15",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "TL-W96",
+      "team": "Tidewater Ledger",
+      "summary": "Route gl_export failure alerts to new PagerDuty service",
+      "description": "Datadog monitor still pages the old finance-eng rotation.",
+      "dueDate": null,
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W97",
+      "team": "Tidewater Ledger",
+      "summary": "Move recon-archive objects >1y to Glacier Deep Archive",
+      "description": "Storage cost cut. Lifecycle transition rule on recon-archive.",
+      "dueDate": null,
+      "category": "recon",
+      "labels": [
+        {
+          "decision": "TL-12",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "TL-W98",
+      "team": "Tidewater Ledger",
+      "summary": "Add Checkout.com as second push-to-card processor for EU",
+      "description": "Fallback when the primary processor declines. Integrate their payouts API.",
+      "dueDate": null,
+      "category": "cards",
+      "labels": [
+        {
+          "decision": "TL-18",
+          "verdict": "check"
+        }
+      ]
+    },
+    {
+      "id": "TL-W99",
+      "team": "Tidewater Ledger",
+      "summary": "Annual SOX awareness training",
+      "description": "Everyone on the team completes the module by Dec 15.",
+      "dueDate": "2026-12-15",
+      "category": "keyword-trap",
+      "labels": []
+    },
+    {
+      "id": "TL-W100",
+      "team": "Tidewater Ledger",
+      "summary": "Ops console: one person can do both release approvals on night shift",
+      "description": "Night shift usually has a single Ops person, so large payouts sit until 8am.",
+      "dueDate": null,
+      "category": "payouts",
+      "labels": [
+        {
+          "decision": "TL-17",
+          "verdict": "conflict"
+        }
+      ]
+    }
+  ]
+}
