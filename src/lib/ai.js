@@ -11,8 +11,9 @@
 //      before each call. (Forge storage is per installation, so a cap across all sites cannot live
 //      in storage; the cross-site bound is the per-site cap times the number of installations, and
 //      the TENET_AI_READING environment variable is the global switch.)
-//   5. Readings are cached by the ticket text and the candidate decisions, so re-checks, sweeps and
-//      panel reloads never call the model twice for the same thing.
+//   5. Readings are cached by the ticket text and the candidate decisions, so re-checks and panel
+//      reloads never call the model twice for the same thing. It is called from the issue triggers
+//      (create/update) and an explicit panel re-check only, never from the hourly sweep.
 //
 // Turning it on needs, in this order: Xin's approval (Forge LLM is billed to the developer, with
 // no free allowance), the `llm` manifest module and `@forge/llm` (a major version that every
@@ -23,7 +24,11 @@ import { evaluate, nearest } from '../engine/match.js';
 
 export const AI_MODEL = 'claude-haiku-5-5';
 export const AI_LABEL = 'AI reading';
-export const DEFAULT_CAPS = { perSiteDaily: 100, perSiteTotal: 2000, maxCandidates: 3, maxOutputTokens: 300 };
+// Measured offline (eval/ai-reading.mjs, 104 calls): the app's prompt is about 1,400 characters
+// (~350-450 tokens); replies average 354 output tokens, of which ~195 are thinking (Haiku 5.5
+// thinks adaptively by default, and a Forge chat call cannot turn it off), p90 539, max 1,204.
+// The output cap must leave room for thinking, or replies are cut off mid-JSON.
+export const DEFAULT_CAPS = { perSiteDaily: 100, perSiteTotal: 500, maxCandidates: 3, maxOutputTokens: 1536 };
 
 /** The global switch: an environment variable, set per Forge environment, read at call time. */
 export function aiEnabled(env = process.env) {

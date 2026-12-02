@@ -85,6 +85,36 @@ decisions and are right about two thirds of the time. So Tenet never stops at "n
 decisions; Rovo reads decisions Tenet has no rule for, and gives a second opinion; one click teaches Tenet a team's
 word; and agents are told to stop and ask a person on a conflict, not to treat it as a verdict.
 
+## AI reading: an estimate, not shipped (2026-12-02)
+
+Would a model call help where the rules are silent? The design is in [`src/lib/ai.js`](../src/lib/ai.js) and is
+**off and not wired to any model**: the engine runs first; only a work item it gives no conflict or check to, with
+at least one decision that passes the closeness filter (at most three), is sent; one call returns a verdict, the
+quoted ticket words and the decision id per decision; a verdict is kept only for a candidate whose quote appears
+verbatim in the ticket; kept verdicts are labelled "AI reading"; calls are cached and capped per site.
+
+[`ai-reading.mjs`](ai-reading.mjs) ran that exact selection, prompt and validation offline through headless Claude
+Code (`claude -p --model haiku`, i.e. `claude-haiku-5-5`, with the app's system prompt, no tools, the model's
+default adaptive thinking) on the held-out half of the paraphrase set: 104 calls, every reply in
+[`ai-cache.jsonl`](ai-cache.jsonl), every AI verdict listed in [`results-ai-reading-test.md`](results-ai-reading-test.md)
+and [`-pooled`](results-ai-reading-test-pooled.md).
+
+| Held-out half (26 decisions, 110 tickets) | Conflict precision / recall | Flagged P / R | No-conflict tickets flagged (58) |
+|---|---|---|---|
+| Rules only (current engine) | 71% / 28% | 62% / 25% | 4 (7%) |
+| **Rules + AI reading** (55 calls) | **82% / 72%** | **77% / 65%** | **4 (7%)** |
+| Rules only, 170 other teams' decisions pooled in | 32% / 28% | 17% / 25% | 19 (33%) |
+| Rules + AI reading, pooled (54 calls) | 44% / 56% | 28% / 52% | 21 (36%) |
+
+- Of 23 AI verdicts on the unpooled half, 20 match the labels; of the 3 that do not, one is a *check* read as a
+  conflict and one ("copy real cardholder accounts into UAT") looks like a real problem the labels do not cover.
+- "Surfaced" does not change (77% unpooled): the AI only reads the three closest decisions, so it turns shown
+  near misses into flags; that is also the ceiling on its recall.
+- The rules-only line is the current engine (`b21b48d`); the once-scored figure at `2a7be98` was 69% / 26%. So this
+  half has now been read twice; nothing was tuned on it.
+- Caveat: Claude Code adds its own context (~2,160 tokens per call) around the app's prompt, and may not use the
+  same effort setting as a plain Forge LLM call, so a Forge call could score somewhat differently.
+
 ## A third set, scored once
 
 After the "no dead ends" work, a third blind set was written by a new agent (`heldout-3.json`: an electric
