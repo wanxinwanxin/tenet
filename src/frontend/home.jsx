@@ -1005,9 +1005,10 @@ function Settings({ ov, reload }) {
         <Label labelFor="links">Which projects each space's decisions apply to</Label>
         <Textfield id="links" value={links} placeholder="PAYDEC=PAY, CHK; DATA=DP" onChange={(e) => setLinks(e.target.value)} />
         <Text size="small" color="color.text.subtle">
-          A decision applies to the projects its space is linked to here (a space with the same key as a project is linked to it), or to what its own
-          "Applies to:" line says ("Applies to: All teams" for everyone). Another team's decision is shown on a work item as context, never as a
-          conflict. A site whose decisions come from one space needs nothing here.
+          A space's decisions apply to the projects it is linked to here (a space with the same key as a project is linked to it), or to what a
+          decision's own "Applies to:" line says ("Applies to: All teams" for everyone). Another team's decision is shown on a work item as context,
+          never as a conflict. Projects with no linked space get the decisions of every space linked to nothing, so with nothing linked here,
+          every decision applies everywhere.
         </Text>
       </Stack>
       <Stack space="space.050">

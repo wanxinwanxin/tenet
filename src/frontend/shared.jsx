@@ -224,6 +224,9 @@ const SCOPE_HOW = {
   'work-item': 'decided on a work item in this project',
 };
 export function appliesToText(a) {
-  if (!a || a.how === 'unknown') return 'Applies to: not set. It applies where it cannot be another team\'s decision; link its space to a project in Settings to be sure.';
+  if (!a || a.how === 'unknown')
+    return a?.space
+      ? 'Applies to: not set. Its space is linked to no project, so it applies to every project with no linked space, and is shown as context in projects that have one. Link the space in Settings, or add an "Applies to:" line.'
+      : 'Applies to: every project (recorded with no space or project). Add an "Applies to:" line to narrow it.';
   return `Applies to: ${a.text} (${SCOPE_HOW[a.how] || a.how}).`;
 }
