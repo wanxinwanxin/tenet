@@ -24,6 +24,66 @@ How well does Tenet's deterministic engine flag work items that contradict decis
 4. Separately: the engine with the agent-written guardrails, so the agent supplies the vocabulary (what things count)
    and the parsed sentence supplies the structure (where and how, e.g. "in logs or analytics").
 
+## Round 2: reworded tickets (2026-12-02)
+
+A partial mock judge's verdict was that placement depends on whether judges' own reworded tickets get flagged. Its
+probe (15 decision/ticket pairs) found 9 with no verdict and one false conflict ("Make sure we never log card
+numbers"). So, before touching any rule:
+
+1. A new agent that never read Tenet's code wrote [`paraphrase.json`](paraphrase.json): 52 decisions for a PCI DSS
+   card issuer and a GDPR SaaS team, 218 tickets that break them in other words (persist/retain/save for store,
+   print/emit/"write to Splunk" for log, ElastiCache for Redis, `$.ajax` for jQuery, regions by city or code),
+   negation and compliant controls ("make sure we never…", "move the token out of localStorage"), and keyword traps.
+   Another agent wrote [`distractors.json`](distractors.json): 90 decisions from six other teams of the same company.
+2. The set is split in half **by decision** (`--split=dev|test`, a fixed hash of the id): each half has its own
+   decisions and the tickets labelled against them, so tuning on dev never sees a test decision or ticket.
+3. Baseline on both halves ([`results-paraphrase-baseline-dev.md`](results-paraphrase-baseline-dev.md),
+   [`-test`](results-paraphrase-baseline-test.md)), then the rules were improved on the dev half only: verb families,
+   classes of things (card numbers, sensitive authentication data, secrets, tokens, browser storage, log sinks, source
+   code, product equivalents such as DocumentDB/Atlas for MongoDB, Redpanda/MSK/Confluent for Kafka), code hints,
+   negations in tickets, data residency by region and jurisdiction, recurring deploy windows (weekdays, the business
+   day before a US bank holiday), "only sent over", rival members of a required family (bcrypt when Argon2 is
+   required), and fixes for false alarms in large registers.
+4. The test half was scored **once**, at commit `2a7be98`, with nothing changed after:
+   [`results-paraphrase-test.md`](results-paraphrase-test.md).
+
+"Surfaced" is now stricter than in round 1: a real conflict counts only if Tenet flags it (conflict or check) or
+shows it among the three closest decisions it gave no verdict on. A conflict shown as *aligned* does not count.
+
+| Paraphrase set (52 decisions, 218 tickets) | Conflict precision / recall | Surfaced (random pick of 3) |
+|---|---|---|
+| Dev half, before | 60% / 7% | 59% (29%) |
+| Dev half, after tuning on it | 100% / 43% | 91% (61%) |
+| **Test half, before** | 50% / 9% | 65% (29%) |
+| **Test half, after (scored once)** | **69% / 26%** | **74%** (43%) |
+| Test half, after, with 170 other teams' decisions in the register | 31% / 26% | 72% (27%) |
+
+Recall on the held-out half nearly tripled and precision rose, but most of the dev gain did not carry over: the
+rules now know the vocabulary of these domains, and unseen decisions still use phrasings they do not. Precision in a
+large mixed register is low because other teams' decisions apply literally ("no Kafka" from another team flags this
+team's Kafka ticket); scoping decisions to projects ("applies to") is the fix, and the pooled number is a worst case.
+
+The earlier sets, re-run with the final round-2 engine (commit `1c352ed`) and the strict "surfaced". Their summary
+numbers were watched as a regression check during tuning. When the agent-written-guardrail run dropped from 66% to
+53% recall, its errors were read and two regressions fixed (commit `1c352ed`); those two fixes came after the test
+half above was scored, and it was not re-scored.
+
+| Set | Conflict precision / recall | Surfaced (random pick of 3) |
+|---|---|---|
+| Set 1, Arclight half | 60% / 38% (was 52% / 34%) | 91% (47%) |
+| Set 3 | 41% / 27% (was 35% / 20%) | 82% (43%) |
+| Set 3 with 182 decisions from the other sets in the register (222 in all) | 15% / 27% | 73% (34%) |
+| Set 1, Arclight, agent-written guardrails | 42% / 66% (was 40% / 66%) | 84% (74%) |
+
+The mock judge's 15 pairs (used as a dev check while tuning, so not held out): all 15 now get the expected verdict
+(12 conflicts, 2 checks, and "make sure we never log card numbers" as aligned). Before, 6 of 15 got any verdict and
+one of those was a false conflict.
+
+What this means for the product: on reworded tickets the rules catch about a quarter of conflicts in unseen
+decisions and are right about two thirds of the time. So Tenet never stops at "nothing found": it shows the closest
+decisions; Rovo reads decisions Tenet has no rule for, and gives a second opinion; one click teaches Tenet a team's
+word; and agents are told to stop and ask a person on a conflict, not to treat it as a verdict.
+
 ## A third set, scored once
 
 After the "no dead ends" work, a third blind set was written by a new agent (`heldout-3.json`: an electric
@@ -71,4 +131,6 @@ baseline before tuning: [`results-baseline.md`](results-baseline.md). Reproduce:
 node eval/run.mjs                                   # rules only
 node eval/run.mjs --team=Arclight                   # held-out half
 node eval/run.mjs --guardrails=eval/ai-guardrails.json
+node eval/run.mjs eval/paraphrase.json --split=test                     # round 2, held-out half
+node eval/run.mjs eval/paraphrase.json --split=test --pool=eval/heldout.json,eval/heldout-3.json,eval/distractors.json
 ```
