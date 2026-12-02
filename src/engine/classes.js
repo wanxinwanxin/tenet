@@ -22,13 +22,93 @@ const RAW = [
   },
   {
     name: 'cardholder data',
-    keys: ['cardholder', 'cardholder data', 'card data', 'payment card data', 'chd'],
-    members: ['card number', 'card numbers', 'pan', 'cvv', 'cvc', 'card payload', 'card expiry', 'expiry date', 'track data', 'primary account number'],
+    keys: ['cardholder', 'cardholder data', 'card data', 'payment card data', 'chd', 'card details', 'card information', 'card info', 'card number', 'card numbers', 'pan', 'primary account number', 'account data'],
+    members: [
+      'card number', 'card numbers', 'credit card number', 'debit card number', 'cc number', 'pan', 'cvv', 'cvc', 'cvv2', 'card verification', 'security code',
+      'card payload', 'card details', 'card expiry', 'expiry date', 'track data', 'track 2', 'magstripe', 'pin block', 'primary account number', 'full card',
+    ],
+  },
+  {
+    name: 'sensitive authentication data',
+    keys: ['sensitive authentication data', 'sad', 'cvv', 'card verification code', 'security code'],
+    members: ['cvv', 'cvc', 'cvv2', 'security code', 'card verification', 'track data', 'track 2', 'magstripe', 'pin block', 'pin'],
   },
   {
     name: 'secrets',
-    keys: ['secret', 'secrets', 'credential', 'credentials'],
-    members: ['api key', 'password', 'private key', 'access key', 'access token', 'client secret', 'signing key', 'connection string'],
+    keys: ['secret', 'secrets', 'credential', 'credentials', 'api key', 'api keys', 'private key', 'private keys', 'key and token', 'token and key'],
+    members: [
+      'api key', 'password', 'passphrase', 'private key', 'access key', 'access token', 'refresh token', 'bearer token', 'client secret', 'signing key',
+      'signing secret', 'webhook secret', 'secret key', 'live key', 'connection string', 'service account key', 'ssh key', 'client certificate', 'client cert',
+      'p12', 'pfx', 'keystore', 'pem', 'auth token', 'oauth token', 'db password', 'database password',
+    ],
+  },
+  {
+    name: 'browser storage',
+    keys: ['browser storage', 'local storage', 'localstorage', 'web storage', 'client-side storage'],
+    members: ['localstorage', 'local storage', 'sessionstorage', 'session storage', 'indexeddb', 'localforage', 'web storage', 'document.cookie'],
+  },
+  {
+    name: 'logs',
+    keys: ['log', 'logs', 'log file', 'application log', 'application logs', 'logging'],
+    members: ['log', 'logger', 'stdout', 'stderr', 'console', 'splunk', 'datadog', 'sentry', 'cloudwatch', 'kibana', 'elk', 'loki', 'papertrail', 'logstash', 'breadcrumb', 'crash report', 'error report', 'trace', 'span'],
+  },
+  {
+    name: 'chat and tickets',
+    keys: ['slack', 'chat', 'channel', 'channels', 'ticket', 'tickets'],
+    members: ['slack', 'teams', 'channel', 'jira', 'confluence', 'ticket', 'comment', 'chat', 'email', 'dm'],
+  },
+  {
+    name: 'source code',
+    keys: ['source code', 'repository', 'repositories', 'repo', 'repos', 'git', 'codebase', 'source code repository', 'source code repositories', 'git repository'],
+    members: [
+      'source', 'code', 'repo', 'repository', 'git', 'commit', 'config file', 'yml', 'yaml', 'properties', 'dockerfile', 'docker-compose', 'helm', 'terraform',
+      'tfvars', 'env file', 'dotenv', 'fixture', 'workflow', 'pipeline', 'github action', 'ci', 'application.properties', 'appsettings', 'json config',
+    ],
+  },
+  {
+    name: 'floating point',
+    keys: ['floating point', 'float', 'double', 'floats', 'doubles'],
+    members: ['float', 'double', 'floating point', 'parsefloat', 'float64', 'float32', 'real column', 'number type'],
+  },
+  {
+    name: 'public access',
+    keys: ['public', 'publicly accessible', 'public access'],
+    members: ['public', 'allusers', 'allauthenticatedusers', 'world-readable', 'public-read', 'anonymous access', 'publicly'],
+  },
+  {
+    name: 'Kafka',
+    keys: ['kafka', 'kafka cluster', 'kafka broker', 'managed kafka', 'managed kafka service', 'self-managed broker', 'self-managed brokers'],
+    members: ['kafka', 'msk', 'confluent', 'redpanda', 'kafka connect', 'strimzi', 'aiven kafka', 'event hubs kafka'],
+  },
+  {
+    name: 'MongoDB',
+    keys: ['mongodb', 'mongo'],
+    members: ['mongodb', 'documentdb', 'atlas cluster', 'mongodb atlas', 'cosmos mongo', 'mongoose'],
+  },
+  {
+    name: 'Redis',
+    keys: ['redis', 'redis cluster', 'redis clusters'],
+    members: ['redis', 'elasticache', 'memorystore', 'keydb', 'upstash', 'azure cache'],
+  },
+  {
+    name: 'jQuery',
+    keys: ['jquery'],
+    members: ['jquery', 'jquery ui', 'select2', 'jquery plugin', 'jquery.ajax', 'datatables'],
+  },
+  {
+    name: 'Lodash',
+    keys: ['lodash'],
+    members: ['lodash', 'lodash.debounce', 'lodash.throttle', 'lodash.get', 'lodash.merge', 'underscore'],
+  },
+  {
+    name: 'Moment.js',
+    keys: ['moment'],
+    members: ['moment', 'moment-timezone'],
+  },
+  {
+    name: 'Datadog tracing',
+    keys: ['dd-trace', 'datadog tracing', 'datadog trace', 'datadog tracing library', 'datadog apm'],
+    members: ['dd-trace', 'datadog agent', 'datadog java agent', 'datadog apm', 'dd agent'],
   },
   {
     name: 'non-production environments',
@@ -66,4 +146,24 @@ export function classFor(anchors) {
 export function membersFor(anchors) {
   const c = classFor(anchors);
   return c ? c.members.filter((m) => m.join(' ') !== anchors.join(' ')) : [];
+}
+
+/**
+ * Alternatives for a term whose anchors CONTAIN a class name ("public GCS buckets" contains no
+ * class, "Kafka brokers" contains Kafka): each member replaces the class words, the rest stays.
+ * Returns { alts, className } or null. Short terms only, so long labels do not over-match.
+ */
+export function expandWithin(anchors) {
+  if (!anchors.length || anchors.length > 4) return null;
+  for (let len = Math.min(3, anchors.length); len >= 1; len--) {
+    for (let i = 0; i + len <= anchors.length; i++) {
+      const sub = anchors.slice(i, i + len);
+      const c = classFor(sub);
+      if (!c) continue;
+      const rest = [...anchors.slice(0, i), ...anchors.slice(i + len)];
+      const alts = c.members.map((m) => [...new Set([...rest, ...m])]).filter((alt) => alt.join(' ') !== anchors.join(' '));
+      return { alts, className: c.name };
+    }
+  }
+  return null;
 }

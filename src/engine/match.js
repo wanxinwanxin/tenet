@@ -13,11 +13,13 @@ import { tokenizeWithOffsets, contentTokens, sentences, snippet, verbKey, uniq }
 import { inWindow, addDays } from './dates.js';
 import { describeGuard } from './extract.js';
 import { sharedFamilies } from './families.js';
+import { findPlaces, isBusinessDayBeforeUsHoliday } from './geo.js';
 
 // Words that, shortly before a forbidden thing, mean the work is removing it.
 const REMOVAL_BASES =
-  'remove drop delete deprecate decommission sunset retire replace migrate eliminate strip mask redact scrub stop avoid prevent block disable ban kill purge rip phase unwire'.split(' ');
-const REMOVAL_CUES = new Set(['off', 'away', 'without', 'no']);
+  'remove drop delete deprecate decommission sunset retire replace migrate eliminate strip mask redact scrub stop avoid prevent block disable ban kill purge rip phase unwire swap exclude forbid tokenise tokenize hash encrypt'.split(' ');
+// Negations in the ticket itself: "make sure we never log card numbers", "don't store the CVV".
+const REMOVAL_CUES = new Set(['off', 'away', 'without', 'no', 'never', 'not', 'longer', 'don', 'doesn', 'won', 'isn', 'aren', 'shouldn', 'mustn', 'cannot', 'nothing']);
 for (const b of REMOVAL_BASES) {
   const stem = b.endsWith('e') ? b.slice(0, -1) : b;
   const last = b[b.length - 1];
@@ -36,6 +38,33 @@ function fieldsOf(item) {
   return f;
 }
 
+// Code and product spellings in tickets that name a concept without its usual word:
+// "$.ajax" is jQuery, "_.groupBy" is Lodash, "console.log" logs, "parseFloat" is floating point.
+const HINTS = [
+  [/(?:^|[^\w$])\$\.(?:ajax|get|post|getJSON|each|extend|fn|when|Deferred)\b|(?:^|[^\w$])\$\(\s*['"#.\w]/g, ['jquery']],
+  [/(?:^|[^\w])_\.[a-z]\w*/g, ['lodash']],
+  [/\b(?:console\.(?:log|info|warn|error|debug)|System\.(?:out|err)\.print\w*|println|printf|print\(|logger\.\w+|log\.(?:info|debug|warn|error))/g, ['log']],
+  [/\b(?:parseFloat|Float(?:32|64)?|float|double|REAL)\b/g, ['float']],
+  [/\bmoment\(/g, ['moment']],
+  [/\b(?:allUsers|allAuthenticatedUsers|world[- ]readable|public[- ]read|publicly (?:readable|accessible|available))\b/gi, ['public']],
+  [/\b(?:Splunk|Datadog Logs|Sentry|CloudWatch|Kibana|Loki|Papertrail|Logstash|stdout|stderr)\b/g, ['log']],
+  [/\b(?:GET|POST|PUT|PATCH|DELETE)\s+\/\S+/g, ['api', 'endpoint']],
+  [/\.(?:p12|pfx|pem|jks|keystore)\b/gi, ['private', 'key']],
+];
+
+function hintTokens(s) {
+  const out = [];
+  for (const [re, tokens] of HINTS) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(s))) {
+      for (const token of tokens) out.push({ token, start: m.index, end: m.index + m[0].length, hint: true });
+      if (!re.global) break;
+    }
+  }
+  return out;
+}
+
 // Pre-tokenise each sentence of each field once.
 function analyse(item) {
   const out = [];
@@ -44,7 +73,7 @@ function analyse(item) {
     for (const s of sentences(text)) {
       const at = text.indexOf(s, offset);
       offset = at >= 0 ? at + s.length : offset;
-      const toks = tokenizeWithOffsets(s);
+      const toks = [...tokenizeWithOffsets(s), ...hintTokens(s)].sort((a, b) => a.start - b.start || (a.hint ? 1 : -1));
       out.push({ field, sentence: s, toks, set: new Set(toks.map((t) => t.token)), verbs: new Set(toks.map((t) => verbKey(t.token))) });
     }
   }
@@ -74,6 +103,8 @@ const AFTER_CUES = new Set(
 );
 
 function isRemoval(sent, idx, prefer = []) {
+  // "Move the PIN out of application.properties into Vault", "get card numbers out of the logs".
+  if (/\b(?:mov\w*|tak\w*|pull\w*|get\w*|keep\w*|rip\w*)\b[^.]*\bout\s+of\b/i.test(sent.sentence)) return true;
   for (let i = Math.max(0, idx - 6); i < idx; i++) {
     const raw = sent.sentence.slice(sent.toks[i].start, sent.toks[i].end).toLowerCase();
     if (REMOVAL_CUES.has(raw)) return true;
@@ -250,6 +281,56 @@ export function evaluate(item, decisions, opts = {}) {
     if (!inScope(d, item)) continue;
 
     let verdict = null;
+
+    // Recurring windows ("no deploys to payouts on Fridays"): release work in scope, due on such a
+    // day or saying it ships on one.
+    if (g.kind === 'freeze' && g.recurring && !item.done) {
+      const rc = g.recurring;
+      const scopeOk = !rc.scope?.length || rc.scope.some((alt) => alt.every((t) => allTokens.has(t)));
+      const scopeSents = item.summary ? sents.filter((x) => x.field === 'summary' || x.field === 'labels') : sents;
+      const prodTerm = { label: 'production', anchors: ['production'], verbs: [], context: [], any: true };
+      const hits = [...findMentions(scopeSents, g.avoid?.[0] || prodTerm), ...findMentions(scopeSents, prodTerm)];
+      if (scopeOk && hits.length) {
+        const due = item.dueDate || null;
+        const dow = due ? new Date(`${due}T00:00:00Z`).getUTCDay() : null;
+        const namedDay = (rc.dayNames || []).find((n) => sents.some((x) => new RegExp(`\\b${n}s?\\b`, 'i').test(x.sentence)));
+        let why = null;
+        if (due && rc.days?.includes(dow)) why = `Due ${fmtDay(due)}, a ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dow]}: ${d.id} rules out releases that day.`;
+        else if (due && rc.beforeUsHoliday && isBusinessDayBeforeUsHoliday(due)) why = `Due ${fmtDay(due)}, the business day before a US bank holiday: ${d.id} rules out releases then.`;
+        else if (!due && namedDay) why = `Planned for a ${namedDay[0].toUpperCase()}${namedDay.slice(1)}: ${d.id} rules out releases that day.`;
+        if (why) {
+          verdict = 'conflict';
+          base.reasons.push(why);
+          base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, g.avoid?.[0] || prodTerm));
+        }
+      }
+    }
+
+    // Data residency: the decision's subject named together with a region outside the allowed ones.
+    if (g.residency) {
+      const rs = g.residency;
+      const subjectOk = rs.subjectGeos?.length
+        ? sents.some((x) => findPlaces(x.toks).some((p) => rs.subjectGeos.includes(p.phrase)))
+        : !rs.subject?.length || rs.subject.some((alt) => alt.every((t) => allTokens.has(t)));
+      if (subjectOk) {
+        const okGeos = new Set([...(rs.allowedGeos || []), ...(rs.regionGeos || [])]);
+        for (const x of sents) {
+          const out = findPlaces(x.toks).find((p) => {
+            const allowed = p.kind === 'region' ? rs.allowedRegions.includes(p.phrase) || (rs.allowedGeos || []).includes(p.geo) : okGeos.has(p.geo);
+            if (allowed) return false;
+            const prev = x.toks[p.index - 1]?.token;
+            return !(prev === 'from' || isRemoval(x, p.index));
+          });
+          if (out) {
+            verdict = 'conflict';
+            const where = x.sentence.slice(x.toks[out.index].start, x.toks[out.index + out.length - 1].end);
+            base.reasons.push(`${d.id} keeps ${rs.subjectLabel || 'this data'} in ${rs.label}; this work names ${where}.`);
+            base.evidence.push({ field: x.field, snippet: snippet(x.sentence, x.toks[out.index].start, x.toks[out.index + out.length - 1].end), term: rs.label });
+            break;
+          }
+        }
+      }
+    }
 
     // Freeze windows: release work due inside the window.
     if (g.kind === 'freeze' && g.window) {

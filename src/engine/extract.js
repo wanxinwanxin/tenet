@@ -7,17 +7,19 @@
 // explicitly (ADR "Guardrail" section, the register UI, or an AI agent calling
 // tenet-update-guardrail), so the AI does the understanding once and Tenet enforces it.
 
-import { contentTokens, sentences, uniq, verbKey } from './text.js';
+import { contentTokens, sentences, uniq, verbKey, verbStem } from './text.js';
 import { findWindow, findDates } from './dates.js';
 import { alternativesFor } from './families.js';
-import { classFor, membersFor } from './classes.js';
+import { classFor, membersFor, expandWithin } from './classes.js';
+import { findPlaces } from './geo.js';
+import { tokenizeWithOffsets } from './text.js';
 
 // Verbs that just mean "bring this thing in". A prohibition with one of these forbids the
 // thing itself, wherever it is mentioned.
 const ADOPT_VERBS = new Set(
   'use add introduce adopt create build run spin stand provision depend rely take bring pull install deploy start ship launch write choose pick implement integrate set be have roll support allow accept offer maintain keep enable buy put include place insert embed'
     .split(' ')
-    .map(verbKey)
+    .map(verbStem)
 );
 
 // Heads that are too generic to identify a technology on their own.
@@ -102,6 +104,13 @@ function makeTerm(phrase, verbs = [], context = [], unless = null, unlessLabel =
   if (alts.length) {
     t.alts = alts;
     t.className = classFor(anchors).name;
+  } else {
+    // "Kafka brokers", "CVV2 after authorisation": a class inside a longer name.
+    const within = expandWithin(anchors);
+    if (within?.alts.length) {
+      t.alts = within.alts;
+      t.className = within.className;
+    }
   }
   if (unless) {
     t.unless = unless;
@@ -198,8 +207,17 @@ const REQUIREMENT =
   /\b(?:all|every|each|any)?\s*(?:new\s+)?(.+?)\s+(?:(?:must|shall|need\s+to|needs\s+to|have\s+to|has\s+to|are\s+required\s+to|is\s+required\s+to|should\s+always|must\s+always)\s+(go\s+through|ship\s+with|\w+)|(needs?|requires?))\s+(.+)/i;
 const DEPRECATE = /\b(?:will\s+|are\s+going\s+to\s+|plan\s+to\s+)?(?:deprecate|sunset|retire|remove|phase\s+out|decommission|drop|kill)\s+(.+)/i;
 
-const FREEZE = /\b(?:change|code|deploy(?:ment)?|release|production|prod)\s+freeze\b|\bfreeze\s+(?:on|for)\s+(?:deploy|release|change)/i;
-const NO_DEPLOYS = /\bno\s+(?:production\s+|prod\s+)?(?:deploy|deploys|deployments|releases|changes|launches|rollouts)\b/i;
+const FREEZE = /\b(?:change|code|deploy(?:ment)?|release|production|prod|launch|merge|feature|holiday|peak|year[- ]end)\s+freeze\b|\bfreeze\s+(?:on|for)\s+(?:deploy|release|change)/i;
+const NO_DEPLOYS = /\b(?:no|zero|don['’]t|do\s+not|never)\s+(?:[\w-]+\s+){0,3}?(?:deploy|deploys|deployments|releases|release|changes|launches|rollouts|ship)\b/i;
+// Recurring windows: "no deploys on Fridays", "…or on the business day before a US bank holiday".
+const WEEKDAYS = { sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 };
+const ON_DAYS = /\b(?:on|over)\s+(?:a\s+|the\s+)?((?:(?:sun|mon|tues|wednes|thurs|fri|satur)days?|weekends?)(?:\s*(?:,|or|and|\/)\s*(?:(?:sun|mon|tues|wednes|thurs|fri|satur)days?|weekends?))*)/i;
+const BEFORE_HOLIDAY = /\b(?:business\s+|working\s+)?day\s+before\s+(?:a\s+|any\s+|the\s+)?(?:us\s+|u\.s\.\s+|federal\s+|bank\s+|public\s+)*(?:bank\s+)?holidays?\b/i;
+// Data residency: "EU cardholder data stays in eu-west-1", "Customer PII must not leave the EU".
+const RESIDE =
+  /^(.+?)\s+(?:stays?|remains?|lives?|resides?|(?:is|are|must\s+be|will\s+be|should\s+be|gets?)\s+(?:stored|kept|hosted|processed|held)|must\s+(?:stay|remain|live|reside|be\s+kept))\s+(?:only\s+|exclusively\s+|solely\s+)?(?:in|within|inside)\s+(.+)$/i;
+const NO_LEAVE =
+  /^(.+?)\s+(?:must\s+not|may\s+not|cannot|can['’]t|should\s+not|will\s+not|won['’]t|does\s+not|do\s+not|must\s+never|never)\s+(?:leave|exit|go\s+outside(?:\s+of)?|be\s+(?:transferred|moved|copied|replicated|sent|stored)\s+(?:out\s+of|outside(?:\s+of)?))\s+(?:the\s+)?(.+)$/i;
 const REVIEW = /\b(?:revisit|review|reconsider|re-?evaluate|reassess|sunset|expires?)\b/i;
 
 const RELEASE_ACTIVITY = ['deploy', 'release', 'ship', 'launch', 'rollout', 'roll', 'golive', 'cutover'];
@@ -305,7 +323,7 @@ export function deriveGuard(statement, opts = {}) {
     }
     const unless = unlessLabel ? anchorTokens(unlessLabel) : null;
     const vt = verbToken(verb);
-    const v = vt && !ADOPT_VERBS.has(vt) ? [vt] : [];
+    const v = vt && !ADOPT_VERBS.has(verbStem(IRREGULAR[String(verb).toLowerCase()] || verb)) ? [vt] : [];
     const items = [...splitList(head), ...(tail ? splitList(tail) : [])];
     for (const item of items) {
       const { phrase, context } = mode === 'item' ? splitContext(item) : { phrase: item, context: [] };
@@ -329,14 +347,38 @@ export function deriveGuard(statement, opts = {}) {
     }
   };
 
-  // 1. Freeze windows.
+  // 1. Freeze windows, one-off ("from March 8 through March 12") or recurring ("on Fridays").
+  let recurring = null;
   if (FREEZE.test(text) || NO_DEPLOYS.test(text)) {
     window = findWindow(text, opts.refDate);
+    const days = ON_DAYS.exec(text);
+    const beforeHoliday = BEFORE_HOLIDAY.test(text);
     if (window) {
       kind = 'freeze';
       avoid.push({ label: 'production releases', anchors: RELEASE_ACTIVITY, verbs: [], context: [], any: true });
+    } else if (days || beforeHoliday) {
+      kind = 'freeze';
+      const names = days ? days[1].toLowerCase().match(/(?:sun|mon|tues|wednes|thurs|fri|satur)day|weekend/g) || [] : [];
+      const dayNums = uniq(names.flatMap((n) => (n === 'weekend' ? [0, 6] : [WEEKDAYS[n]])));
+      // "no deploys to payout services (ACH push, push-to-card, wires)": only that scope.
+      const target = /\b(?:deploy\w*|releas\w*|changes?|ship\w*)\s+(?:to|of|for|on)\s+(?!(?:sun|mon|tues|wednes|thurs|fri|satur)day|weekend|the\s+(?:business|working)\s+day)(.+?)(?=\s+on\s+|\s+or\s+on\b|[.;]|$)/i.exec(text);
+      // Scope as phrases: work must name one of them in full ("ACH push", "push-to-card", "wires").
+      let scope = [];
+      if (target && !/^(?:prod|production)\b/i.test(target[1].trim())) {
+        const seen = new Set();
+        for (const ph of splitList(target[1])) {
+          const a = anchorTokens(ph).filter((t) => !GENERIC.has(t));
+          if (a.length && !seen.has(a.join(' '))) {
+            seen.add(a.join(' '));
+            scope.push(a);
+          }
+        }
+      }
+      recurring = { days: dayNums, beforeUsHoliday: beforeHoliday, scope, dayNames: uniq(names) };
+      avoid.push({ label: 'production releases', anchors: RELEASE_ACTIVITY, verbs: [], context: [], any: true });
     }
   }
+  let residency = null;
 
   // 2. Review dates ("revisit in Q2", "review by March 2027").
   const rv = REVIEW.exec(text);
@@ -370,6 +412,32 @@ export function deriveGuard(statement, opts = {}) {
       }
     }
     if (/\bstandardi[sz]e/i.test(clause)) standard = true;
+
+    // Data residency: the subject stays in named regions or a jurisdiction.
+    const rs = RESIDE.exec(clause) || NO_LEAVE.exec(clause);
+    if (rs) {
+      const places = findPlaces(tokenizeWithOffsets(rs[2].replace(/,\s*(?:including|incl\.?|except|but)\b.*$/i, '')));
+      if (places.length) {
+        const subjectLabel = cleanPhrase(rs[1].replace(/^.*?:\s*/, ''));
+        const subjToks = tokenizeWithOffsets(subjectLabel);
+        const subjGeos = findPlaces(subjToks).filter((p) => p.kind === 'geo').map((p) => p.phrase);
+        // Subject phrases: each word, the whole name, and members of a class it names ("PII").
+        const subjWords = anchorTokens(subjectLabel).filter((t) => !GENERIC.has(t) && !subjGeos.includes(t));
+        const subject = [...subjWords.map((t) => [t]), ...membersFor(subjWords), ...subjWords.flatMap((t) => membersFor([t]))];
+        residency = {
+          ...(residency || {}),
+          allowedRegions: uniq([...(residency?.allowedRegions || []), ...places.filter((p) => p.kind === 'region').map((p) => p.phrase)]),
+          allowedGeos: uniq([...(residency?.allowedGeos || []), ...places.filter((p) => p.kind === 'geo').map((p) => p.geo)]),
+          regionGeos: uniq([...(residency?.regionGeos || []), ...places.filter((p) => p.kind === 'region').map((p) => p.geo)]),
+          // The jurisdiction named in the subject ("EU tenants") must appear; else its other words.
+          subjectGeos: uniq([...(residency?.subjectGeos || []), ...subjGeos]),
+          subject: [...(residency?.subject || []), ...subject],
+          subjectLabel: residency?.subjectLabel || subjectLabel,
+          label: residency?.label || cleanPhrase(rs[2].replace(/\(([^)]*)\)/g, '')).replace(/,.*$/, ''),
+        };
+        continue;
+      }
+    }
 
     let matched = false;
     for (const p of PREFER_PATTERNS) {
@@ -527,6 +595,7 @@ export function deriveGuard(statement, opts = {}) {
 
   if (kind !== 'freeze') {
     if (avoid.length) kind = 'prohibition';
+    else if (residency) kind = 'residency';
     else if (requires) kind = 'requirement';
     else if (prefer.length) kind = 'standard';
   }
@@ -562,6 +631,8 @@ export function deriveGuard(statement, opts = {}) {
     alternatives,
     requires,
     window,
+    recurring,
+    residency,
     reviewBy,
     topics: uniq(contentTokens(text)).slice(0, 24),
   };
@@ -574,6 +645,11 @@ export function describeGuard(g) {
   if (g.kind === 'freeze' && g.window) {
     parts.push(`Freeze ${g.window.from || '…'} → ${g.window.until || '…'}`);
   }
+  if (g.kind === 'freeze' && g.recurring) {
+    const when = [g.recurring.dayNames?.length ? `on ${g.recurring.dayNames.map((n) => `${n[0].toUpperCase()}${n.slice(1)}s`).join(' or ')}` : null, g.recurring.beforeUsHoliday ? 'the business day before a US bank holiday' : null].filter(Boolean);
+    parts.push(`No releases ${when.join(' or ')}${g.recurring.scope?.length ? ` (${g.recurring.scope.map((a) => a.join(' ')).join(', ')})` : ''}`);
+  }
+  if (g.residency) parts.push(`Stays in: ${g.residency.label}${g.residency.subjectLabel ? ` (${g.residency.subjectLabel})` : ''}`);
   if (g.avoid?.length && g.kind !== 'freeze') {
     parts.push(
       `Avoid: ${g.avoid

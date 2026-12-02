@@ -204,7 +204,7 @@ test('more real-world phrasings', () => {
   assert.deepEqual(k("We won't be using MongoDB for new services.").avoid[0].anchors, ['mongodb']);
   assert.deepEqual(k('Kafka over RabbitMQ for event streaming.').avoid[0].anchors, ['rabbitmq']);
   const pii = k('PII must never be stored in analytics events.');
-  assert.deepEqual(pii.avoid[0].verbs, ['stor']);
+  assert.deepEqual(pii.avoid[0].verbs, ['store']); // the verb group: persist, save, retain … also count
   assert.equal(k('We chose Stripe as our payment processor.').prefer[0].label, 'Stripe');
   assert.deepEqual(k('We will deprecate the XML export by March 2027.').avoid[0].anchors, ['xml', 'export']);
   assert.equal(k('Code freeze for the 3.0 release starts January 12 and ends January 19.').kind, 'freeze');

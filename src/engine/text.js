@@ -112,6 +112,29 @@ const ALIASES = {
   'micro-service': 'microservice',
   'micro-services': 'microservice',
   'roll-out': 'rollout',
+  'log4j-core': 'log4j',
+  'log4j-api': 'log4j',
+  log4j2: 'log4j',
+  'lodash-es': 'lodash',
+  'dd-trace': 'dd-trace',
+  ddtrace: 'dd-trace',
+  'dd-trace-java': 'dd-trace',
+  'dd-trace-py': 'dd-trace',
+  'ddtrace-py': 'dd-trace',
+  'dd-java-agent': 'dd-trace',
+  documentdb: 'mongodb',
+  mongoose: 'mongodb',
+  redpanda: 'kafka',
+  confluent: 'kafka',
+  kafkajs: 'kafka',
+  memorystore: 'redis',
+  localforage: 'indexeddb',
+  cvc2: 'cvv',
+  'credit-card': 'card',
+  'e-mail': 'email',
+  emails: 'email',
+  emailed: 'email',
+  'u.s': 'usa',
   'go-live': 'golive',
   envvar: 'environment-variable',
   'env-var': 'environment-variable',
@@ -148,6 +171,8 @@ export function tokenizeWithOffsets(text) {
   while ((m = re.exec(src))) {
     let token = canonical(m[0]);
     const raw = m[0].toLowerCase();
+    // "US" (the country) is not "us" (the pronoun).
+    if (m[0] === 'US' || m[0] === 'U.S' || m[0] === 'USA') token = 'usa';
     // "our own flag service" / "roll our own" mean homegrown; "its own database" does not.
     if (raw === 'own' && ['our', 'my', 'roll', 'build'].includes(prevRaw)) token = 'homegrown';
     if (token) out.push({ token, start: m.index, end: m.index + m[0].length });
@@ -210,8 +235,8 @@ export function snippet(text, start, end, radius = 48) {
   return `${pre}«${src.slice(start, end)}»${post}`.replace(/\s+/g, ' ').trim();
 }
 
-// Reduce a verb to a comparison key so "store", "stores", "stored" and "storing" meet.
-export function verbKey(word) {
+// Reduce a verb to its stem so "store", "stores", "stored" and "storing" meet.
+export function verbStem(word) {
   let w = String(word || '').toLowerCase();
   if (ALIASES_VERB[w]) return ALIASES_VERB[w];
   if (w.length > 5 && w.endsWith('ing')) w = w.slice(0, -3);
@@ -226,8 +251,26 @@ export function verbKey(word) {
 
 const ALIASES_VERB = {
   logs: 'log', logged: 'log', logging: 'log', log: 'log', ran: 'run', sent: 'send', built: 'build',
-  written: 'write', wrote: 'write', made: 'make', kept: 'keep', spun: 'spin', brought: 'bring',
+  written: 'write', wrote: 'write', made: 'make', kept: 'keep', spun: 'spin', brought: 'bring', held: 'hold',
 };
+
+// Verbs people use for the same act in tickets: "persist", "retain" and "save" all store; "print"
+// and "emit" log; "post to Slack" sends; "mirror" and "sync" copy data somewhere else.
+const VERB_GROUPS = {
+  store: 'store persist save keep retain hold stash insert cache',
+  log: 'log print emit dump echo trace println printf',
+  send: 'send post email mail share paste forward publish message upload attach notify',
+  copy: 'copy replicate mirror sync export transfer backup clone duplicate restore',
+  deploy: 'deploy release ship launch rollout promote golive cutover',
+};
+const VERB_GROUP = new Map();
+for (const [group, words] of Object.entries(VERB_GROUPS)) for (const w of words.split(' ')) VERB_GROUP.set(verbStem(w), group);
+
+/** A verb's comparison key: its stem, or its group when it has one ("persisted" → "store"). */
+export function verbKey(word) {
+  const st = verbStem(word);
+  return VERB_GROUP.get(st) || st;
+}
 
 export function uniq(arr) {
   return [...new Set(arr.filter(Boolean))];
