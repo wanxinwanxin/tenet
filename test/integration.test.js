@@ -191,6 +191,42 @@ test('starter guardrails install as decisions on a Confluence page and survive a
   }
 });
 
+// Every step of the write-up's testing instructions, as a judge would follow it.
+test('submission testing steps pass as written', async () => {
+  await seedAll();
+  const all = await storeMod.listDecisions();
+  const byAlias = (a) => all.find((d) => d.alias === a);
+  const ver = async (key) => (await service.evaluateIssue(key)).verdicts;
+  // Step 3: KPAY-1 conflicts with "Never log cardholder data", quoting "card payload", linked to the meeting notes.
+  const v1 = (await ver('KPAY-1')).find((v) => v.verdict === 'conflict');
+  assert.match(v1.statement, /^Never log cardholder data/);
+  assert.match(v1.evidence[0].snippet, /card payload/);
+  assert.match(v1.source.title, /Payments platform sync/);
+  assert.equal(site.issues.get('KPAY-1').properties.tenet.conflictCount, 1);
+  // Step 4.
+  assert.ok((await ver('KPAY-3')).some((v) => v.verdict === 'conflict' && v.decisionId === byAlias('ADR-005').id));
+  assert.ok((await ver('KPAY-5')).some((v) => v.verdict === 'conflict' && /freeze/i.test(v.statement)));
+  assert.ok((await ver('KPAY-6')).some((v) => v.verdict === 'check' && v.decisionId === byAlias('ADR-006').id));
+  assert.ok((await ver('KPAY-10')).some((v) => v.verdict === 'aligned'));
+  const v8 = await ver('KPAY-8');
+  assert.ok(v8.some((v) => v.verdict === 'conflict' && v.decisionId === byAlias('ADR-004').id));
+  assert.ok(v8.some((v) => v.decisionId === byAlias('ADR-002').id && v.historical), 'superseded ADR-002 shown as history');
+  // Step 5: a new work item, reworded.
+  for (const summary of ['Store CVV in the merchant table', 'Print the PAN to stdout when auth fails']) {
+    const k = (await jiraMod.createIssue({ projectKey: 'KPAY', issueTypeId: '10001', summary, description: adf.doc([adf.p('')]), labels: [] }, 'user')).key;
+    assert.ok((await ver(k)).some((v) => v.verdict === 'conflict'), summary);
+  }
+  // Step 6: JQL.
+  const hits = await jiraMod.searchIssues('issue.property[tenet].conflictCount > 0', { max: 50 });
+  assert.ok(hits.length >= 8);
+  // Step 7: Rovo records a decision; it lands in the Confluence decision log and as a comment, with a rule.
+  const rec = await actions.recordDecision({ statement: 'We will use SQS for async jobs and stop adding Kafka topics.', issueKey: 'KPAY-9', context: { accountId: site.me, jira: { issueKey: 'KPAY-9' } } });
+  const logPage = [...site.pages.values()].find((p) => p.title === 'Decision log');
+  assert.ok(logPage.body.atlas_doc_format.value.includes('We will use SQS for async jobs'));
+  assert.match(commentsText('KPAY-9'), /SQS for async jobs/);
+  assert.match(rec.guardrail || '', /Kafka/);
+});
+
 test('seeding resumes across short invocations (function time limit)', async () => {
   const { newInvocation } = await import('@forge/api');
   site.budget.start = 25000;
