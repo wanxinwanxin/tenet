@@ -657,7 +657,7 @@ function TryOwn() {
               </Card>
             ))
           ) : (
-            <Text color="color.text.subtle">Not flagged.</Text>
+            <Text color="color.text.subtle">{res.nearest?.length ? 'Not flagged.' : 'Not flagged, and no decision shares a topic with this text.'}</Text>
           )}
           <NearMisses
             items={res.nearest}

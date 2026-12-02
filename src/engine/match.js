@@ -428,24 +428,38 @@ export function nearest(item, decisions, { exclude = [], limit = 3, today = null
   const ranked = active.map((d) => {
     const s = scores.get(d.id) || { score: 0, matched: [] };
     // Same kind of thing counts as close: "Valkey" ~ "Redis" (caches), "DOB" ~ "PHI".
-    const decTokens = new Set([...contentTokens(d.statement), ...(d.guard?.avoid || []).flatMap((t) => t.anchors), ...(d.guard?.prefer || []).flatMap((t) => t.anchors)]);
+    const anchors = new Set([
+      ...[...(d.guard?.avoid || []), ...(d.guard?.prefer || [])].flatMap((t) => t.anchors || []),
+      ...(d.guard?.requires?.when || []),
+      ...(d.guard?.requires?.whenAlso || []),
+    ]);
+    const decTokens = new Set([...contentTokens(d.statement), ...anchors]);
     const fam = sharedFamilies(decTokens, workTokens);
     const cls = (d.guard?.avoid || []).filter((t) => t.alts?.some((alt) => alt.every((a) => workTokens.has(a)))).map((t) => t.className || t.label);
+    // Close enough to show: the same kind of thing, two shared words that are not filler, or one
+    // shared word that is what the decision is about (a term it rules out or prefers).
+    const strong = s.matched.filter((t) => !WEAK.has(t));
+    const close = fam.length > 0 || cls.length > 0 || strong.length >= 2 || strong.some((t) => anchors.has(t));
     return {
       d,
+      close,
       score: s.score + 1.5 * fam.length + 1.5 * cls.length,
       matched: uniq([...s.matched, ...fam.map((f) => `${f.b} ≈ ${f.a} (${f.family})`), ...cls.map((c) => `${c}`)]),
     };
   });
   ranked.sort((a, b) => b.score - a.score);
-  // Never empty: fill with the remaining decisions so a person can still say "this should conflict".
-  return ranked.slice(0, limit).map(({ d, score, matched }) => ({
-    decisionId: d.id,
-    statement: d.statement,
-    alias: d.alias || null,
-    score: Math.round(score * 100) / 100,
-    matched,
-  }));
+  // Only decisions that share something real with the work: an unrelated ticket ("Fix typo")
+  // shows none, and the person still has Rovo's second opinion.
+  return ranked
+    .filter((r) => r.close)
+    .slice(0, limit)
+    .map(({ d, score, matched }) => ({
+      decisionId: d.id,
+      statement: d.statement,
+      alias: d.alias || null,
+      score: Math.round(score * 100) / 100,
+      matched,
+    }));
 }
 
 /**

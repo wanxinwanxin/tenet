@@ -351,16 +351,16 @@ test('agent checks are logged as receipts on the work item', async () => {
 
 test('no dead ends: nearest decisions, and "this should conflict" teaches an alias', async () => {
   await seedAll();
-  const created = await jiraMod.createIssue({ projectKey: 'KPAY', issueTypeId: '10001', summary: 'Persist settlement batches in Firebase for the reporting service', description: adf.doc([adf.p('Quick win for the dashboard.')]), labels: [] }, 'user');
+  const created = await jiraMod.createIssue({ projectKey: 'KPAY', issueTypeId: '10001', summary: 'Keep a copy of the settlement batches in Aerospike for the settlement reporting service', description: adf.doc([adf.p('Quick win for the dashboard.')]), labels: [] }, 'user');
   let ev = await service.evaluateIssue(created.key);
   assert.equal(ev.counts.conflict, 0);
   assert.ok(ev.nearest.length >= 1, 'closest decisions are shown');
   const target = (await storeMod.listDecisions()).find((d) => d.alias === 'ADR-001');
-  await service.addAlias(target.id, 'Firebase', { accountId: site.me, issueKey: created.key });
+  await service.addAlias(target.id, 'Aerospike', { accountId: site.me, issueKey: created.key });
   ev = await service.evaluateIssue(created.key);
   assert.equal(ev.verdicts.find((v) => v.decisionId === target.id)?.verdict, 'conflict');
   assert.match(commentsText(created.key), /Tenet learned a team alias/);
-  assert.equal((await storeMod.getDecision(target.id)).aliasLog.at(-1).phrase, 'Firebase');
+  assert.equal((await storeMod.getDecision(target.id)).aliasLog.at(-1).phrase, 'Aerospike');
   site.userIsAdmin = false;
   await assert.rejects(service.addAlias(target.id, 'Mongo', { accountId: 'someone-else' }), /owner/);
 });

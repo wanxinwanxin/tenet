@@ -4,8 +4,8 @@
 
 export const FAMILIES = [
   { name: 'relational databases', members: ['postgres', 'mysql', 'mariadb', 'sql server', 'mssql', 'oracle', 'aurora', 'cockroachdb', 'sqlite'] },
-  { name: 'document and NoSQL databases', members: ['mongodb', 'dynamodb', 'couchdb', 'couchbase', 'cassandra', 'firestore', 'cosmosdb', 'scylladb'] },
-  { name: 'databases', members: ['postgres', 'mysql', 'mariadb', 'mongodb', 'dynamodb', 'cassandra', 'cosmosdb', 'firestore', 'couchdb', 'cockroachdb'] },
+  { name: 'document and NoSQL databases', members: ['mongodb', 'dynamodb', 'couchdb', 'couchbase', 'cassandra', 'firestore', 'firebase', 'cosmosdb', 'scylladb'] },
+  { name: 'databases', members: ['postgres', 'mysql', 'mariadb', 'mongodb', 'dynamodb', 'cassandra', 'cosmosdb', 'firestore', 'firebase', 'couchdb', 'cockroachdb'] },
   { name: 'caches', members: ['redis', 'memcached', 'valkey', 'hazelcast', 'dragonfly'] },
   { name: 'queues and event streams', members: ['kafka', 'rabbitmq', 'sqs', 'sns', 'kinesis', 'pulsar', 'nats', 'activemq', 'pubsub', 'eventbridge', 'service bus'] },
   { name: 'frontend frameworks', members: ['react', 'vue', 'angular', 'svelte', 'ember'] },

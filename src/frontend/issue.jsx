@@ -376,7 +376,11 @@ const App = () => {
       ))}
 
       {data && data.decisionCount > 0 && !live.length ? (
-        <Text color="color.text.subtle">No recorded decision blocks this work item.</Text>
+        <Text color="color.text.subtle">
+          {data.nearest?.length
+            ? 'No conflict found. Tenet matches wording literally, so check the closest decisions below.'
+            : `No conflict found, and none of the ${data.decisionCount} decisions shares a topic with this work item. Tenet matches wording literally: if you think one applies, ask Rovo for a second opinion.`}
+        </Text>
       ) : null}
 
       {related.length ? (
