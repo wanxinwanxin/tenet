@@ -132,6 +132,11 @@ export async function addComment(key, body, as = 'app') {
   return call(as, route`/rest/api/3/issue/${key}/comment`, { method: 'POST', body: JSON.stringify({ body }) }, 'add comment');
 }
 
+/** Set the assignee (null unassigns). */
+export async function assign(key, accountId, as = 'app') {
+  return call(as, route`/rest/api/3/issue/${key}/assignee`, { method: 'PUT', body: JSON.stringify({ accountId: accountId || null }) }, 'assign');
+}
+
 export async function myself(as = 'user') {
   return call(as, route`/rest/api/3/myself`, {}, 'myself');
 }

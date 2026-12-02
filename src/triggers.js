@@ -3,11 +3,27 @@
 import * as service from './lib/service.js';
 import * as sync from './lib/sync.js';
 import * as store from './lib/store.js';
+import * as jira from './lib/jira.js';
 
 /** Work item created or edited: re-check it so the panel, lozenge and JQL stay current. */
 export async function onIssueEvent(event) {
   const key = event?.issue?.key;
   if (!key) return;
+  // Assigned to Tenet itself: check it now, reply with the verdict and a receipt, hand it back.
+  // Runs even when automatic checks are off, because someone asked.
+  const asg = (event?.changelog?.items || []).find((i) => i.fieldId === 'assignee' || i.field === 'assignee');
+  if (asg?.to) {
+    try {
+      if (asg.to === (await service.appAccountId())) {
+        const r = await service.reviewOnRequest(key, { via: 'assignment', requestedBy: event?.atlassianId || null, previousAssignee: asg.from || null });
+        console.log(`assigned ${key} to Tenet: ${r.outcome}; hand back ${r.handBack}`);
+        return;
+      }
+    } catch (e) {
+      console.log(`assigned check ${key} failed: ${e.message}`);
+      return;
+    }
+  }
   const settings = await store.getSettings();
   if (!settings.autoCheck) return;
   try {
@@ -38,6 +54,15 @@ export async function onIssueEvent(event) {
 export async function onCommentEvent(event) {
   const key = event?.issue?.key;
   if (!key) return;
+  // "@Tenet" in a comment: the same check and reply as an assignment, without reassigning.
+  try {
+    if (await mentionsTenet(key, event?.comment)) {
+      const r = await service.reviewOnRequest(key, { via: 'mention', requestedBy: event?.atlassianId || event?.comment?.author?.accountId || null });
+      console.log(`@Tenet on ${key}: ${r.outcome}`);
+    }
+  } catch (e) {
+    console.log(`@Tenet check ${key} failed: ${e.message}`);
+  }
   try {
     const changed = await sync.syncJiraIssueComments(key);
     if (changed.length) {
@@ -48,6 +73,14 @@ export async function onCommentEvent(event) {
   } catch (e) {
     console.log(`comment sync ${key} failed: ${e.message}`);
   }
+}
+
+async function mentionsTenet(key, comment) {
+  if (!comment?.id && !comment?.body) return false;
+  const self = await service.appAccountId();
+  if (!self) return false;
+  const body = comment.body ?? (await jira.getComment(key, comment.id, 'app'))?.body;
+  return JSON.stringify(body || '').includes(self);
 }
 
 /** Hourly: pull new decisions from Confluence and Jira, then re-check open work if anything changed. */

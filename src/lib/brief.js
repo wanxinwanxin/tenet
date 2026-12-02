@@ -80,6 +80,58 @@ export function buildBrief(ev, byId, today) {
   return { panel, comment, signature: briefSignature(ev.verdicts), counts: { conflicts: conflicts.length, checks: checks.length } };
 }
 
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Tenet's reply when someone assigns it a work item or @mentions it in a comment: the verdict, the
+ * decisions behind it, and a receipt (when, against how many decisions, who asked, who has the
+ * work item now).
+ * @param {object} ev result of service.evaluateIssue
+ * @param {Map} byId decisions by id
+ * @param {object} o via 'assignment' | 'mention'; handBack 'returned' | 'unassigned' | 'failed' | 'none'
+ */
+export function buildReview(ev, byId, { at = new Date(), via = 'assignment', requestedBy = null, handBack = 'none', handedBackTo = null } = {}) {
+  const live = ev.verdicts.filter((v) => !v.dismissed);
+  const conflicts = live.filter((v) => v.verdict === 'conflict');
+  const checks = live.filter((v) => v.verdict === 'check');
+  const aligned = live.filter((v) => v.verdict === 'aligned');
+  const acked = ev.verdicts.filter((v) => v.dismissed && v.verdict === 'conflict');
+  const outcome = conflicts.length
+    ? `blocked, ${plural(conflicts.length, 'conflict')} with team decisions`
+    : checks.length
+      ? `confirm ${plural(checks.length, 'item')} before review`
+      : aligned.length
+        ? `passed, follows ${plural(aligned.length, 'team decision')}`
+        : 'passed, no recorded team decision applies';
+  const stamp = `${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  const receipt = [adf.strong('Receipt: '), `${stamp} · ${via === 'mention' ? 'asked by ' : 'assigned by '}`];
+  receipt.push(requestedBy ? adf.mention(requestedBy) : via === 'mention' ? 'a comment' : 'an automation or workflow');
+  receipt.push(` · checked against ${plural(ev.decisionCount ?? byId.size, 'active decision')} with Tenet's rules (no AI) · logged in the panel and the evidence pack`);
+  if (handBack === 'returned') receipt.push(' · handed back to ', adf.mention(handedBackTo));
+  else if (handBack === 'unassigned') receipt.push(' · now unassigned');
+  else if (handBack === 'failed') receipt.push(' · could not hand it back, please reassign');
+  receipt.push('.');
+  const comment = adf.doc([
+    adf.panel(conflicts.length ? 'error' : checks.length ? 'warning' : 'success', [
+      adf.p(adf.strong(`Tenet checked ${ev.issue.key}: ${outcome}`)),
+      conflicts.length ? adf.p('Change the plan, or acknowledge the conflict with a reason in the Tenet panel. The review gate blocks In Review and Done until then.') : null,
+      conflicts.length ? listOf(conflicts, byId) : null,
+      checks.length ? adf.p('Confirm before review:') : null,
+      checks.length ? listOf(checks, byId) : null,
+      aligned.length ? adf.p('Follows:') : null,
+      aligned.length ? listOf(aligned, byId) : null,
+      acked.length ? adf.p(`Acknowledged exceptions: ${acked.map((v) => `${v.decisionId} (${v.dismissed.reason || v.dismissed.kind})`).join('; ')}.`) : null,
+      adf.p(...receipt),
+    ].filter(Boolean)),
+  ]);
+  return {
+    comment,
+    outcome,
+    counts: { conflicts: conflicts.length, checks: checks.length, aligned: aligned.length },
+    conflictIds: conflicts.map((v) => v.decisionId),
+  };
+}
+
 /** Is this work item being handed to an agent? Assigned to an app account, or labelled for agents. */
 export const AGENT_LABELS = ['agent-ready', 'ai-agent', 'agent'];
 export function isAgentHandoff(item) {

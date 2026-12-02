@@ -19,6 +19,7 @@ export const site = {
   denyUser: false, // simulate an external MCP client without user consent
   userIsAdmin: true,
   hidden: new Set(), // issue keys the user cannot browse
+  unassignable: new Set(), // account ids Jira refuses as assignee
   projects: new Map(),
   issues: new Map(),
   spaces: new Map(),
@@ -43,6 +44,7 @@ export function resetSite() {
   site.denyUser = false;
   site.userIsAdmin = true;
   site.hidden = new Set();
+  site.unassignable = new Set();
   site.budget.start = Infinity;
   site.budget.perCall = 0;
   site.budget.used = 0;
@@ -84,7 +86,7 @@ function jira(method, path, body, as) {
   let m;
   if (as === 'user' && site.denyUser) return json(401, { message: 'no consent' });
   if (p === '/rest/api/3/serverInfo') return json(200, { baseUrl: site.baseUrl });
-  if (p === '/rest/api/3/myself') return json(200, { accountId: site.me });
+  if (p === '/rest/api/3/myself') return json(200, { accountId: as === 'app' ? 'app-user' : site.me });
   if (p === '/rest/api/3/mypermissions') return json(200, { permissions: { ADMINISTER: { havePermission: as === 'user' && site.userIsAdmin } } });
   if (p === '/rest/api/3/search/jql' && method === 'POST') {
     const all = [...site.issues.values()].filter((i) => matchJql(body.jql, i) && !(as === 'user' && site.hidden.has(i.key))).reverse();
@@ -129,6 +131,13 @@ function jira(method, path, body, as) {
       return json(200, {});
     }
     return i.properties.tenet ? json(200, { key: 'tenet', value: i.properties.tenet }) : json(404, {});
+  }
+  if ((m = p.match(/^\/rest\/api\/3\/issue\/([^/]+)\/assignee$/)) && method === 'PUT') {
+    const i = site.issues.get(decodeURIComponent(m[1]));
+    if (!i) return json(404, {});
+    if (body.accountId && site.unassignable.has(body.accountId)) return json(400, { errorMessages: ['User cannot be assigned'] });
+    i.fields.assignee = body.accountId ? { accountId: body.accountId, displayName: body.accountId, accountType: body.accountId === 'app-user' ? 'app' : 'atlassian' } : null;
+    return json(204);
   }
   if ((m = p.match(/^\/rest\/api\/3\/issue\/([^/]+)\/comment\/([^/]+)$/))) {
     const i = site.issues.get(decodeURIComponent(m[1]));

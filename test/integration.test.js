@@ -390,6 +390,72 @@ test('assigning a work item to an agent account triggers the brief', async () =>
   assert.match(commentsText('KPAY-2'), /Postgres advisory locks or in-process cache/);
 });
 
+const assignedTo = (key, to, from = null) => ({ issue: { key }, atlassianId: site.me, changelog: { items: [{ field: 'assignee', fieldId: 'assignee', from, to }] } });
+
+test('assigning a work item to Tenet checks it, replies with the verdict and a receipt, and hands it back', async () => {
+  await seedAll();
+  const issue = site.issues.get('KPAY-1');
+  const before = issue.comments.length;
+  issue.fields.assignee = { accountId: 'app-user', displayName: 'Tenet', accountType: 'app' };
+  await onIssueEvent(assignedTo('KPAY-1', 'app-user', 'acc-dev'));
+  assert.equal(issue.fields.assignee.accountId, 'acc-dev', 'handed back to the previous assignee');
+  assert.equal(issue.comments.length, before + 1, 'one reply, not the agent brief as well');
+  const reply = JSON.stringify(issue.comments.at(-1).body);
+  assert.match(reply, /Tenet checked KPAY-1: blocked, 1 conflict with team decisions/);
+  assert.match(reply, /Never log cardholder data/);
+  assert.match(reply, /Receipt: /);
+  assert.match(reply, /assigned by /);
+  assert.match(reply, /"id":"acc-judge"/, 'mentions the person who assigned it');
+  assert.match(reply, /handed back to /);
+  assert.match(reply, /"id":"acc-dev"/);
+  assert.doesNotMatch(reply, /Tenet brief for the agent/);
+  const [r] = await storeMod.getReceipts('KPAY-1');
+  assert.equal(r.agent, 'Tenet');
+  assert.equal(r.tool, 'assignment');
+  assert.equal(r.counts.conflict, 1);
+  assert.equal(r.conflictIds.length, 1);
+  // The reply is not read back as a decision, and the verdict does not change.
+  await sync.syncJiraIssueComments('KPAY-1');
+  assert.equal((await service.evaluateIssue('KPAY-1')).counts.conflict, 1);
+});
+
+test('assigned with nobody to return it to: Tenet hands it to the person who assigned it, or unassigns', async () => {
+  await seedAll();
+  await storeMod.saveSettings({ autoCheck: false });
+  const issue = site.issues.get('KPAY-10');
+  await onIssueEvent(assignedTo('KPAY-10', 'app-user'));
+  assert.equal(issue.fields.assignee.accountId, site.me);
+  assert.match(JSON.stringify(issue.comments.at(-1).body), /Tenet checked KPAY-10: passed, follows 2 team decisions/);
+  site.unassignable.add(site.me);
+  await onIssueEvent(assignedTo('KPAY-10', 'app-user'));
+  assert.equal(issue.fields.assignee, null);
+  assert.match(JSON.stringify(issue.comments.at(-1).body), /now unassigned/);
+  // Assigned to someone else: no reply from Tenet.
+  const n = issue.comments.length;
+  await onIssueEvent(assignedTo('KPAY-10', 'acc-dev'));
+  assert.equal(issue.comments.length, n);
+});
+
+test('@Tenet in a comment gets the same check and receipt, without reassigning', async () => {
+  await seedAll();
+  const issue = site.issues.get('KPAY-6');
+  issue.fields.assignee = { accountId: 'acc-dev', displayName: 'Dev', accountType: 'atlassian' };
+  const c = { id: '9001', created: new Date().toISOString(), author: { accountId: site.me }, body: adf.doc([adf.p(adf.mention('app-user', 'Tenet'), ' can you check this one?')]) };
+  issue.comments.push(c);
+  await onCommentEvent({ issue: { key: 'KPAY-6' }, comment: { id: '9001' }, atlassianId: site.me });
+  assert.equal(issue.fields.assignee.accountId, 'acc-dev');
+  const reply = JSON.stringify(issue.comments.at(-1).body);
+  assert.match(reply, /Tenet checked KPAY-6: confirm 1 item before review/);
+  assert.match(reply, /asked by /);
+  assert.doesNotMatch(reply, /handed back/);
+  assert.equal((await storeMod.getReceipts('KPAY-6'))[0].tool, 'mention');
+  // A comment that does not mention Tenet gets no reply.
+  const n = issue.comments.length;
+  issue.comments.push({ id: '9002', created: c.created, author: c.author, body: adf.doc([adf.p('Looks fine to me.')]) });
+  await onCommentEvent({ issue: { key: 'KPAY-6' }, comment: { id: '9002' }, atlassianId: site.me });
+  assert.equal(issue.comments.length, n + 1);
+});
+
 test('acknowledging a conflict needs a reason, clears the gate and leaves an audit trail', async () => {
   await seedAll();
   const id = (await service.evaluateIssue('KPAY-1')).verdicts.find((v) => v.verdict === 'conflict').decisionId;

@@ -12,7 +12,7 @@ import { scopeContext, scopeLabel } from '../engine/scope.js';
 import { adf, normaliseRef } from '../engine/adf.js';
 import { addDays } from '../engine/dates.js';
 import { hasTime } from './memo.js';
-import { buildBrief, isAgentHandoff } from './brief.js';
+import { buildBrief, buildReview, isAgentHandoff } from './brief.js';
 import { evidenceDoc, evidenceTotals } from './evidence.js';
 import { withTenetBlock } from '../engine/adf.js';
 
@@ -526,6 +526,55 @@ export async function ensureBrief(key, { ev = null, force = false } = {}) {
   await store.setBriefState(key, { signature: brief.signature, at: new Date().toISOString(), commentId });
   await store.logActivity({ type: 'brief', title: `Brief posted on ${key} for an agent handoff (${brief.counts.conflicts} conflicts, ${brief.counts.checks} checks)` });
   return { posted: true, counts: brief.counts };
+}
+
+/** Tenet's own account (the app user): people can assign work items to it or @mention it. */
+export async function appAccountId() {
+  const cached = await store.getMeta('appAccountId');
+  if (cached) return cached;
+  const me = await jira.myself('app');
+  if (me?.accountId) await store.setMeta('appAccountId', me.accountId);
+  return me?.accountId || null;
+}
+
+/**
+ * Someone assigned a work item to Tenet, or @mentioned Tenet in a comment. Tenet checks it now,
+ * hands an assigned work item back (to whoever had it before, else to the person who assigned it),
+ * and replies with the verdict and a receipt. The receipt is also logged on the work item for the
+ * panel and the evidence pack. Rules only: no AI, no Forge LLM.
+ */
+export async function reviewOnRequest(key, { via = 'assignment', requestedBy = null, previousAssignee = null } = {}) {
+  const ev = await evaluateIssue(key);
+  const decisions = await store.listDecisions();
+  const byId = new Map(decisions.map((d) => [d.id, d]));
+  let handBack = 'none';
+  let handedBackTo = null;
+  if (via === 'assignment') {
+    handBack = 'failed';
+    const self = await appAccountId();
+    const targets = [...new Set([previousAssignee, requestedBy].filter((a) => a && a !== self)), null];
+    for (const target of targets) {
+      try {
+        await jira.assign(key, target, 'app');
+        handedBackTo = target;
+        handBack = target ? 'returned' : 'unassigned';
+        break;
+      } catch (e) {
+        console.log(`hand back ${key} to ${target || 'nobody'}: ${e.message}`);
+      }
+    }
+  }
+  const review = buildReview(ev, byId, { via, requestedBy, handBack, handedBackTo });
+  await jira.addComment(key, review.comment, 'app');
+  await recordReceipt(key, {
+    tool: via === 'mention' ? 'mention' : 'assignment',
+    via: 'Jira',
+    agent: 'Tenet',
+    counts: { conflict: review.counts.conflicts, check: review.counts.checks },
+    conflictIds: review.conflictIds,
+  });
+  await store.logActivity({ type: 'review', title: `${key} ${via === 'mention' ? '@mentioned Tenet' : 'assigned to Tenet'}: ${review.outcome}` });
+  return { outcome: review.outcome, counts: review.counts, handBack, handedBackTo };
 }
 
 /** Keep an existing description brief in step with the verdicts (no new comment). */
