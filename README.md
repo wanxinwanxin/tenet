@@ -32,6 +32,7 @@ works where the work is: on the ticket, at the moment a human or an agent picks 
 | **JQL** | `tenetConflicts > 0`, `tenetDecision = "DEC-3"`: every work item at risk, or everything one decision affects. |
 | **Tenet page** (Jira → Apps) | KPIs and the upcoming change freeze, a searchable decision register with supersession history and editable guardrails, an *At risk* list, agent setup and settings. |
 | **Rovo** | The *Tenet* agent: "What did we decide about EU data?", "Check this work item", "Record the decision we just made". Its tools are also a reusable `rovo:skill` (`decision-check`) other agents can use. |
+| **Assign it to Tenet** | Tenet is a teammate you can hand work to: assign a work item to **Tenet** (its own app account is an assignable user) or write `@Tenet` in a comment. It checks the work item with its rules (no AI), replies with the verdict and a **receipt** (when, against how many decisions, who asked), logs the receipt on the work item and in the evidence pack, and hands an assigned work item back to whoever had it before (else to the person who assigned it). No hosting, no remote agent: it is a Jira event handled on Forge. |
 | **Work handed to an agent** | Assign a work item to an agent account (or label it `agent-ready`) and Tenet writes the decisions that apply into a *Tenet · rules for this work item* block at the top of the description and posts a brief, so any agent (Rovo Dev, Copilot, a remote agent) reads them even without MCP. Every agent check through Tenet's tools is logged on the work item as an **agent receipt** ("Claude Code · plan v1: 1 conflict → plan v2: passed"). |
 | **Change-control evidence** | *Generate change-control evidence* (Tenet page → Evidence, or the `generate-evidence` tool from Rovo/MCP) writes a dated Confluence page for a project and period: each checked work item, the decisions it touched, conflicts found, acknowledgements and exceptions with their reasons (who and when), review-gate blocks, status changes and agent checks. Tenet collects evidence for change-control reviews; it does not make anyone compliant. |
 | **Review gate** | The `Tenet: no open conflicts` workflow validator (a Jira admin adds it to the *In Review* / *Done* transitions: a workflow edit) blocks the move while a conflict is open and records each block for the evidence pack. People acknowledge a conflict in the panel (log an exception with a reason, or mark it not relevant), which leaves an audit comment on the work item. If Tenet itself fails, the gate lets the move through rather than lock a team out, but marks it *not checked* on the work item, in the panel and in the evidence pack. |
@@ -182,10 +183,10 @@ the MCP tools for Claude Code. Tenet makes no Forge LLM calls.
 - Forge modules: `jira:issueContext` (with `dynamicProperties` status lozenge), `jira:globalPage`,
   `jira:entityProperty` (JQL aliases), `jira:workflowValidator` (a function that reads the Tenet issue property,
   logs each block, and marks transitions it could not check),
-  `trigger` (issue created/updated/commented), `scheduledTrigger`,
+  `trigger` (issue created/updated/commented; an assignment to Tenet's app account or an `@Tenet` comment starts a check), `scheduledTrigger`,
   `rovo:agent`, `rovo:skill`, `rovo:mcp`, 10 `action` modules, UI Kit.
 - Multi-product app: Jira required, Confluence optional (`app.compatibility`).
-- Forge KVS storage. Jira REST v3 (enhanced JQL search, issue properties, comments, projects, permission checks),
+- Forge KVS storage. Jira REST v3 (enhanced JQL search, issue properties, comments, assignee, projects, permission checks),
   Confluence REST v2 (spaces, pages with ADF bodies) and CQL search. Forge bridge `rovo.open` to open the agent from the UI.
 
 ## Development
