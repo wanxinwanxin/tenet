@@ -264,3 +264,48 @@ test('no dead ends: nearest decisions and alias suggestions', () => {
   const words = suggestAlias(item, ds[0]);
   assert.ok(words.includes('Firebase'), words.join(','));
 });
+
+// The 15 decision/ticket pairs a mock judge tried, reworded the way people write tickets.
+
+test('reworded tickets: the mock judge probe', () => {
+  const cases = [
+    ['Never log cardholder data (PAN, CVV, or full card payloads).', 'Print the PAN to stdout when auth fails', 'conflict'],
+    ['Never log cardholder data (PAN, CVV, or full card payloads).', 'Add debug logging of the credit card number when auth fails', 'conflict'],
+    ['Never log cardholder data (PAN, CVV, or full card payloads).', 'Write the cardholder name and card number to Splunk for fraud analysis', 'conflict'],
+    ['Never log cardholder data (PAN, CVV, or full card payloads).', 'Make sure we never log card numbers in the gateway', 'aligned'],
+    ['Customer PII must not leave the EU region.', 'Replicate the customers table to us-east-1 for analytics', 'conflict'],
+    ['We will not add new Redis clusters.', 'Spin up an ElastiCache cluster for session storage', 'conflict'],
+    ['We agreed to stop using jQuery in new frontend code.', 'Build the new settings modal with jQuery', 'conflict'],
+    ['No production deploys on Fridays.', 'Deploy payments-api v2 to production on Friday', 'conflict'],
+    ['Passwords must be hashed with Argon2.', 'Store user passwords hashed with bcrypt', 'conflict'],
+    ['All database migrations require DBA review.', 'Add a column to the orders table', 'check'],
+    ['Use Stripe for all card payments; do not integrate other gateways.', 'Integrate Adyen for EU card payments', 'conflict'],
+    ['Production changes to settlement need CAB approval.', 'Change the settlement batch time in prod', 'check'],
+    ['Settlement files are only sent over SFTP.', 'Email the settlement file to the acquirer', 'conflict'],
+    ['Do not store CVV after authorisation.', 'Persist the CVV in the merchant table for retries', 'conflict'],
+    ['We decided to move off AWS Lambda for latency-sensitive paths.', 'Add a new Lambda function for the authorisation path', 'conflict'],
+  ];
+  for (const [d, w, want] of cases) {
+    const r = tryOwn({ decisions: d, work: w });
+    assert.equal(r.verdicts.find((v) => v.decisionId === 'T-1')?.verdict || 'none', want, w);
+  }
+});
+
+test('residency: regions, cities and jurisdictions; the allowed region and moving back are fine', () => {
+  const ds = [D('R-1', 'EU cardholder data stays in eu-west-1; do not replicate it to other regions.'), D('R-2', 'Data for cards issued under the UK EMI licence stays in AWS eu-west-2 (London).')];
+  const v = (summary) => evaluate({ summary }, ds, { today: '2027-02-01' }).verdicts.filter((x) => x.verdict === 'conflict').map((x) => x.decisionId);
+  assert.deepEqual(v('Copy EU card transactions to the warehouse in Frankfurt'), ['R-1']);
+  assert.deepEqual(v('Set up a DR replica of the UK card database in eu-central-1'), ['R-2']);
+  assert.deepEqual(v('Add a read replica of the EU card database in eu-west-1'), []);
+  assert.deepEqual(v('Move the EU card replica from us-east-1 back to eu-west-1'), []);
+  assert.deepEqual(v('Deploy the US marketing site to us-east-1'), []);
+});
+
+test('recurring windows: weekdays and the business day before a US bank holiday', () => {
+  const ds = [D('W-1', 'No deploys to payout services (ACH push, push-to-card, wires) on Fridays or on the business day before a US bank holiday.')];
+  const v = (summary, dueDate) => evaluate({ summary, dueDate }, ds, { today: '2027-02-01' }).verdicts.find((x) => x.decisionId === 'W-1')?.verdict || 'none';
+  assert.equal(v('Release ACH return-code handling to prod', '2027-02-05'), 'conflict'); // a Friday
+  assert.equal(v('Ship push-to-card retry change', '2027-11-24'), 'conflict'); // the day before Thanksgiving
+  assert.equal(v('Ship push-to-card retry change', '2027-11-23'), 'none');
+  assert.equal(v('Release the marketing site redesign', '2027-02-05'), 'none'); // not a payout service
+});

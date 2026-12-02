@@ -28,6 +28,9 @@ for (const b of REMOVAL_BASES) {
 
 const VERDICT_RANK = { conflict: 0, check: 1, aligned: 2, related: 3 };
 
+// Words for data at rest or in motion, for residency rules that name a jurisdiction.
+const DATA_WORDS = 'data database replica table backup event transaction record bucket dataset warehouse snapshot dump export copy log'.split(' ');
+
 // Flatten a work item into named text fields.
 function fieldsOf(item) {
   const f = [];
@@ -301,7 +304,8 @@ export function evaluate(item, decisions, opts = {}) {
     // day or saying it ships on one.
     if (g.kind === 'freeze' && g.recurring && !item.done) {
       const rc = g.recurring;
-      const scopeOk = !rc.scope?.length || rc.scope.some((alt) => alt.every((t) => allTokens.has(t)));
+      // A scope phrase counts by its head ("ACH push" → ACH work).
+      const scopeOk = !rc.scope?.length || rc.scope.some((alt) => allTokens.has(alt[0]));
       const scopeSents = item.summary ? sents.filter((x) => x.field === 'summary' || x.field === 'labels') : sents;
       const prodTerm = { label: 'production', anchors: ['production'], verbs: [], context: [], any: true };
       const hits = [...findMentions(scopeSents, g.avoid?.[0] || prodTerm), ...findMentions(scopeSents, prodTerm)];
@@ -327,7 +331,9 @@ export function evaluate(item, decisions, opts = {}) {
       // The jurisdiction in the subject ("EU users") and what the data is ("identity data").
       const geoOk = !rs.subjectGeos?.length || sents.some((x) => findPlaces(x.toks).some((p) => rs.subjectGeos.includes(p.phrase)));
       const whatOk = !rs.subject?.length || rs.subject.some((alt) => alt.every((t) => allTokens.has(t)));
-      const subjectOk = geoOk && whatOk;
+      // With the jurisdiction named ("EU card transactions"), any data store or copy will do.
+      const dataOk = rs.subjectGeos?.length > 0 && DATA_WORDS.some((t) => allTokens.has(t));
+      const subjectOk = geoOk && (whatOk || dataOk);
       if (subjectOk) {
         const okGeos = new Set([...(rs.allowedGeos || []), ...(rs.regionGeos || [])]);
         for (const x of sents) {
