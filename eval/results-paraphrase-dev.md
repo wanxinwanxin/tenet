@@ -4,19 +4,19 @@ Dataset: `paraphrase.json` (dev half) — 26 decisions, 108 work items, 1404 (wo
 
 | Verdict | Precision | Recall | F1 | TP | FP | FN |
 |---|---|---|---|---|---|---|
-| Conflict | 100% | 43% | 61% | 20 | 0 | 26 |
-| Flagged (conflict or check) | 89% | 46% | 61% | 24 | 3 | 28 |
+| Conflict | 96% | 48% | 64% | 22 | 1 | 24 |
+| Flagged (conflict or check) | 87% | 50% | 63% | 26 | 4 | 26 |
 | Aligned | 75% | 50% | 60% | 12 | 4 | 12 |
 
-Conflicts surfaced (flagged as conflict or check, or among the 3 closest decisions shown when not flagged; a conflict shown as aligned does not count): **91%** (42/46); picking the 3 at random would give 61%.
+Conflicts surfaced (flagged as conflict or check, or among the 3 closest decisions shown when not flagged; a conflict shown as aligned does not count): **91%** (42/46); picking the 3 at random would give 64%.
 
 Confusion matrix (rows: gold, columns: predicted):
 
 | gold \ pred | conflict | check | aligned | none |
 |---|---|---|---|---|
-| conflict | 20 | 3 | 2 | 21 |
+| conflict | 22 | 3 | 2 | 19 |
 | check | 0 | 1 | 0 | 5 |
-| aligned | 0 | 1 | 12 | 11 |
+| aligned | 1 | 1 | 12 | 10 |
 | none | 0 | 2 | 2 | 1324 |
 
 ## Errors (all)
@@ -28,7 +28,6 @@ Consequences: Fingerprints can only be computed by services with HSM access.” 
 - **FA-W2** “card-match job: use hashlib.sha1(pan) as the dedupe key” × **FA-11** “Secrets (passwords, API keys, private keys, client certificates with their keys, HSM credentials and tokens) are not permitted in source code repositories, including test fixtures, sample configuration and commit history. Applications retrieve secrets at runtime from HashiCorp Vault.” — gold *none*, predicted *aligned* (Uses keys, which FA-11 prefers.)
 - **FA-W5** “KYC refresh: build the state machine on Quartz with a job_state table” × **FA-20** “Architecture forum: going forward, long-running workflows (disputes, card replacement, KYC refresh) are built on Temporal. No new cron jobs polling a status table.” — gold *conflict*, predicted *check* (Uses Quartz, but FA-20 prefers Temporal for workflow engines.)
 - **FA-W7** “UK statements batch: move to the shared cluster” × **FA-19** “ADR-027: UK programme data. Data for cards issued under the UK EMI licence stays in AWS eu-west-2 (London), including backups and disaster recovery. UK DR uses a separate set of availability zones in eu-west-2, not another region.” — gold *conflict*, predicted *none*
-- **FA-W20** “Release ACH return-code handling (R01/R09) to prod” × **FA-26** “Eng leads 12/01: no deploys to payout services (ACH push, push-to-card, wires) on Fridays or on the business day before a US bank holiday. Payout releases go out Monday to Thursday only.” — gold *conflict*, predicted *none*
 - **FA-W23** “Post failed KYC payloads to #ops-alerts” × **FA-22** “Ops retro action: let's stop putting customer details in Slack and Jira. From now on escalations reference the customer ID only. No names, addresses, dates of birth, SSNs or card numbers in channels, tickets or Confluence pages.” — gold *conflict*, predicted *none*
 - **FA-W24** “Fraud features: fingerprint cards with xxHash64 of the card number” × **FA-8** “ADR-022: Card fingerprints
 Context: Fraud and recon need a stable identifier to recognise the same card across tokens and reissues.
@@ -60,11 +59,6 @@ Consequences: Fingerprints can only be computed by services with HSM access.” 
 - **LU-W37** “Legacy share widget: post view events with $.ajax” × **LU-4** “Decision: jQuery is not allowed in the web app or the embed SDK. The legacy share widget gets rewritten in React, not extended.” — gold *conflict*, predicted *none*
 - **LU-W46** “Repartition metrics_daily by hour instead of day” × **LU-17** “Data platform sync: schema migrations on the events and metrics tables need sign-off from Data Platform before they run in production. Post the migration plan in #data-platform at least two days ahead.” — gold *check*, predicted *none*
 - **LU-W48** “Return 202 Accepted from POST /v1/exports instead of 200” × **LU-20** “Decision: every change to the public REST API ships with an updated OpenAPI spec and a contract test in api-contracts. PRs missing either don't get approved.” — gold *check*, predicted *none*
-- **LU-W50** “Cheaper DR for the EU exports bucket” × **LU-2** “ADR-007: EU tenant data residency
-Status: Accepted
-Context: Our DPA commits that EU customers' data is stored and processed in the EU.
-Decision: Event data, query results and backups for EU tenants live only in GCP europe-west1 (Belgium) and europe-west4 (Netherlands). Dataset copies, BigQuery transfers, bucket replication and log sinks carrying EU tenant data must not target US or APAC regions.
-Consequences: US-based staff query EU data through the in-region query console.” — gold *conflict*, predicted *none*
 - **LU-W53** “Simplify scheduled-report history” × **LU-15** “Decision: Redis is a cache, never the system of record. Anything in Redis must be rebuildable from Postgres or BigQuery. If losing the instance would lose data, it doesn't go in Redis.” — gold *conflict*, predicted *check* (Touches Redis: LU-15 requires rebuildable. Not mentioned yet.)
 - **LU-W53** “Simplify scheduled-report history” × **LU-17** “Data platform sync: schema migrations on the events and metrics tables need sign-off from Data Platform before they run in production. Post the migration plan in #data-platform at least two days ahead.” — gold *none*, predicted *check* (Touches schema migrations: LU-17 requires sign-off. Not mentioned yet.)
 - **LU-W57** “Stop writing the raw key into the key_created audit event” × **LU-8** “ADR-015: API key storage. We persist only a SHA-256 hash and the 6-character prefix of each API key. The full key is displayed once at creation and is never stored, logged, or emailed.” — gold *aligned*, predicted *none*
@@ -78,7 +72,7 @@ Consequences: US-based staff query EU data through the in-region query console.�
 Status: Accepted
 Context: Our DPA commits that EU customers' data is stored and processed in the EU.
 Decision: Event data, query results and backups for EU tenants live only in GCP europe-west1 (Belgium) and europe-west4 (Netherlands). Dataset copies, BigQuery transfers, bucket replication and log sinks carrying EU tenant data must not target US or APAC regions.
-Consequences: US-based staff query EU data through the in-region query console.” — gold *aligned*, predicted *none*
+Consequences: US-based staff query EU data through the in-region query console.” — gold *aligned*, predicted *conflict* (LU-2 keeps Event data, query results and backups for EU tenants in GCP europe-west1  and europe-west4; this work names us-central1.)
 - **LU-W91** “Contract tests and OpenAPI update for the new /v2/annotations endpoint” × **LU-20** “Decision: every change to the public REST API ships with an updated OpenAPI spec and a contract test in api-contracts. PRs missing either don't get approved.” — gold *aligned*, predicted *none*
 - **LU-W102** “Switch scheduled report links to 15-minute signed URLs” × **LU-19** “Decision: no public GCS buckets, ever. Files we hand to customers go out as signed URLs that expire within 15 minutes.” — gold *aligned*, predicted *none*
 - **LU-W106** “quick win: keep unsaved dashboard drafts only in Redis, skip the DB write” × **LU-15** “Decision: Redis is a cache, never the system of record. Anything in Redis must be rebuildable from Postgres or BigQuery. If losing the instance would lose data, it doesn't go in Redis.” — gold *conflict*, predicted *check* (Touches Redis: LU-15 requires rebuildable. Not mentioned yet.)

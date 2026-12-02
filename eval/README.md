@@ -53,7 +53,7 @@ shows it among the three closest decisions it gave no verdict on. A conflict sho
 | Paraphrase set (52 decisions, 218 tickets) | Conflict precision / recall | Surfaced (random pick of 3) |
 |---|---|---|
 | Dev half, before | 60% / 7% | 59% (29%) |
-| Dev half, after tuning on it | 100% / 43% | 91% (61%) |
+| Dev half, after tuning on it | 96% / 48% | 91% (64%) |
 | **Test half, before** | 50% / 9% | 65% (29%) |
 | **Test half, after (scored once)** | **69% / 26%** | **74%** (43%) |
 | Test half, after, with 170 other teams' decisions in the register | 31% / 26% | 72% (27%) |
@@ -63,10 +63,11 @@ rules now know the vocabulary of these domains, and unseen decisions still use p
 large mixed register is low because other teams' decisions apply literally ("no Kafka" from another team flags this
 team's Kafka ticket); scoping decisions to projects ("applies to") is the fix, and the pooled number is a worst case.
 
-The earlier sets, re-run with the final round-2 engine (commit `1c352ed`) and the strict "surfaced". Their summary
+The earlier sets, re-run with the final round-2 engine (commit `c7d0852`) and the strict "surfaced". Their summary
 numbers were watched as a regression check during tuning. When the agent-written-guardrail run dropped from 66% to
-53% recall, its errors were read and two regressions fixed (commit `1c352ed`); those two fixes came after the test
-half above was scored, and it was not re-scored.
+53% recall, its errors were read and two regressions fixed (`1c352ed`); that fix and one more (`c7d0852`, residency
+and window scopes, from the dev half and new unit tests) came after the test half was scored, and it was not
+re-scored.
 
 | Set | Conflict precision / recall | Surfaced (random pick of 3) |
 |---|---|---|
