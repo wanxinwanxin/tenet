@@ -145,6 +145,61 @@ function hitEvidence(sent, idx, term) {
   return { field: sent.field, snippet: snippet(sent.sentence, anchorTok.start, end), term: term.label };
 }
 
+// Words that say the work goes without something: "retries without an idempotency key", "skip the
+// CAB approval for now", "no ADR needed". Used for what a decision requires (a key, an approval),
+// never for what it rules out (that is isRemoval).
+const LACK_CUES = new Set(
+  'without no not never skip skips skipped skipping omit omits omitted omitting bypass bypasses bypassed bypassing missing lacks lacking lack sans minus disable disables disabled disabling drop drops dropped dropping remove removes removed removing ignore ignores ignored ignoring waive waives waived waiving forgo forgoing don doesn won cannot'.split(' ')
+);
+// Plain negations only: "doesn't write any data" does not touch data; "drop the visits column" does.
+const NOT_CUES = new Set('without no not never don doesn won cannot isn aren nothing'.split(' '));
+const CLAUSE_WORDS = new Set('and but then so because since while with plus'.split(' '));
+
+/**
+ * Tokens the work mentions, split by whether it says it has them or goes without them.
+ * A token counts as lacking where a lack cue comes at most 3 words before it in the same clause;
+ * `touches` leaves out only plain negations ("no schema changes"), not removals ("drop the column").
+ */
+function presence(sents) {
+  const has = new Set();
+  const lacks = new Set();
+  const touches = new Set();
+  for (const s of sents) {
+    for (let i = 0; i < s.toks.length; i++) {
+      const t = s.toks[i];
+      if (t.hint) {
+        has.add(t.token);
+        touches.add(t.token);
+        continue;
+      }
+      let lack = false;
+      let deny = false;
+      for (let j = i - 1, words = 0; j >= 0 && words < 3; j--) {
+        // Stop at a clause break between this word and the next ("no retries, but keys", "and add keys").
+        if (/[,;:()]/.test(s.sentence.slice(s.toks[j].end, s.toks[j + 1].start))) break;
+        const raw = s.sentence.slice(s.toks[j].start, s.toks[j].end).toLowerCase();
+        // The "t" of "doesn't" is not a word of its own.
+        if (/^(?:t|s|d|ll|re|ve)$/.test(raw) && /['’]$/.test(s.sentence.slice(0, s.toks[j].start))) continue;
+        words += 1;
+        if (CLAUSE_WORDS.has(raw)) break;
+        if (LACK_CUES.has(raw)) {
+          lack = true;
+          deny = NOT_CUES.has(raw);
+          break;
+        }
+      }
+      for (const k of [t.token, verbKey(t.token)]) {
+        (lack ? lacks : has).add(k);
+        if (!deny) {
+          // Mentioned, if only to remove it: still touches it.
+          touches.add(k);
+        }
+      }
+    }
+  }
+  return { has, lacks, touches };
+}
+
 // Talking about a thing is not using it: "reword changelog entries that mention jQuery".
 const NEUTRAL = /\b(?:mention(?:s|ed|ing)?|changelog|release notes|glossary|typo|spelling|wording|reword\w*|docs?|documentation|readme|runbook|wiki)\b/i;
 
@@ -266,6 +321,11 @@ export function evaluate(item, decisions, opts = {}) {
   const sents = analyse(item);
   const allTokens = new Set(sents.flatMap((s) => [...s.set]));
   const allVerbs = new Set(sents.flatMap((s) => [...s.verbs]));
+  // What the work says it has, and what it says it goes without ("without an idempotency key").
+  const said = presence(sents);
+  const affirms = (t) => said.has.has(t) || said.has.has(verbKey(t));
+  const lacksOnly = (t) => !affirms(t) && (said.lacks.has(t) || said.lacks.has(verbKey(t)));
+  const touches = (t) => said.touches.has(t) || said.touches.has(verbKey(t));
   const index = opts.index || buildIndex(decisions);
   const rel = bm25(index, contentTokens(fieldsOf(item).map((f) => f.text).join(' ')));
   const byId = new Map(decisions.map((d) => [d.id, d]));
@@ -403,10 +463,14 @@ export function evaluate(item, decisions, opts = {}) {
         } else if (term.unless?.length) {
           // Conditional: allowed only with/for something. Check whether the work says so.
           const need = Math.min(2, Math.ceil(term.unless.length / 2));
-          const have = term.unless.filter((t) => allTokens.has(t) || allVerbs.has(verbKey(t))).length;
+          const have = term.unless.filter(affirms).length;
           if (have >= need) {
             if (!verdict) verdict = 'aligned';
             base.reasons.push(`Uses ${term.label} with ${term.unlessLabel || term.unless.join(' ')}, as ${d.id} allows.`);
+          } else if (term.unless.some(lacksOnly)) {
+            // "Retries without an idempotency key": the work says it goes without what is required.
+            verdict = 'conflict';
+            base.reasons.push(`${d.id} allows ${term.label} only ${term.unlessKind === 'scope' ? 'for' : 'with'} ${term.unlessLabel || term.unless.join(' ')}; this work says it goes without.`);
           } else if (term.unlessKind === 'scope') {
             // Allowed only for something else: outside that scope it is ruled out.
             verdict = 'conflict';
@@ -454,7 +518,8 @@ export function evaluate(item, decisions, opts = {}) {
     // Preferences followed (only worth saying when the work is not in conflict).
     if (verdict !== 'conflict') {
       for (const term of g.prefer || []) {
-        const hits = findMentions(sents, term);
+        // "skip the idempotency keys", "no Postgres": naming a preferred thing to go without it is not following it.
+        const hits = findMentions(sents, term).filter((h) => !lacksOnly(h.sent.toks[h.idx].token));
         if (hits.length) {
           if (!verdict) verdict = 'aligned';
           base.reasons.push(`Uses ${term.label}, which ${d.id} prefers.`);
@@ -464,13 +529,15 @@ export function evaluate(item, decisions, opts = {}) {
     }
 
     // Requirements: the work touches the subject; does it mention compliance?
+    // Work that says it does not touch the subject ("doesn't write any data") is not in scope.
     const whenHit =
       g.requires &&
-      (g.requires.when.every((t) => allTokens.has(t) || allVerbs.has(verbKey(t))) ||
-        (g.requires.whenAlts || []).some((alt) => alt.every((t) => allTokens.has(t)))) &&
-      (!g.requires.whenAlso?.length || g.requires.whenAlso.some((t) => allTokens.has(t) || allVerbs.has(verbKey(t))));
+      (g.requires.when.every(touches) || (g.requires.whenAlts || []).some((alt) => alt.every(touches))) &&
+      (!g.requires.whenAlso?.length || g.requires.whenAlso.some(touches));
     if (whenHit) {
-      const satisfied = g.requires.must.some((t) => allTokens.has(t));
+      const satisfied = g.requires.must.some(affirms);
+      // "Push the settlement fix without CAB approval": says it goes without what is required.
+      const skipped = !satisfied && g.requires.must.some(lacksOnly);
       const whenTerm = { label: g.requires.when.join(' '), anchors: g.requires.when, alts: g.requires.whenAlts || [], verbs: [], context: [] };
       const hit = findMentions(sents, whenTerm)[0];
       // A different member of the required thing's family ("hashed with bcrypt" when Argon2 is required).
@@ -478,6 +545,9 @@ export function evaluate(item, decisions, opts = {}) {
       if (satisfied) {
         if (!verdict) verdict = 'aligned';
         base.reasons.push(`Covers ${d.id}'s requirement: ${g.requires.label}.`);
+      } else if (skipped) {
+        verdict = 'conflict';
+        base.reasons.push(`Touches ${g.requires.whenLabel || g.requires.when.join(' ')} and says it goes without ${g.requires.mustLabel || g.requires.must.join(', ')}, which ${d.id} requires.`);
       } else if (rival) {
         verdict = 'conflict';
         base.reasons.push(`Uses ${rival.member}, but ${d.id} requires ${g.requires.mustLabel || g.requires.must.join(' ')} (${rival.family}).`);

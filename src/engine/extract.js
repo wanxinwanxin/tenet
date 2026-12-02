@@ -213,6 +213,9 @@ const ONLY_WHEN = /\b(?:we\s+)?(?:will\s+|can\s+|may\s+)?only\s+(\w+)\s+(.+?)\s+
 // "GraphQL is allowed for the internal mobile BFF only"
 const X_ONLY_FOR =
   /^(.+?)\s+(?:is|are)\s+(?:only\s+)?(?:allowed|permitted|ok|okay|acceptable|approved|fine)\s+(?:only\s+)?(?:for|in|on|within|inside|where|when|if)\s+(.+?)(?:\s+only)?$/i;
+// "Webhook deliveries are allowed only with an HMAC signature": a condition to meet, not a scope.
+const X_ONLY_WITH =
+  /^(.+?)\s+(?:is|are)\s+(?:only\s+)?(?:allowed|permitted|ok|okay|acceptable|approved|fine)\s+(?:only\s+)?(?:with|after|once|behind|via)\s+(.+?)(?:\s+only)?$/i;
 const ONLY_X_FOR = /^only\s+(?:use\s+)?(.+?)\s+(?:for|in|on|within)\s+(.+)$/i;
 // "Settlement files are only sent over SFTP", "Card data may only be transferred via the vault API".
 const ONLY_VIA =
@@ -221,8 +224,8 @@ const ONLY_VIA =
 const PREFER_PATTERNS = [
   // use Y instead of / rather than / not X
   { re: /\b(?:use|choose|pick|adopt|go\s+with)\s+(.+?)\s+(?:instead\s+of|rather\s+than|in\s+place\s+of|over|not)\s+(.+)/i, prefer: 1, avoid: 2 },
-  // prefer Y over / to X
-  { re: /\bprefer\s+(.+?)\s+(?:over|to|instead\s+of|rather\s+than)\s+(.+)/i, prefer: 1, avoid: 2 },
+  // prefer Y over / to X (not "prefer keys on every POST to the ledger service": see DESTINATION_TO)
+  { re: /\bprefer\s+(.+?)\s+(over|to|instead\s+of|rather\s+than)\s+(.+)/i, prefer: 1, avoid: 3, sep: 2 },
   // replace X with Y
   { re: /\breplace\s+(.+?)\s+with\s+(.+)/i, prefer: 2, avoid: 1 },
   // migrate / move / switch from X to Y
@@ -232,8 +235,19 @@ const PREFER_PATTERNS = [
   // "Kafka over RabbitMQ for event streaming" (short noun phrases only)
   { re: /^((?:\S+\s+){0,2}\S+)\s+over\s+((?:\S+\s+){0,3}\S+?)(?:\s+for\s+.+)?$/i, prefer: 1, avoid: 2 },
   // "Store secrets in Vault, not in environment variables"
-  { re: /^\w+\s+.+?\s+(?:in|on|with|via|through|using)\s+(.+?),?\s+not\s+(?:in|on|with|via|through|using)?\s*(.+)$/i, prefer: 1, avoid: 2 },
+  // (a contrast "not", not "… with their keys) are not permitted in …")
+  { re: /^\w+\s+.+?\s+(?:in|on|with|via|through|using)\s+(.+?)(?<!\b(?:is|are|was|were|be|been|do|does|did|must|should|can|could|will|would|may|might|shall|has|have|had)),?\s+not\s+(?:in|on|with|via|through|using)?\s*(.+)$/i, prefer: 1, avoid: 2 },
 ];
+// "prefer idempotency keys on every POST to the ledger service": the "to" names where requests
+// go, so the ledger service is the scope of the preference, not a thing preferred against.
+const DESTINATION_TO =
+  /\b(?:post|put|patch|get|delete|calls?|requests?|writes?|traffic|access|connections?|sends?|sent|uploads?|publish\w*|deliver\w*|push\w*|rout\w*|forward\w*|redirect\w*|migrat\w*|mov\w*|ship\w*|deploy\w*|retr\w*|go(?:es)?)$|\b(?:on|in|at|across|within|for)\s+(?:every|each|all|any)\b/i;
+// "We prefer Postgres", "We prefer to use Postgres" (not "prefer not to …").
+const PREFER_PLAIN = /\bprefer(?:s|red)?\s+(?!not\b|to\s+not\b|that\b|if\b|when\b)(?:to\s+(?:use|adopt|run|keep|stick\s+with|go\s+with|stay\s+on)\s+)?(.+)/i;
+// A preference's scope ("idempotency keys on every POST", "Kafka in all new services") is not part
+// of the thing preferred.
+const PREFER_SCOPE = /\s+(?:on|in|at|across|within|for)\s+(?:every|each|all|any)\b.*$/i;
+
 const STANDARDIZE =
   /\b(?:standardi[sz]e[sd]?\s+on|(?:we\s+)?(?:will\s+)?(?:use|adopt|keep|stick\s+with|stay\s+on)|(?:chose|chosen|choose|picked|selected|settled\s+on|decided\s+on|went\s+with)|default\s+to|go\s+with|continue\s+(?:to\s+use|using)|(?:lives?|belongs?|go|goes|stays?|remains?)\s+(?:in|on|with)?|(?:is|are)\s+(?:kept|stored|managed|hosted|built|run)\s+(?:in|on|with))\s+(.+)/i;
 
@@ -401,7 +415,7 @@ export function deriveGuard(statement, opts = {}) {
   // Preferred things must be named in full ("platform flag service", not just "flag").
   const addPrefer = (raw) => {
     // "Postgres for every datastore and cache in the CDE": the qualifier is not a second preference.
-    const body = String(raw || '').replace(PHRASE_STOP, '');
+    const body = String(raw || '').replace(PHRASE_STOP, '').replace(PREFER_SCOPE, '');
     for (const item of splitList(body)) {
       const toks = contentTokens(item).filter((t) => !/^[0-9.]+$/.test(t));
       if (toks.length) prefer.push({ label: item, anchors: uniq(toks), verbs: [], context: [] });
@@ -519,6 +533,10 @@ export function deriveGuard(statement, opts = {}) {
     let matched = false;
     for (const p of PREFER_PATTERNS) {
       const m = p.re.exec(clause);
+      if (m && p.sep && /^to$/i.test(m[p.sep]) && DESTINATION_TO.test(m[p.prefer])) continue;
+      // A side that cuts a parenthesis in half ("…their keys, HSM credentials and tokens)") is a misreading.
+      const unbalanced = (x) => (String(x || '').match(/\(/g) || []).length !== (String(x || '').match(/\)/g) || []).length;
+      if (m && (unbalanced(m[p.prefer]) || unbalanced(m[p.avoid]))) continue;
       if (m) {
         addPrefer(m[p.prefer]);
         addAvoid(m[p.avoid]);
@@ -528,6 +546,12 @@ export function deriveGuard(statement, opts = {}) {
     }
     if (matched) continue;
 
+    const pl = PREFER_PLAIN.exec(clause);
+    if (pl) {
+      addPrefer(pl[1]);
+      continue;
+    }
+
     const decl = STANDARD_DECL.exec(clause);
     if (decl) {
       addPrefer(decl[1].split(',')[0]);
@@ -536,6 +560,11 @@ export function deriveGuard(statement, opts = {}) {
     }
 
     if (kind !== 'freeze') {
+      const onlyWith = X_ONLY_WITH.exec(clause);
+      if (onlyWith) {
+        addAvoid(onlyWith[1].split(',')[0], null, [], onlyWith[2], 'process');
+        continue;
+      }
       const only = X_ONLY_FOR.exec(clause) || ONLY_X_FOR.exec(clause);
       if (only) {
         // Allowed only in a scope: using it outside that scope is a conflict.

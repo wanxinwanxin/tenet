@@ -405,3 +405,50 @@ test('scope: "Applies to:" on a decision item or on the page; space links typed 
   assert.equal(b.statement, 'Use Postgres.');
   assert.deepEqual(parseSpaceLinks('paydec=PAY; DATA = DP, DW\nbad'), { PAYDEC: ['PAY'], DATA: ['DP', 'DW'] });
 });
+
+// ---------- Opposite verdicts (never "aligned" when the work goes without what is required) ----------
+
+const verdictOn = (statement, summary, description = '') => {
+  const d = { id: 'D-1', statement, status: 'active', guard: deriveGuard(statement, { refDate: '2026-12-02' }) };
+  const v = evaluate({ summary, description }, [d], { today: '2026-12-02', relatedLimit: 0 }).verdicts.find((x) => x.verdict !== 'related');
+  return v?.verdict || 'none';
+};
+
+test('opposite verdicts: going without a required element is a conflict, never aligned', () => {
+  const keys = 'We prefer idempotency keys on every POST to the ledger service; retries without a key are not allowed.';
+  assert.equal(verdictOn(keys, 'Retries without an idempotency key'), 'conflict');
+  assert.equal(verdictOn(keys, 'Add idempotency keys to ledger retries'), 'aligned');
+  const signed = 'Webhook deliveries are allowed only with an HMAC signature.';
+  assert.equal(verdictOn(signed, 'Send webhook deliveries without the HMAC signature for the beta partners'), 'conflict');
+  assert.equal(verdictOn(signed, 'Skip the HMAC signature on webhook deliveries for now'), 'conflict');
+  assert.equal(verdictOn(signed, 'Webhook deliveries: add HMAC signature header'), 'aligned');
+  const cab = 'All settlement changes require CAB approval.';
+  assert.equal(verdictOn(cab, 'Hotfix the settlement batch job without CAB approval'), 'conflict');
+  assert.equal(verdictOn(cab, 'Settlement batch job change', 'CAB approval attached.'), 'aligned');
+  assert.equal(verdictOn(cab, 'Settlement batch job change'), 'check');
+});
+
+test('opposite verdicts: work that says it does not touch a requirement\'s subject is out of its scope', () => {
+  const offline = 'Every feature that writes data must work offline.';
+  assert.equal(verdictOn(offline, 'Route tab badge', "Purely visual. Doesn't write any data."), 'none');
+  assert.equal(verdictOn('Every schema migration must be backwards compatible.', 'Merge the serializers', 'Pure refactor; no schema changes.'), 'none');
+  // Removing something still touches it.
+  assert.equal(verdictOn('Card table changes need a second approval.', "Drop the card table's legacy column"), 'check');
+});
+
+test('a qualifier is the scope of a preference, not something ruled out', () => {
+  const g = deriveGuard('We prefer idempotency keys on every POST to the ledger service; retries without a key are not allowed.');
+  assert.deepEqual(labels(g.prefer), ['idempotency keys']);
+  assert.ok(!g.avoid.some((t) => /ledger/.test(t.label)), describeGuard(g));
+  assert.equal(verdictOn('We prefer idempotency keys on every POST to the ledger service; retries without a key are not allowed.', 'Pagination on the ledger service'), 'none');
+  // "prefer X to Y" still means X over Y.
+  const k = deriveGuard('We prefer Kafka to RabbitMQ for event streaming.');
+  assert.deepEqual(labels(k.avoid), ['RabbitMQ']);
+  assert.deepEqual(labels(k.prefer), ['Kafka']);
+  // A plain preference.
+  assert.deepEqual(labels(deriveGuard('We prefer to use Postgres for new services.').prefer), ['Postgres']);
+  // "are not permitted" is not the contrast in "Store secrets in Vault, not in environment variables".
+  const s = deriveGuard('Secrets (passwords, private keys and tokens) are not permitted in source code repositories.');
+  assert.equal(s.prefer.length, 0, describeGuard(s));
+  assert.deepEqual(labels(deriveGuard('Store secrets in Vault, not in environment variables.').avoid), ['environment variables']);
+});
