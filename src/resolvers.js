@@ -106,6 +106,17 @@ define('sync.now', async () => {
   return { confluence: c, jira: j, recheck };
 });
 
+define('packs.list', async () => {
+  const { PACKS } = await import('./lib/packs.js');
+  const out = [];
+  for (const p of PACKS) out.push({ key: p.key, title: p.title, intro: p.intro, count: p.items.length, installed: (await store.getMeta(`pack:${p.key}`)) || null });
+  return out;
+});
+define('packs.install', async ({ key, spaceKey }, ctx) => {
+  await requireAdmin();
+  return service.installPack(key, { spaceKey: spaceKey || null, accountId: ctx.accountId });
+});
+
 define('seed.status', async () => seed.status());
 define('seed.decisions', async () => {
   await requireAdmin();

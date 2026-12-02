@@ -166,6 +166,69 @@ function SampleLoader({ onDone }) {
   );
 }
 
+// Starter guardrails for regulated payments teams, installed as ordinary decisions to adapt.
+function StarterPacks({ onDone }) {
+  const [packs, setPacks] = useState(null);
+  const [spaceKey, setSpaceKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const load = () => call('packs.list').then(setPacks).catch(() => setPacks([]));
+  useEffect(() => {
+    load();
+  }, []);
+  if (!packs?.length) return null;
+  const install = async (key) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await call('packs.install', { key, spaceKey: spaceKey.trim() || null });
+      setMsg({ ok: true, text: `Added ${r.decisions} starter guardrails${r.page ? ' on a Confluence page' : ''}. Review them on the Decisions tab and assign owners.`, url: r.page?.url });
+      load();
+      onDone();
+    } catch (e) {
+      setMsg({ ok: false, text: e.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Stack space="space.100">
+      <Heading size="small">Starter guardrails</Heading>
+      {packs.map((p) => (
+        <Box key={p.key} xcss={tileStyle}>
+          <Stack space="space.075">
+            <Row>
+              <Text weight="bold">{p.title}</Text>
+              <Lozenge>{`${p.count} decisions`}</Lozenge>
+              {p.installed ? <Lozenge appearance="success">Added</Lozenge> : null}
+            </Row>
+            <Text size="small">{p.intro}</Text>
+            <Inline space="space.100" alignBlock="end">
+              <Stack space="space.050">
+                <Label labelFor={`pack-space-${p.key}`}>Confluence space key (optional)</Label>
+                <Textfield id={`pack-space-${p.key}`} value={spaceKey} placeholder="the sample space" onChange={(e) => setSpaceKey(e.target.value)} />
+              </Stack>
+              <Button isDisabled={busy} onClick={() => install(p.key)}>
+                {busy ? 'Adding…' : p.installed ? 'Add again (keeps your edits)' : 'Add to this site'}
+              </Button>
+            </Inline>
+          </Stack>
+        </Box>
+      ))}
+      {msg ? (
+        <SectionMessage appearance={msg.ok ? 'success' : 'error'}>
+          <Text>{msg.text}</Text>
+          {msg.url ? (
+            <Link href={msg.url} openNewTab>
+              Open the page
+            </Link>
+          ) : null}
+        </SectionMessage>
+      ) : null}
+    </Stack>
+  );
+}
+
 function Overview({ ov, reload, info, goTo }) {
   const [syncing, setSyncing] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -231,6 +294,7 @@ function Overview({ ov, reload, info, goTo }) {
         </SectionMessage>
       ) : null}
       {seeded && ov.isAdmin ? <SampleLoader onDone={reload} /> : null}
+      {ov.isAdmin ? <StarterPacks onDone={reload} /> : null}
       <Stack space="space.100">
         <Heading size="small">Recent activity</Heading>
         {ov.activity?.length ? (

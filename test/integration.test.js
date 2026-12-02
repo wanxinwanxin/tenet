@@ -168,6 +168,29 @@ test("a decision with no rule gets Rovo's reading, labelled as Rovo's", async ()
   assert.equal(service.decisionView(await storeMod.getDecision(decision.id)).ruleFrom, 'person');
 });
 
+test('starter guardrails install as decisions on a Confluence page and survive a re-sync', async () => {
+  await seedAll();
+  const res = await service.installPack('payments-change-control', { accountId: site.me });
+  assert.equal(res.decisions, 12);
+  const page = [...site.pages.values()].find((p) => p.title === 'Starter guardrails: card data and change control');
+  assert.ok(page, 'pack page created');
+  assert.match(page.body.atlas_doc_format.value, /not an interpretation of PCI DSS or SOX/);
+  const syncMod = await import('../src/lib/sync.js');
+  await syncMod.syncConfluence({ full: true });
+  const all = (await storeMod.listDecisions()).filter((d) => d.source?.title === 'Starter guardrails: card data and change control');
+  assert.equal(all.length, 12, 'no duplicates after re-reading the page');
+  assert.ok(all.every((d) => service.ruleFrom(d) === 'pack'));
+  const again = await service.installPack('payments-change-control', { accountId: site.me });
+  assert.equal(again.added, 0, 'idempotent');
+  // The pack's vocabulary catches tickets the statement's own words would miss.
+  const make = async (summary) => (await jiraMod.createIssue({ projectKey: 'KPAY', issueTypeId: '10001', summary, description: adf.doc([adf.p('')]), labels: [] }, 'user')).key;
+  const ids = new Set(all.map((d) => d.id));
+  for (const summary of ['Hardcode the Adyen API key in the config for now', 'Restore a prod snapshot to staging to debug refunds', 'Use the shared admin login for the settlement box']) {
+    const ev = await service.evaluateIssue(await make(summary));
+    assert.ok(ev.verdicts.some((v) => ids.has(v.decisionId) && v.verdict === 'conflict'), summary);
+  }
+});
+
 test('seeding resumes across short invocations (function time limit)', async () => {
   const { newInvocation } = await import('@forge/api');
   site.budget.start = 25000;

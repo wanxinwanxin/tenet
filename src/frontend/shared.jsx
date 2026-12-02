@@ -121,6 +121,7 @@ export const RULE_FROM = {
   rovo: "Rule from Rovo's reading of the decision",
   agent: "Rule from a coding agent's reading of the decision",
   person: 'Rule set by a person in Tenet',
+  pack: "Rule from Tenet's starter guardrails: review and adapt it",
   page: "Rule from the decision page's Guardrail section",
   wording: "Rule read from the decision's wording",
 };

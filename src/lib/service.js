@@ -33,6 +33,7 @@ export function ruleFrom(d) {
   if (!describeGuard(d?.guard)) return null;
   const by = d.manualGuard?.by?.via;
   if (by === 'Rovo' || by === 'MCP') return by === 'Rovo' ? 'rovo' : 'agent';
+  if (by === 'Tenet starter pack') return 'pack';
   if (d.manualGuard && (d.manualGuard.avoid?.length || d.manualGuard.prefer?.length || d.manualGuard.requires)) return 'person';
   if (d.sourceGuard) return 'page';
   return 'wording';
@@ -739,4 +740,75 @@ export async function noteNotChecked(key, { toName, reason }) {
 export async function statusName(id) {
   if (!id) return null;
   return jira.statusName(id);
+}
+
+// ---------- Starter guardrails ----------------------------------------------------------------
+
+/** The page body for a starter pack: one ◇ decision per guardrail, with why and the rule. */
+function packDoc(pack) {
+  const content = [adf.panel('note', [adf.p(pack.intro)])];
+  for (const it of pack.items) {
+    const rule = [
+      it.avoid?.length ? `Rules out: ${it.avoid.join(', ')}` : null,
+      it.prefer?.length ? `Prefers: ${it.prefer.join(', ')}` : null,
+      it.requires ? `Requires: ${it.requires.must} (when: ${it.requires.when})` : null,
+    ].filter(Boolean);
+    content.push(adf.decisions([it.statement], `tenet-pack-${it.key}`));
+    content.push(adf.p(`Why: ${it.why}`));
+    if (rule.length) content.push(adf.p(`Tenet rule: ${rule.join(' · ')}`));
+  }
+  return adf.doc(content);
+}
+
+/**
+ * Install a starter pack as ordinary team decisions: a Confluence page with one ◇ decision per
+ * guardrail (when Confluence is available), each with its rule. Re-installing updates nothing a
+ * person has already edited. Owners or admins can then edit or retire each decision.
+ */
+export async function installPack(packKey, { spaceKey = null, accountId = null, as = 'user' } = {}) {
+  const { packByKey } = await import('./packs.js');
+  const pack = packByKey(packKey);
+  if (!pack) throw new Error(`No starter pack ${packKey}.`);
+  const settings = await store.getSettings();
+  const decidedAt = today();
+  let page = null;
+  let base = '';
+  if (await confluence.isAvailable()) {
+    let spaceId = null;
+    if (spaceKey) spaceId = (await confluence.findSpaceByKey(spaceKey))?.id || null;
+    if (!spaceId && settings.sample?.spaceId) spaceId = settings.sample.spaceId;
+    if (!spaceId && settings.evidenceSpaceId) spaceId = settings.evidenceSpaceId;
+    if (!spaceId) throw new Error('Choose a Confluence space for the starter guardrails (space key).');
+    page = await confluence.findPageByTitle(spaceId, pack.title, as).catch(() => null);
+    if (!page) {
+      page = await confluence.createPage({ spaceId, title: pack.title, adfDoc: packDoc(pack) }, as);
+      await confluence.addLabels(page.id, ['decision', 'tenet', 'starter-guardrails'], as).catch(() => null);
+    }
+    base = await confluence.wikiBase();
+  }
+  const raws = pack.items.map((it) => {
+    const localId = `tenet-pack-${it.key}-1`; // adf.decisions numbers items from 1
+    const source = page
+      ? { type: 'confluence', kind: 'decision-item', pageId: String(page.id), title: pack.title, url: `${base}${page._links?.webui || ''}`, localId, via: 'Tenet starter pack' }
+      : { type: 'tenet', kind: 'starter-pack', title: pack.title, via: 'Tenet starter pack' };
+    return {
+      sourceKey: page ? `confluence:${page.id}:${localId}` : `tenet:pack:${pack.key}:${it.key}`,
+      statement: it.statement,
+      title: null,
+      rationale: it.why,
+      status: 'active',
+      ownerAccountId: null,
+      ownerLabel: 'Starter guardrail: assign an owner',
+      decidedAt,
+      supersedesRefs: [],
+      source,
+      // Kept as "manual" so re-reading the page never drops the rule; marked as the pack's.
+      manualGuard: { avoid: it.avoid || [], prefer: it.prefer || [], requires: it.requires || null, by: { via: 'Tenet starter pack', accountId, at: new Date().toISOString() } },
+      manual: { rationale: it.why },
+    };
+  });
+  const touched = await sync.upsertRaw(raws);
+  await store.setMeta(`pack:${pack.key}`, { installedAt: new Date().toISOString(), by: accountId, pageId: page?.id || null });
+  await store.logActivity({ type: 'pack', title: pack.title, via: 'Tenet', by: accountId });
+  return { pack: pack.key, title: pack.title, decisions: raws.length, added: touched.length, page: page ? { id: String(page.id), url: `${base}${page._links?.webui || ''}` } : null };
 }
