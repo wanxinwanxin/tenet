@@ -650,11 +650,13 @@ function AtRisk({ siteUrl }) {
 
 const plus = (days) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 const EXAMPLES = [
-  { label: 'Standard vs alternative', decisions: 'We standardise on Postgres for all new services.', work: 'Store driver location history in MongoDB\nThe tracking team wants a schemaless store for GPS pings.' },
-  { label: 'Data handling', decisions: 'Never log patient names or dates of birth.', work: 'Log the patient name on failed appointment bookings\nSupport needs to find the booking quickly.' },
-  { label: 'Requirement', decisions: 'All new public endpoints must use OAuth 2.1 with PKCE.', work: 'Add a public endpoint for shipment tracking\nCarriers poll it every minute.' },
-  { label: 'Change freeze', decisions: `Change freeze from ${plus(5)} to ${plus(19)}: no production deploys.`, work: 'Release the new driver app build', dueDate: plus(10) },
-  { label: 'Moving away', decisions: 'We will not add new Redis clusters; use Postgres advisory locks.', work: 'Move session locks off Redis to Postgres advisory locks' },
+  { label: 'Card data', decisions: 'Never log cardholder data (card numbers, CVV or full card payloads).', work: 'Log the full card payload when the gateway times out\nSupport needs it to debug declines.' },
+  { label: 'Standard vs alternative', decisions: 'We standardise on Kafka for payment events.', work: 'Publish refund events to SQS\nThe refunds worker already polls SQS.' },
+  { label: 'Requirement', decisions: 'Production changes to settlement services need CAB approval.', work: 'Hotfix the settlement service in production\nPayouts are stuck since the 02:00 batch.' },
+  { label: 'Going without', decisions: 'Production changes to settlement services need CAB approval.', work: 'Hotfix the settlement service in production without CAB approval\nPayouts are stuck since the 02:00 batch.' },
+  { label: 'Change freeze', decisions: `Change freeze from ${plus(5)} to ${plus(19)}: no production deploys.`, work: 'Release the new checkout page', dueDate: plus(10) },
+  { label: 'Moving away', decisions: 'We will not add new Redis clusters; use Postgres advisory locks.', work: 'Move payout locks off Redis to Postgres advisory locks' },
+  { label: 'Another industry: health data', decisions: 'Never log patient names or dates of birth.', work: 'Log the patient name on failed appointment bookings\nSupport needs to find the booking quickly.' },
 ];
 
 function TryOwn() {
