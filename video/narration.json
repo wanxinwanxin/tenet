@@ -78,14 +78,14 @@
       "id": "s07-agent",
       "kind": "terminal",
       "title": "A coding agent stops and asks",
-      "shot": "Claude Code: 'Implement KPAY-14'. Tool call tenet get-work-brief KPAY-14: conflict with ADR-007, Postgres is the only datastore in the CDE. Claude stops and asks.",
+      "shot": "Claude Code: 'Implement KPAY-14'. Tool call tenet get-work-brief KPAY-14: conflict with the decision to standardise on Postgres for every datastore and cache in the CDE. Claude stops and asks.",
       "clip": "raw/s07-agent.mp4",
       "transcript": "transcripts/kpay14.json",
       "min": 22,
       "lines": [
         { "text": "Coding agents get the same rules over MCP, through Atlassian's MCP server.", "say": "Coding agents get the same rules over M C P, through Atlassian's M C P server." },
         { "text": "Before writing code, Claude Code asks Tenet for the brief on KPAY-14.", "say": "Before writing code, Claude Code asks Tenet for the brief on K-pay fourteen." },
-        { "text": "A MongoDB cache conflicts with a PCI decision: Postgres is the only datastore in the cardholder data environment.", "say": "A Mongo D B cache conflicts with a P C I decision: Postgres is the only datastore in the cardholder data environment." },
+        { "text": "A MongoDB cache conflicts with a PCI decision: Postgres for every datastore and cache in the cardholder data environment.", "say": "A Mongo D B cache conflicts with a P C I decision: Postgres for every datastore and cache in the cardholder data environment." },
         { "text": "So it stops and asks a person." }
       ]
     },

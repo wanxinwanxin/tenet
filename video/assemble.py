@@ -8,7 +8,8 @@ Inputs:
   video/build/cards/          cards, placeholder slates, caption overlays (node video/render-cards.mjs)
   video/raw/<scene>.mp4       recorded clips (browser scenes after the login; the terminal scene)
 
-A scene whose clip is missing is shown as its labelled placeholder slate, and the result goes to
+A scene whose clip is missing is shown as a labelled sample render (video/build/<scene>.sample.mp4, e.g. the
+terminal scene from the sample transcript) or else its placeholder slate, and the result goes to
 video/build/rough-cut.mp4. With every clip present the result is video/demo.mp4; --final refuses placeholders.
 Also writes video/build/timeline.json: each scene's length and when each line is spoken, so recordings can be
 paced to the narration. A line may set "at" (seconds into its scene) to sync with the action on screen.
@@ -62,9 +63,13 @@ def plan(scenes, durations, ff):
         speech_end = max(l["start"] + l["seconds"] for l in lines)
         dur = max(float(sc.get("min", 0)), speech_end + TAIL)
         clip = VIDEO / sc["clip"] if sc.get("clip") else None
+        sample = BUILD / f"{sc['id']}.sample.mp4"
         if clip and clip.exists():
             source, base = "clip", clip
             dur = max(dur, media_seconds(ff, clip))
+        elif sample.exists():
+            source, base = "SAMPLE", sample
+            dur = max(dur, media_seconds(ff, sample))
         elif sc["kind"] == "card":
             source, base = "card", BUILD / "cards" / f"{sc['card']}.png"
         else:
@@ -77,7 +82,7 @@ def plan(scenes, durations, ff):
 
 def segment(ff, s, path):
     dur = s["seconds"]
-    still = s["source"] != "clip"
+    still = s["source"] not in ("clip", "SAMPLE")
     args = [ff, "-hide_banner", "-loglevel", "error", "-y"]
     args += (["-loop", "1", "-framerate", str(FPS), "-t", f"{dur}", "-i", str(s["base"])] if still else ["-i", str(s["base"])])
     for l in s["lines"]:
@@ -113,7 +118,7 @@ def main():
     scenes = json.loads((VIDEO / "narration.json").read_text())["scenes"]
     durations = json.loads((BUILD / "narration" / "durations.json").read_text())
     segs = plan(scenes, durations, ff)
-    missing = [s["id"] for s in segs if s["source"] == "PLACEHOLDER"]
+    missing = [s["id"] for s in segs if s["source"] in ("PLACEHOLDER", "SAMPLE")]
     if a.final and missing:
         sys.exit(f"--final: still placeholders: {', '.join(missing)}")
     (BUILD / "segments").mkdir(parents=True, exist_ok=True)

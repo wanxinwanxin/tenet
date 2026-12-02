@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Claude Code session replay</title>
+<!--
+  Replays a Claude Code session in a terminal at 1280×720 for the video (video/render-terminal.mjs injects
+  window.__SESSION__ = { prompt, cwd, sample, events: [{ at, kind: 'say'|'tool'|'result', ... }] }).
+  The text shown is the session's own: the prompt, the tool call, an excerpt of the tool result (lines
+  dropped are marked with …) and Claude's reply.
+-->
+<style>
+  :root { --bg: #16181d; --fg: #d7dae0; --dim: #7d8590; --accent: #d97757; --red: #f87168; --green: #4bce97; --blue: #85b8ff; --box: #22262d; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; background: #0d0f12; font-family: "DejaVu Sans Mono", "Liberation Mono", monospace; }
+  .win { position: absolute; inset: 22px 30px 150px 30px; background: var(--bg); border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.5); overflow: hidden; display: flex; flex-direction: column; }
+  .bar { height: 38px; background: #22262d; display: flex; align-items: center; gap: 8px; padding: 0 14px; color: var(--dim); font-size: 15px; flex: none; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #3a3f47; }
+  .bar span.t { margin-left: 12px; }
+  .body { padding: 18px 24px; color: var(--fg); font-size: 18px; line-height: 1.5; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; flex: 1; }
+  .line { white-space: pre-wrap; word-break: break-word; margin: 0 0 6px; }
+  .prompt { color: var(--fg); background: #1f232a; border-left: 3px solid var(--accent); padding: 8px 12px; border-radius: 4px; }
+  .prompt b { color: var(--accent); }
+  .bullet::before { content: "● "; color: var(--fg); }
+  .tool::before { content: "● "; color: var(--green); }
+  .tool b { color: var(--fg); }
+  .tool i { color: var(--dim); font-style: normal; }
+  .result { color: var(--dim); padding-left: 28px; font-size: 16px; line-height: 1.45; }
+  .result .hl { color: var(--red); }
+  .result .k { color: var(--blue); }
+  .cursor { display: inline-block; width: 10px; height: 20px; background: var(--fg); vertical-align: text-bottom; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .sample { position: absolute; top: 30px; right: 44px; background: #f5cd47; color: #101214; font: 700 13px/1 "Liberation Sans", sans-serif; letter-spacing: .8px; padding: 6px 10px; border-radius: 5px; text-transform: uppercase; z-index: 2; }
+  .spin { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="bar"><div class="dot"></div><div class="dot"></div><div class="dot"></div><span class="t" id="title"></span></div>
+  <div class="body" id="body"></div>
+</div>
+<div class="sample" id="sample" hidden>Sample transcript · replaced by the recorded session</div>
+<script>
+  const S = window.__SESSION__ || { prompt: '', events: [] };
+  const body = document.getElementById('body');
+  document.getElementById('title').textContent = `claude  ·  ${S.cwd || '~/payments-api'}`;
+  if (S.sample) document.getElementById('sample').hidden = false;
+  const el = (cls, html) => { const d = document.createElement('div'); d.className = `line ${cls}`; d.innerHTML = html; body.appendChild(d); return d; };
+  const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function type(node, prefix, text, cps = 45) {
+    for (let i = 1; i <= text.length; i += 2) { node.innerHTML = prefix + esc(text.slice(0, i)) + '<span class="cursor"></span>'; await sleep(1000 / cps * 2); }
+    node.innerHTML = prefix + esc(text);
+  }
+  async function run() {
+    const t0 = performance.now();
+    const until = async (at) => { const wait = at * 1000 - (performance.now() - t0); if (wait > 0) await sleep(wait); };
+    const p = el('prompt', '');
+    await until(0.3);
+    await type(p, '<b>&gt;</b> ', S.prompt, 40);
+    for (const e of S.events) {
+      await until(e.at);
+      if (e.kind === 'say') await type(el('bullet', ''), '', e.text, e.cps || 70);
+      if (e.kind === 'tool') {
+        const n = el('tool', `<b>${esc(e.server)} - ${esc(e.name)}</b> <i>(MCP)</i>(${esc(e.args)}) <span class="spin">…</span>`);
+        e.node = n;
+      }
+      if (e.kind === 'result') {
+        body.querySelectorAll('.spin').forEach((s) => s.remove());
+        const html = e.lines.map((l) => (l.startsWith('…') ? `<span>${esc(l)}</span>` : esc(l)
+          .replace(/(&quot;|")(verdict|decisionId|decision|reasons|owner|guardrail|summary|key)(&quot;|")/g, '<span class="k">"$2"</span>')
+          .replace(/"conflict"/g, '<span class="hl">"conflict"</span>'))).join('\n');
+        el('result', `⎿ ${html}`);
+      }
+    }
+    window.__DONE__ = true;
+  }
+  run();
+</script>
+</body>
+</html>
