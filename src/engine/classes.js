@@ -22,11 +22,16 @@ const RAW = [
   },
   {
     name: 'cardholder data',
-    keys: ['cardholder', 'cardholder data', 'card data', 'payment card data', 'chd', 'card details', 'card information', 'card info', 'card number', 'card numbers', 'pan', 'primary account number', 'account data'],
+    keys: ['cardholder', 'cardholder data', 'card data', 'payment card data', 'chd', 'card details', 'card information', 'card info', 'account data'],
     members: [
       'card number', 'card numbers', 'credit card number', 'debit card number', 'cc number', 'pan', 'cvv', 'cvc', 'cvv2', 'card verification', 'security code',
       'card payload', 'card details', 'card expiry', 'expiry date', 'track data', 'track 2', 'magstripe', 'pin block', 'primary account number', 'full card',
     ],
+  },
+  {
+    name: 'card numbers',
+    keys: ['card number', 'card numbers', 'pan', 'pans', 'primary account number', 'full card number', 'raw card number'],
+    members: ['card number', 'credit card number', 'debit card number', 'cc number', 'pan', 'primary account number', 'full card number', 'card no'],
   },
   {
     name: 'sensitive authentication data',

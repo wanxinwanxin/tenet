@@ -150,6 +150,9 @@ function contextAnchors(raw) {
     const a = anchorTokens(item);
     out.push(...a);
     for (const m of membersFor(a)) out.push(...m);
+    // A class named with a generic word ("source code"): its members count too.
+    const full = contentTokens(item).filter((t) => !/^[0-9.]+$/.test(t));
+    if (full.join(' ') !== a.join(' ')) for (const m of membersFor(full)) out.push(...m);
   }
   return uniq(out.filter((t) => !GENERIC.has(t)));
 }
@@ -353,10 +356,17 @@ export function deriveGuard(statement, opts = {}) {
       }
     }
     let tail = null;
+    let tailCtx = [];
     const colon = body.indexOf(':');
     if (colon > 0 && mode === 'sentence') {
       tail = body.slice(colon + 1).replace(/^\s*(?:no|not|never)\s+/i, '');
       body = body.slice(0, colon);
+      // "…: no card numbers (PAN), CVV or full card payloads in logs, traces or error reports"
+      const tm = /^(.*?\S)\s+(?:in|into|inside|on|to|with)\s+(.+)$/i.exec(tail.trim());
+      if (tm && (tm[1].match(/\(/g) || []).length === (tm[1].match(/\)/g) || []).length) {
+        tail = tm[1];
+        tailCtx = contextAnchors(tm[2]);
+      }
     }
     let head = body;
     let ctx = [];
@@ -373,7 +383,10 @@ export function deriveGuard(statement, opts = {}) {
     const items = [...splitList(head), ...(tail ? splitList(tail) : [])];
     for (const item of items) {
       const { phrase, context } = mode === 'item' ? splitContext(item) : { phrase: item, context: [] };
-      const allCtx = [...ctx, ...context, ...extraContext];
+      // "no Redis as a queue": the role narrows the thing (Redis as a cache is fine).
+      const asRole = /\bas\s+(?:a|an|the|our)?\s*([\w-]+)/i.exec(rawLabelFor.get(item) || '');
+      const roleCtx = asRole ? anchorTokens(asRole[1]) : [];
+      const allCtx = [...ctx, ...tailCtx, ...context, ...extraContext, ...roleCtx];
       const term = makeTerm(phrase, v, allCtx, unless && unless.length ? unless : null, unlessLabel);
       if (!term) continue;
       if (context.length) term.label = item;
@@ -448,7 +461,8 @@ export function deriveGuard(statement, opts = {}) {
     clause = clause.replace(/^(?:going\s+forward|from\s+now\s+on|effective\s+immediately|as\s+of\s+today|moving\s+forward|in\s+future|in\s+the\s+future|decision|decided|agreed)\s*[,:]?\s*/i, '');
     // A short label before a colon ("Per security review:", "Expand/contract only:") is not the rule.
     const pre = /^([^:]{1,40}):\s+(?=\S)/.exec(clause);
-    if (pre && pre[1].trim().split(/\s+/).length <= 6 && !/^(?:avoid|prefer|requires?|applies)\b/i.test(pre[1])) clause = clause.slice(pre[0].length);
+    // A rule before the colon ("Never log cardholder data: no card numbers, CVV …") is kept.
+    if (pre && pre[1].trim().split(/\s+/).length <= 6 && !/^(?:avoid|prefer|requires?|applies)\b/i.test(pre[1]) && !/\b(?:never|no|not|don['’]t|avoid|ban|must|only|stop)\b/i.test(pre[1])) clause = clause.slice(pre[0].length);
     // "until April 15, 2027, no new third-party scripts…": the rule expires.
     const until = /\buntil\s+([^,;]+)/i.exec(clause);
     if (until && kind !== 'freeze') {
@@ -660,8 +674,12 @@ export function deriveGuard(statement, opts = {}) {
   }
   for (const p of ex.prefer || []) if (!havePrefer.has(norm(p))) addPrefer(p);
   if (ex.requires && ex.requires.when && ex.requires.must) {
+    // "settlement, ledger, payments" means any of them; `also` ("production") must show up too.
+    const whenItems = splitList(ex.requires.when).map(anchorTokens).filter((a) => a.length);
     requires = {
-      when: uniq(splitList(ex.requires.when).flatMap(anchorTokens)),
+      when: whenItems.length > 1 ? whenItems[0] : uniq(whenItems.flat()),
+      whenAlts: whenItems.length > 1 ? whenItems.slice(1) : [],
+      whenAlso: ex.requires.also ? uniq(splitList(ex.requires.also).flatMap(anchorTokens)) : [],
       must: uniq(splitList(ex.requires.must).flatMap(anchorTokens)),
       whenLabel: ex.requires.when,
       mustLabel: ex.requires.must,
