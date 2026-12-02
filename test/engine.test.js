@@ -265,9 +265,9 @@ test('no dead ends: nearest decisions and alias suggestions', () => {
   assert.ok(words.includes('Firebase'), words.join(','));
 });
 
-// The 15 decision/ticket pairs a mock judge tried, reworded the way people write tickets.
+// The 15 decision/ticket pairs an outside reviewer tried, reworded the way people write tickets.
 
-test('reworded tickets: the mock judge probe', () => {
+test('reworded tickets: an outside reviewer\'s probe', () => {
   const cases = [
     ['Never log cardholder data (PAN, CVV, or full card payloads).', 'Print the PAN to stdout when auth fails', 'conflict'],
     ['Never log cardholder data (PAN, CVV, or full card payloads).', 'Add debug logging of the credit card number when auth fails', 'conflict'],

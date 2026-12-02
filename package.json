@@ -1,7 +1,7 @@
 {
   "name": "tenet",
   "version": "0.1.0",
-  "description": "Tenet: your team's decisions, enforced where work happens — in Jira, in Rovo, and in your coding agent (Forge app).",
+  "description": "Tenet: checks Jira work, Rovo and your coding agent's plans against your team's decisions (Forge app).",
   "main": "index.js",
   "private": true,
   "license": "MIT",

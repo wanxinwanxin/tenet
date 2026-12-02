@@ -26,8 +26,8 @@ How well does Tenet's deterministic engine flag work items that contradict decis
 
 ## Round 2: reworded tickets (2026-12-02)
 
-A partial mock judge's verdict was that placement depends on whether judges' own reworded tickets get flagged. Its
-probe (15 decision/ticket pairs) found 9 with no verdict and one false conflict ("Make sure we never log card
+An outside review (an AI agent reading only the public material) found that the key question is whether a reader's
+own reworded tickets get flagged. Its probe (15 decision/ticket pairs) found 9 with no verdict and one false conflict ("Make sure we never log card
 numbers"). So, before touching any rule:
 
 1. A new agent that never read Tenet's code wrote [`paraphrase.json`](paraphrase.json): 52 decisions for a PCI DSS
@@ -77,7 +77,7 @@ re-scored.
 | Set 3 with 182 decisions from the other sets in the register (222 in all) | 15% / 27% | 73% (34%) |
 | Set 1, Arclight, agent-written guardrails | 42% / 66% (was 40% / 66%) | 84% (74%) |
 
-The mock judge's 15 pairs (used as a dev check while tuning, so not held out): all 15 now get the expected verdict
+The reviewer's 15 pairs (used as a dev check while tuning, so not held out): all 15 now get the expected verdict
 (12 conflicts, 2 checks, and "make sure we never log card numbers" as aligned). Before, 6 of 15 got any verdict and
 one of those was a false conflict.
 
@@ -219,7 +219,7 @@ Revised rule (re-run; the only row that changes is "no space linked"):
 
 ## A third set, scored once
 
-After the "no dead ends" work, a third blind set was written by a new agent (`heldout-3.json`: an electric
+After the closest-decisions work, a third blind set was written by a new agent (`heldout-3.json`: an electric
 utility's grid-operations team under NERC CIP and a K-12 EdTech team under FERPA/COPPA; 40 decisions, 200 work items,
 many violations only via aliases such as pika, dd-trace, CFN, GA4, MSK). It was scored **once**, at commit `38c03cd`,
 with no changes before or after: [`results-3.md`](results-3.md).

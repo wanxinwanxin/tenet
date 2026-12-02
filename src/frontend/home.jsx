@@ -1049,7 +1049,7 @@ const App = () => {
     <Stack space="space.200">
       <Stack space="space.050">
         <Heading size="large">Tenet</Heading>
-        <Text color="color.text.subtle">Your team's decisions, enforced on every ticket and every coding agent.</Text>
+        <Text color="color.text.subtle">Checks every ticket and every coding agent's plan against your team's decisions.</Text>
       </Stack>
       {error ? (
         <SectionMessage appearance="error" title="Tenet could not load">

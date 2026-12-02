@@ -15,8 +15,8 @@
 //      reloads never call the model twice for the same thing. It is called from the issue triggers
 //      (create/update) and an explicit panel re-check only, never from the hourly sweep.
 //
-// Turning it on needs, in this order: Xin's approval (Forge LLM is billed to the developer, with
-// no free allowance), the `llm` manifest module and `@forge/llm` (a major version that every
+// Turning it on needs, in this order: the app owner's decision to pay for it (Forge LLM is billed to
+// the developer, with no free allowance), the `llm` manifest module and `@forge/llm` (a major version that every
 // installed site's admin must approve), a client passed as `llm` below, and
 // `forge variables set TENET_AI_READING on` plus a redeploy. Without all of these it does nothing.
 
