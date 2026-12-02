@@ -102,7 +102,16 @@ const AFTER_CUES = new Set(
   'masked redacted removed dropped stripped scrubbed hashed encrypted tokenised tokenized omitted excluded filtered truncated obfuscated anonymised anonymized'.split(' ')
 );
 
-function isRemoval(sent, idx, prefer = []) {
+function isRemoval(sent, idx, prefer = [], term = null) {
+  // "Move the access token from localStorage to an httpOnly cookie": leaving the forbidden place.
+  const mv = /\b(?:mov|migrat|switch|port|shift)\w*\b.*?\bfrom\b(.*?)\b(?:to|into|onto)\b/i.exec(sent.sentence);
+  if (mv) {
+    const a = mv.index + mv[0].length - mv[1].length - 3;
+    const b = a + mv[1].length + 3;
+    const inSpan = (t) => t.start >= a && t.end <= b;
+    const watch = new Set([...(term?.anchors || []), ...(term?.context || [])]);
+    if (sent.toks.some((t) => inSpan(t) && watch.has(t.token))) return true;
+  }
   // "Move the PIN out of application.properties into Vault", "get card numbers out of the logs".
   if (/\b(?:mov\w*|tak\w*|pull\w*|get\w*|keep\w*|rip\w*)\b[^.]*\bout\s+of\b/i.test(sent.sentence)) return true;
   for (let i = Math.max(0, idx - 6); i < idx; i++) {
@@ -131,13 +140,16 @@ function hitEvidence(sent, idx, term) {
 }
 
 // Talking about a thing is not using it: "reword changelog entries that mention jQuery".
-const NEUTRAL = /\b(?:mention(?:s|ed|ing)?|changelog|release notes|glossary|typo|spelling|wording|reword\w*|docs? (?:page|site)|documentation)\b/i;
+const NEUTRAL = /\b(?:mention(?:s|ed|ing)?|changelog|release notes|glossary|typo|spelling|wording|reword\w*|docs?|documentation|readme|runbook|wiki)\b/i;
 
 function findMentions(sents, term, prefer = []) {
   const hits = [];
   for (const s of sents) {
     const idx = mentionIndex(s, term);
-    if (idx >= 0 && !NEUTRAL.test(s.sentence)) hits.push({ sent: s, idx, removal: isRemoval(s, idx, prefer) });
+    if (idx < 0 || NEUTRAL.test(s.sentence)) continue;
+    // "another APM" is not broken by the team's own choice ("Datadog APM" when Datadog is it).
+    if (term.other && prefer.some((p) => p.anchors.every((a) => s.set.has(a)))) continue;
+    hits.push({ sent: s, idx, removal: isRemoval(s, idx, prefer, term) });
   }
   return hits;
 }
@@ -312,9 +324,10 @@ export function evaluate(item, decisions, opts = {}) {
     // Data residency: the decision's subject named together with a region outside the allowed ones.
     if (g.residency) {
       const rs = g.residency;
-      const subjectOk = rs.subjectGeos?.length
-        ? sents.some((x) => findPlaces(x.toks).some((p) => rs.subjectGeos.includes(p.phrase)))
-        : !rs.subject?.length || rs.subject.some((alt) => alt.every((t) => allTokens.has(t)));
+      // The jurisdiction in the subject ("EU users") and what the data is ("identity data").
+      const geoOk = !rs.subjectGeos?.length || sents.some((x) => findPlaces(x.toks).some((p) => rs.subjectGeos.includes(p.phrase)));
+      const whatOk = !rs.subject?.length || rs.subject.some((alt) => alt.every((t) => allTokens.has(t)));
+      const subjectOk = geoOk && whatOk;
       if (subjectOk) {
         const okGeos = new Set([...(rs.allowedGeos || []), ...(rs.regionGeos || [])]);
         for (const x of sents) {

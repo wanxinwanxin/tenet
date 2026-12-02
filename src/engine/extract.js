@@ -72,8 +72,12 @@ function cleanPhrase(raw) {
   return p;
 }
 
+// The raw text of each cleaned list item, so "another APM" is remembered as a different one.
+const rawLabelFor = new Map();
+
 // Split "card numbers (PAN), CVV, or full card payloads" into separate phrases, keeping
-// parenthesised alternatives as their own phrases.
+// parenthesised alternatives as their own phrases. A qualifier on the first item carries over to
+// bare nouns after it: "Datadog agents, monitors, dashboards" → Datadog monitors, Datadog dashboards.
 function splitList(raw) {
   const parts = [];
   const paren = [];
@@ -81,12 +85,23 @@ function splitList(raw) {
     paren.push(...inner.split(LIST_SPLIT));
     return '';
   });
-  parts.push(...withoutParens.split(LIST_SPLIT), ...paren);
-  return uniq(
-    parts
-      .map(cleanPhrase)
-      .filter((p) => p && p.split(/\s+/).length <= 8 && !STOP_OBJECTS.has(p.toLowerCase()) && !VERB_START.test(p))
-  );
+  const main = withoutParens.split(LIST_SPLIT);
+  const first = cleanPhrase(main[0] || '').split(/\s+/);
+  const qualifier = first.length >= 2 && /^[A-Z0-9]/.test(first[0]) && !GENERIC.has(first[0].toLowerCase()) ? first[0] : null;
+  const carried = main.map((p, i) => {
+    const c = cleanPhrase(p);
+    if (i === 0 || !qualifier || !c || c.split(/\s+/).length !== 1 || /^[A-Z]/.test(c)) return p;
+    return `${qualifier} ${c}`;
+  });
+  parts.push(...carried, ...paren);
+  const out = [];
+  for (const p of parts) {
+    const c = cleanPhrase(p);
+    if (!c || c.split(/\s+/).length > 8 || STOP_OBJECTS.has(c.toLowerCase()) || VERB_START.test(c)) continue;
+    rawLabelFor.set(c, String(p).trim());
+    out.push(c);
+  }
+  return uniq(out);
 }
 
 // The tokens that must appear for a phrase to count as mentioned. Generic heads are
@@ -103,8 +118,11 @@ function makeTerm(phrase, verbs = [], context = [], unless = null, unlessLabel =
   if (!anchors.length) return null;
   // A bare generic word ("renames", "work") is not a rule unless a verb or context narrows it.
   if (anchors.every((a) => GENERIC.has(a)) && !verbs.length && !context.length) return null;
-  const ctx = uniq(context);
+  // A term's own words are not its context ("screens in Flutter … Android screens").
+  const ctx = uniq(context).filter((c) => !anchors.includes(c));
   const t = { label: phrase, anchors, verbs: uniq(verbs), context: ctx.length && ctx.every((c) => BROAD_CONTEXT.has(c)) ? [] : ctx };
+  // "another APM", "other gateways": a different one than the team's choice.
+  if (/^(?:an|any)?\s*other\b|^another\b|^different\b|^alternative\b/i.test(String(rawLabelFor.get(phrase) || ''))) t.other = true;
   // Abstract classes match their concrete members: "PHI" ↔ "date of birth", "MRN", …
   const alts = membersFor(anchors);
   if (alts.length) {
@@ -230,6 +248,8 @@ const BEFORE_HOLIDAY = /\b(?:business\s+|working\s+)?day\s+before\s+(?:a\s+|any\
 // Data residency: "EU cardholder data stays in eu-west-1", "Customer PII must not leave the EU".
 const RESIDE =
   /^(.+?)\s+(?:stays?|remains?|lives?|resides?|(?:is|are|must\s+be|will\s+be|should\s+be|gets?)\s+(?:stored|kept|hosted|processed|held)|must\s+(?:stay|remain|live|reside|be\s+kept))\s+(?:only\s+|exclusively\s+|solely\s+)?(?:in|within|inside)\s+(.+)$/i;
+const OUTSIDE =
+  /^(.+?)\s+(?:is|are|must\s+not\s+be|may\s+not\s+be|is\s+not\s+to\s+be)\s+(?:prohibited\s+from\s+being\s+|not\s+(?:allowed|permitted)\s+to\s+be\s+)?(?:\w+ed|sent|kept)\s+(?:to|in|into)\s+(?:any\s+)?(?:region|location|country|data\s+cent(?:er|re))s?\s+outside(?:\s+of)?\s+(?:the\s+)?(.+)$/i;
 const NO_LEAVE =
   /^(.+?)\s+(?:must\s+not|may\s+not|cannot|can['’]t|should\s+not|will\s+not|won['’]t|does\s+not|do\s+not|must\s+never|never)\s+(?:leave|exit|go\s+outside(?:\s+of)?|be\s+(?:transferred|moved|copied|replicated|sent|stored)\s+(?:out\s+of|outside(?:\s+of)?))\s+(?:the\s+)?(.+)$/i;
 const REVIEW = /\b(?:revisit|review|reconsider|re-?evaluate|reassess|sunset|expires?)\b/i;
@@ -441,7 +461,7 @@ export function deriveGuard(statement, opts = {}) {
     if (/\bstandardi[sz]e/i.test(clause)) standard = true;
 
     // Data residency: the subject stays in named regions or a jurisdiction.
-    const rs = RESIDE.exec(clause) || NO_LEAVE.exec(clause);
+    const rs = OUTSIDE.exec(clause) || RESIDE.exec(clause) || NO_LEAVE.exec(clause);
     if (rs) {
       const places = findPlaces(tokenizeWithOffsets(rs[2].replace(/,\s*(?:including|incl\.?|except|but)\b.*$/i, '')));
       if (places.length) {
@@ -450,7 +470,7 @@ export function deriveGuard(statement, opts = {}) {
         const subjToks = tokenizeWithOffsets(subjectLabel);
         const subjGeos = findPlaces(subjToks).filter((p) => p.kind === 'geo').map((p) => p.phrase);
         // Subject phrases: each word, the whole name, and members of a class it names ("PII").
-        const subjWords = anchorTokens(cleanPhrase(subjectLabel)).filter((t) => !GENERIC.has(t) && !subjGeos.includes(t));
+        const subjWords = anchorTokens(subjectLabel.replace(/\(([^)]*)\)/g, ' ')).filter((t) => !GENERIC.has(t) && !subjGeos.includes(t));
         const subject = [...subjWords.map((t) => [t]), ...membersFor(subjWords), ...subjWords.flatMap((t) => membersFor([t]))];
         residency = {
           ...(residency || {}),
@@ -550,6 +570,12 @@ export function deriveGuard(statement, opts = {}) {
         // "Secrets (passwords, API keys, …) are not permitted in source code repositories, …"
         const where = /^\s*(?:in|into|inside|within|on|for)\s+(.+)$/i.exec(banned[2] || '');
         const subject = /\(/.test(banned[1]) ? banned[1] : banned[1].split(',')[0];
+        // "… is prohibited from being replicated to …": that act, in that place.
+        const being = /^\s*from\s+being\s+(\w+)\s*(?:(?:to|in|into|on|with)\s+(.+))?$/i.exec(banned[2] || '');
+        if (being) {
+          addAvoid(subject, being[1], being[2] ? contextAnchors(being[2]) : []);
+          continue;
+        }
         addAvoid(subject, null, where && !scope ? contextAnchors(where[1]) : [], scope ? scope[1] : null, 'scope');
         continue;
       }
