@@ -38,7 +38,7 @@ import ForgeReconciler, {
   useProductContext,
 } from '@forge/react';
 import { rovo } from '@forge/bridge';
-import { call, Card, Evidence, NearMisses, Row, StatusLozenge, VerdictLozenge, fmtDate, tileStyle, AGENT, RULE_FROM, readWithRovoPrompt } from './shared.jsx';
+import { call, Card, Evidence, NearMisses, Row, StatusLozenge, VerdictLozenge, fmtDate, tileStyle, AGENT, RULE_FROM, readWithRovoPrompt, appliesToText } from './shared.jsx';
 
 // ---------------------------------------------------------------- Overview
 
@@ -388,6 +388,7 @@ function DecisionModal({ id, onClose, onChanged, siteUrl }) {
                 </Link>
               ) : null}
             </Inline>
+            <Text size="small">{appliesToText(d.appliesTo)}</Text>
             {d.supersededBy ? <Text>{`Superseded by ${d.supersededBy.id}: ${d.supersededBy.title || ''}`}</Text> : null}
             {d.supersedes?.length ? <Text>{`Supersedes ${d.supersedes.map((s) => `${s.id} (${s.title || ''})`).join(', ')}`}</Text> : null}
             <Stack space="space.100">
@@ -507,6 +508,7 @@ function Decisions({ siteUrl }) {
                 {d.source?.type || ''}
               </Text>
             )}
+            <Text size="small" color="color.text.subtle">{`Applies to: ${d.appliesTo?.text || 'not set'}`}</Text>
           </Stack>
         ),
       },
@@ -964,10 +966,16 @@ function Settings({ ov, reload }) {
   const [autoCheck, setAutoCheck] = useState(ov.settings.autoCheck !== false);
   const [spaces, setSpaces] = useState((ov.settings.watchedSpaces || []).join(', '));
   const [cql, setCql] = useState(ov.settings.cql || '');
+  const [links, setLinks] = useState(
+    Object.entries(ov.settings.spaceProjects || {})
+      .map(([k, v]) => `${k}=${(v || []).join(', ')}`)
+      .join('; ')
+  );
+  const [company, setCompany] = useState((ov.settings.companySpaces || []).join(', '));
   const [saved, setSaved] = useState(null);
   const save = async () => {
     try {
-      await call('settings.save', { autoCheck, watchedSpaces: spaces, cql });
+      await call('settings.save', { autoCheck, watchedSpaces: spaces, cql, spaceProjects: links, companySpaces: company });
       setSaved('Saved.');
       reload();
     } catch (e) {
@@ -991,6 +999,20 @@ function Settings({ ov, reload }) {
       <Stack space="space.050">
         <Label labelFor="cql">Custom CQL for decision pages (optional)</Label>
         <Textfield id="cql" value={cql} placeholder='type = page AND label = "decision"' onChange={(e) => setCql(e.target.value)} />
+      </Stack>
+      <Heading size="xsmall">Spaces and projects</Heading>
+      <Stack space="space.050">
+        <Label labelFor="links">Which projects each space's decisions apply to</Label>
+        <Textfield id="links" value={links} placeholder="PAYDEC=PAY, CHK; DATA=DP" onChange={(e) => setLinks(e.target.value)} />
+        <Text size="small" color="color.text.subtle">
+          A decision applies to the projects its space is linked to here (a space with the same key as a project is linked to it), or to what its own
+          "Applies to:" line says ("Applies to: All teams" for everyone). Another team's decision is shown on a work item as context, never as a
+          conflict. A site whose decisions come from one space needs nothing here.
+        </Text>
+      </Stack>
+      <Stack space="space.050">
+        <Label labelFor="company">Company-wide spaces (their decisions apply to every project)</Label>
+        <Textfield id="company" value={company} placeholder="ENG, SECURITY" onChange={(e) => setCompany(e.target.value)} />
       </Stack>
       <Inline space="space.100" alignBlock="center">
         <Button appearance="primary" onClick={save}>

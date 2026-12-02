@@ -214,3 +214,16 @@ export function NearMisses({ items, onTeach, busy, title = 'Closest decisions, n
     </Stack>
   );
 }
+
+// Where a decision applies (see src/engine/scope.js), in words.
+const SCOPE_HOW = {
+  'applies-to': 'from its "Applies to" line',
+  'company-space': 'its space is company-wide',
+  'linked-space': 'its space is linked to this project',
+  'same-key': 'its space has the same key as the project',
+  'work-item': 'decided on a work item in this project',
+};
+export function appliesToText(a) {
+  if (!a || a.how === 'unknown') return 'Applies to: not set. It applies where it cannot be another team\'s decision; link its space to a project in Settings to be sure.';
+  return `Applies to: ${a.text} (${SCOPE_HOW[a.how] || a.how}).`;
+}

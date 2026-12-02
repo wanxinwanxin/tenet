@@ -295,7 +295,7 @@ export async function searchDecisionList(query, { includeHistory = false, limit 
 export async function decisionDetail(id, { accountId = null } = {}) {
   const d = await store.getDecision(id);
   if (!d) return null;
-  const decisions = await store.listDecisions();
+  const { decisions, scoping } = await register();
   const byId = new Map(decisions.map((x) => [x.id, x]));
   let impacted = [];
   try {
@@ -308,7 +308,7 @@ export async function decisionDetail(id, { accountId = null } = {}) {
   } catch (e) {
     console.log(`impacted search failed: ${e.message}`);
   }
-  return { ...decisionView(d, byId), impacted, manual: d.manual || {}, guard: d.guard };
+  return { ...decisionView(d, byId, scoping), impacted, manual: d.manual || {}, guard: d.guard };
 }
 
 export async function listAllDecisions() {

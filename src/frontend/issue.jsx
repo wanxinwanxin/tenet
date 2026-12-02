@@ -396,6 +396,11 @@ const App = () => {
               <Text size="small">
                 <Strong>{v.decisionId}</Strong> {v.title}
               </Text>
+              {v.scoped ? (
+                <Lozenge appearance="default">
+                  {v.scoped.state === 'out' ? `Another team's decision · applies to ${v.scoped.appliesTo}` : 'Context · scope not set'}
+                </Lozenge>
+              ) : null}
               <Text size="small" color="color.text.subtle">
                 {v.reasons[0]}
               </Text>
