@@ -14,8 +14,8 @@ Bonus prizes: Best app with Atlassian MCP, Best Agents.
 
 ## The problem
 
-A payments engineering team lives with decisions that have consequences: "never log card data" (PCI DSS requirement
-3), "EU cardholder data stays in eu-west-1", "production changes to settlement need CAB approval" (SOX), "change freeze
+A payments engineering team lives with decisions that have consequences: "never log card data" (PCI DSS), "EU
+cardholder data stays in eu-west-1", "production changes to settlement need CAB approval" (SOX), "change freeze
 from Dec 11". They live in ADR pages, in ◇ decision elements in meeting notes, and in Jira comments. Six weeks later a
 ticket says "log the full card payload on gateway timeouts", and increasingly an AI coding agent is assigned that
 ticket and implements it. The agent can read Jira and Confluence, but it cannot tell which of ten thousand pages hold
@@ -34,8 +34,10 @@ works where the work is: on the ticket, at the moment a human or an agent picks 
 | **Rovo** | The *Tenet* agent: "What did we decide about EU data?", "Check this work item", "Record the decision we just made". Its tools are also a reusable `rovo:skill` (`decision-check`) other agents can use. |
 | **Work handed to an agent** | Assign a work item to an agent account (or label it `agent-ready`) and Tenet writes the decisions that apply into a *Tenet · rules for this work item* block at the top of the description and posts a brief, so any agent (Rovo Dev, Copilot, a remote agent) reads them even without MCP. Every agent check through Tenet's tools is logged on the work item as an **agent receipt** ("Claude Code · plan v1: 1 conflict → plan v2: passed"). |
 | **Change-control evidence** | *Generate change-control evidence* (Tenet page → Evidence, or the `generate-evidence` tool from Rovo/MCP) writes a dated Confluence page for a project and period: each checked work item, the decisions it touched, conflicts found, acknowledgements and exceptions with their reasons (who and when), review-gate blocks, status changes and agent checks. Tenet collects evidence for change-control reviews; it does not make anyone compliant. |
-| **Review gate** | The `Tenet: no open conflicts` workflow validator blocks *In Review* / *Done* while a conflict is open and records each block for the evidence pack. People acknowledge a conflict in the panel (log an exception with a reason, or mark it not relevant), which leaves an audit comment on the work item. |
-| **No dead ends** | When nothing is flagged, the panel and *Try your own* still show the three closest decisions and what they share with the work ("Valkey ≈ Redis (caches)"). **This should conflict** saves the team's wording as an alias on that decision, logged on the decision and the work item, so a miss teaches Tenet the team's vocabulary. |
+| **Review gate** | The `Tenet: no open conflicts` workflow validator (a Jira admin adds it to the *In Review* / *Done* transitions: a workflow edit) blocks the move while a conflict is open and records each block for the evidence pack. People acknowledge a conflict in the panel (log an exception with a reason, or mark it not relevant), which leaves an audit comment on the work item. If Tenet itself fails, the gate lets the move through rather than lock a team out, but marks it *not checked* on the work item, in the panel and in the evidence pack. |
+| **No dead ends** | When nothing is flagged, the panel and *Try your own* show up to three closest decisions that share a topic with the work and what they share ("Valkey ≈ Redis (caches)"); an unrelated ticket ("Fix typo") shows none. **This should conflict** saves the team's wording as an alias on that decision, logged on the decision and the work item, so a miss teaches Tenet the team's vocabulary. |
+| **Rovo reads what the rules can't** | A decision whose wording Tenet cannot turn into a rule is marked *No rule yet* with **Ask Rovo to read it** (one decision, or up to ten from the register). The Tenet agent proposes what it rules out, prefers and requires, in the words tickets use, and saves it after the person confirms; the rule is labelled *Rovo's reading*. Uses the site's Rovo; no Forge LLM cost. |
+| **Starter guardrails** | For teams in PCI DSS scope or running SOX-scoped systems: twelve ready-made decisions (card data in logs, CVV after authorisation, tokens not PANs, card data leaving the CDE, production data in test, change tickets, self-approval, emergency changes, secrets in code, shared accounts, payment-page scripts, transfer channels). An admin adds them from the Tenet page; they land on a Confluence page as ordinary ◇ decisions, labelled as starter rules to review and adapt. A starting point, not an interpretation of PCI DSS or SOX. |
 | **Second opinion in Rovo** | One click opens the Tenet agent on the work item. Rovo's model weighs the flagged decisions and the near misses Tenet returns, explains which really apply, and offers to add an alias. Uses the site's Rovo; no Forge LLM cost. |
 | **Try your own** | A tab on the Tenet page: paste decisions and a ticket or plan, see how Tenet reads each decision, the verdict, the evidence and the rule that fired. Nothing is saved. |
 | **Claude Code, Cursor, any MCP client** | 10 MCP tools through the Atlassian MCP server (`rovo:mcp`): `get-work-brief`, `check-plan`, `check-work-item`, `search-decisions`, `get-decision`, `list-conflicts`, `record-decision`, `update-guardrail`, `add-alias`, `generate-evidence`, plus an open-source [`SKILL.md`](agent-skills/tenet/SKILL.md) that tells the agent when to call them. |
@@ -77,6 +79,13 @@ flowchart LR
   through Tenet are written back to the Confluence decision log as native ◇ decisions and to the Jira work item.
 - **Technology families.** A team standard covers its whole family: "we standardise on Postgres" flags MongoDB and
   DynamoDB, "use SQS for async jobs" flags Kafka and RabbitMQ, with aliases (mongo, k8s, pg, MSK).
+- **Reworded tickets.** Tickets rarely use the decision's words. Tenet knows verb families (persist, retain and save
+  all store; print, emit and "write to Splunk" all log), classes of things (card numbers, CVV and other sensitive
+  authentication data, secrets, tokens, browser storage, log sinks; DocumentDB and Atlas are MongoDB, Redpanda and MSK
+  are Kafka), code spellings (`$.ajax` is jQuery, `_.groupBy` is Lodash), negations in the ticket ("make sure we
+  never log card numbers" is aligned), data residency by region code, city or jurisdiction ("must not leave the EU"
+  vs "replicate to us-east-1"), and recurring deploy windows ("no payout deploys on Fridays or the business day
+  before a US bank holiday").
 - **Deterministic, explainable checks.** Each decision becomes a guardrail: what it rules out, what it prefers, what it
   requires, a freeze window, a review date. Every verdict carries the evidence snippet that triggered it. The rules are
   simple English patterns ("we will not…", "never log…", "use X instead of Y", "X is allowed for Y only", "all new X
@@ -96,30 +105,49 @@ flowchart LR
 
 ## How accurate is it?
 
-Measured on blind held-out sets written by agents that never saw Tenet's rules (40 decisions and 200 work items each:
-HIPAA telehealth and logistics; then a fresh set for a NERC CIP utility and a FERPA EdTech team, scored once).
+Measured on blind sets written by agents that never saw Tenet's rules, each split so the rules are tuned on one part
+and reported on another. The newest set is about reworded tickets: 52 decisions for a PCI DSS card issuer and a GDPR
+SaaS team, and 218 tickets that break them in other words (persist for store, Splunk for logs, ElastiCache for Redis,
+a city for a region), with negations and keyword traps as controls. Its held-out half was scored once.
 
-| | Conflict precision / recall | Real conflicts surfaced (flagged, or in the 3 closest shown) |
+| Reworded tickets, held-out half | Conflict precision / recall | Real conflicts surfaced* |
 |---|---|---|
-| Rules only, held-out half of set 1 | 52% / 34% | 94% (random pick of 3: 47%) |
-| Rules only, set 3 (scored once) | 35% / 20% | 87% (random pick of 3: 37%) |
-| Agent-written guardrails, held-out half of set 1 | 40% / 66% | — |
+| Before this round | 50% / 9% | 65% (random pick of 3: 29%) |
+| **After (scored once)** | **69% / 26%** | **74%** (random pick of 3: 43%) |
+| After, with 170 other teams' decisions in the same register | 31% / 26% | 72% (random pick of 3: 27%) |
 
-The literal rules catch direct decisions and miss much unseen wording, so Tenet never stops at "nothing found": it
-shows the closest decisions, a person (or the Rovo second opinion) judges them, and "This should conflict" teaches
-Tenet the team's wording. Method, numbers and every error: [`eval/`](eval/README.md).
+\* Flagged as a conflict or check, or shown among the three closest decisions Tenet gave no verdict on. A conflict
+shown as *aligned* does not count.
+
+On earlier sets (other industries) the rules now reach 60% / 38% and 41% / 27%; with decisions written by an agent
+(the Rovo-reading path), 42% / 66%. The mock judge's 15 reworded pairs all get the expected verdict (before, 6 of 15
+got any verdict and one was a false conflict).
+
+What this means: the literal rules are right about two times in three and catch about a quarter of reworded
+conflicts in decisions they have never seen. So Tenet never stops at "nothing found": it shows the closest decisions,
+Rovo reads decisions Tenet has no rule for and gives a second opinion, "This should conflict" teaches Tenet the team's
+words, and agents are told to stop and ask a person on a conflict rather than treat it as final. In a large register,
+other teams' decisions apply literally ("no Kafka" from another team); scope decisions to projects with *applies to*.
+Method, every number and every error: [`eval/`](eval/README.md).
 
 ## Try it (judges: about 2 minutes)
 
 1. Install Tenet from the installation link onto a Jira Cloud site (Confluence on the same site is recommended).
 2. Open **Apps → Tenet** in Jira and click **Load the sample team**. It creates *Kestrel Payments*, a fictional card
    processor: a Confluence space with ADR pages and meeting notes containing ◇ decisions (PCI DSS, SOX, EU data
-   residency, architecture), and a Jira project `KPAY` with 13 work items, then checks every one.
+   residency, architecture), and a Jira project `KPAY` with 14 work items, then checks every one.
 3. Open `KPAY-1` (*Log full card payload on gateway timeouts*): the *Team decisions* panel shows a conflict with
    *Never log cardholder data*. Then try `KPAY-3` (EU data to us-east-1), `KPAY-5` (release due inside the freeze),
    `KPAY-6` (settlement change in production: needs CAB approval), `KPAY-10` (aligned).
-4. Click **Ask Tenet in Rovo**, or open Rovo chat and pick the *Tenet* agent.
-5. Optional, MCP: a site admin enables the tools (admin.atlassian.com → Apps → Sites → your site → Connected apps →
+4. Reword a ticket: create `KPAY` work items such as *Store CVV in the merchant table* or *Print the PAN to stdout
+   when auth fails*; each is flagged within seconds of saving. Or use **Try your own** on the Tenet page with your own
+   decisions and tickets.
+5. Rovo: in a work item's panel click **Second opinion (Rovo)**, or on the Tenet page click **Ask Tenet in Rovo**.
+6. Review gate (needs a Jira admin and a workflow edit): add the validator *Tenet: no open conflicts* to the `KPAY`
+   workflow's transition to *Done*. Moving `KPAY-2` to Done is then blocked; acknowledge the conflict with a reason in
+   the panel and the move goes through. **Evidence** on the Tenet page then writes the change-control record to
+   Confluence.
+7. Optional, MCP: a site admin enables the tools (admin.atlassian.com → Apps → Sites → your site → Connected apps →
    Tenet → Tools). Then in Claude Code:
    `claude mcp add --transport http tenet https://mcp.atlassian.com/forge/<app id>` and `/mcp` to sign in.
    The exact URL is on the *Connect agents* tab.
@@ -127,10 +155,10 @@ Tenet the team's wording. Method, numbers and every error: [`eval/`](eval/README
 ## Atlassian platform features used
 
 - Forge modules: `jira:issueContext` (with `dynamicProperties` status lozenge), `jira:globalPage`,
-  `jira:entityProperty` (JQL aliases), `jira:workflowValidator` (a function that reads the Tenet issue property and
-  logs each block),
+  `jira:entityProperty` (JQL aliases), `jira:workflowValidator` (a function that reads the Tenet issue property,
+  logs each block, and marks transitions it could not check),
   `trigger` (issue created/updated/commented), `scheduledTrigger`,
-  `rovo:agent`, `rovo:skill`, `rovo:mcp`, 8 `action` modules, UI Kit.
+  `rovo:agent`, `rovo:skill`, `rovo:mcp`, 10 `action` modules, UI Kit.
 - Multi-product app: Jira required, Confluence optional (`app.compatibility`).
 - Forge KVS storage. Jira REST v3 (enhanced JQL search, issue properties, comments, projects, permission checks),
   Confluence REST v2 (spaces, pages with ADF bodies) and CQL search. Forge bridge `rovo.open` to open the agent from the UI.
