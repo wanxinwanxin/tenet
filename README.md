@@ -121,9 +121,21 @@ a city for a region), with negations and keyword traps as controls. Its held-out
 \* Flagged as a conflict or check, or shown among the three closest decisions Tenet gave no verdict on. A conflict
 shown as *aligned* does not count.
 
-On earlier sets (other industries) the rules now reach 60% / 38% and 41% / 27%; with decisions written by an agent
-(the Rovo-reading path), 42% / 66%. An outside reviewer's 15 reworded pairs (used as a dev check) all get the expected verdict (before, 6 of 15
-got any verdict and one was a false conflict).
+**Payments wording.** A third blind set in payments wording (a PSP's card-acceptance team and a ledger and payouts
+team: 40 decisions, 200 tickets) drove generic fixes: filler words, "X only / no Y" decisions, REST as an API
+style, "without" in a ticket, and no *aligned* verdict when a ticket goes without what a decision requires.
+
+| Payments set | Conflict precision / recall | No-conflict tickets flagged |
+|---|---|---|
+| Dev half, before → after (tuned on) | 38% / 15% → 89% / 47% | 6 → 3 of 47 |
+| **Held-out half, before → after (scored once)** | **64% / 21% → 64% / 21%** | 7 → 7 of 60 |
+| An outside reviewer's 12 payments pairs (never tuned on), rules only | 1 → 4 of 9 conflicts flagged (+1 check) | 0 of 3 |
+| Same, with the offline AI reading (designed, off in the app) | 7 of 9 conflicts (+1 check) | 0 of 3 |
+
+None of the dev gain carried over to the held-out half: the rules learn the phrasings they are shown. On earlier
+sets (other industries) the rules now reach 92% / 34% (held out) and 42% / 29%, with no set worse than before; with
+decisions written by an agent (the Rovo-reading path), 50% / 69% (held out). An outside reviewer's earlier 15 reworded pairs
+(used as a dev check) all get the expected verdict.
 
 What this means: the literal rules are right about two times in three and catch about a quarter of reworded
 conflicts in decisions they have never seen. So Tenet never stops at "nothing found": it shows the closest decisions,
