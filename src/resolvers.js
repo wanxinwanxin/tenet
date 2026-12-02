@@ -51,8 +51,9 @@ define('issue.evaluate', async ({ key, refresh, mode }, ctx) => {
 // What the issue panel needs (not the raw issue).
 async function panelView(ev, issueKey, synced = null) {
   const { item, ...rest } = ev;
-  const [receipts, brief] = await Promise.all([store.getReceipts(issueKey), store.getBriefState(issueKey)]);
-  return { ...rest, receipts, brief: brief || null, synced: Boolean(synced) };
+  const { property, ...view } = rest;
+  const [receipts, brief, gate] = await Promise.all([store.getReceipts(issueKey), store.getBriefState(issueKey), store.getBlocks(issueKey)]);
+  return { ...view, receipts, brief: brief || null, gate: gate.slice(0, 4), synced: Boolean(synced) };
 }
 
 define('issue.brief', async ({ key }, ctx) => {

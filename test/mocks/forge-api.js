@@ -25,6 +25,7 @@ export const site = {
   pages: new Map(),
   seq: { issue: 0, comment: 100, page: 1000, space: 1 },
   calls: [],
+  failGet: null, // RegExp: GET requests to matching Jira paths return 500 (simulated outage)
   // Simulated time budget: each REST call costs `perCall` ms out of `start`.
   budget: { start: Infinity, perCall: 0, used: 0, remaining() { return this.start - this.used; } },
 };
@@ -37,6 +38,7 @@ export function resetSite() {
   site.pages.clear();
   site.seq = { issue: 0, comment: 100, page: 1000, space: 1 };
   site.calls = [];
+  site.failGet = null;
   site.confluence = true;
   site.denyUser = false;
   site.userIsAdmin = true;
@@ -222,6 +224,7 @@ function client(as) {
       const body = init.body ? JSON.parse(init.body) : undefined;
       site.calls.push(['jira', as, init.method || 'GET', path]);
       site.budget.used += site.budget.perCall;
+      if (site.failGet && (init.method || 'GET') === 'GET' && site.failGet.test(path)) return json(500, { message: 'fake jira: simulated outage' });
       return jira(init.method || 'GET', path, body, as);
     },
     async requestConfluence(path, init = {}) {

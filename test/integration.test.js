@@ -390,6 +390,35 @@ test('review gate blocks open conflicts, logs the block, and lets acknowledged w
   assert.equal(unknown.result, true, 'fails open when the state cannot be read');
 });
 
+test('review gate: a work item never checked is checked on the spot', async () => {
+  const { reviewGate } = await import('../src/triggers.js');
+  await seedAll();
+  delete site.issues.get('KPAY-2').properties.tenet;
+  const r = await reviewGate({ issue: { key: 'KPAY-2' }, transition: { to: { id: '10002' } } });
+  assert.equal(r.result, false);
+});
+
+test('review gate: when Tenet fails, the move is allowed but marked "not checked" on the ticket and in the evidence', async () => {
+  const { reviewGate } = await import('../src/triggers.js');
+  await seedAll();
+  site.failGet = /\/rest\/api\/3\/issue\/KPAY-2\?/;
+  const r = await reviewGate({ issue: { key: 'KPAY-2' }, transition: { to: { id: '10002' } }, user: { accountId: site.me } });
+  site.failGet = null;
+  assert.equal(r.result, true);
+  const [entry] = await storeMod.getBlocks('KPAY-2');
+  assert.equal(entry.kind, 'not-checked');
+  assert.equal(entry.toName, 'Done');
+  const note = site.issues.get('KPAY-2').comments.at(-1);
+  assert.match(JSON.stringify(note.body), /Tenet could not check this transition/);
+  const panel = await service.evaluateIssue('KPAY-2');
+  assert.ok(panel.verdicts.length);
+  const res = await service.generateEvidence({ projectKey: 'KPAY', accountId: site.me });
+  assert.equal(res.totals.notChecked, 1);
+  assert.equal(res.totals.gateBlocks, 0);
+  const page = [...site.pages.values()].find((p) => p.title === res.title);
+  assert.ok(page.body.atlas_doc_format.value.includes('Not checked: move to Done allowed'));
+});
+
 test('evidence pack: a dated Confluence page with exceptions, blocks, transitions and agent checks', async () => {
   const { reviewGate } = await import('../src/triggers.js');
   await seedAll();

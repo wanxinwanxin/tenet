@@ -67,38 +67,70 @@ export async function sweep() {
 
 /**
  * Review gate (jira:workflowValidator): blocks a transition while the work item has an open
- * conflict, and records each block for the change-control evidence. If Tenet cannot read the
- * work item's state it lets the transition through (it never locks a team out) and logs why.
+ * conflict, and records each block for the change-control evidence. A work item Tenet has never
+ * checked (e.g. created before install) is checked on the spot. If Tenet itself fails, the
+ * transition is allowed (Tenet never locks a team out), but not silently: a "not checked" entry
+ * goes into the evidence and a note is posted on the work item.
  */
 export async function reviewGate(payload) {
   const key = payload?.issue?.key;
+  const to = payload?.transition?.to?.id || null;
+  const by = payload?.user?.accountId || null;
+  let p;
   try {
-    const p = await service.readGateState(key);
-    if (!p || !p.openConflictCount) return { result: true };
-    let toName = null;
-    try {
-      toName = await service.statusName(payload?.transition?.to?.id);
-    } catch {
-      /* name is cosmetic */
-    }
-    await store.addBlock(key, { to: payload?.transition?.to?.id || null, toName, by: payload?.user?.accountId || null, conflictIds: p.conflictIds || [] });
-    let names = (p.conflictIds || []).join(', ');
-    try {
-      const all = await store.listDecisions();
-      names = (p.conflictIds || [])
-        .map((id) => all.find((d) => d.id === id))
-        .filter(Boolean)
-        .map((d) => (d.alias && d.title.startsWith(d.alias) ? d.title : `${d.alias || d.id}: ${d.title}`))
-        .join('; ');
-    } catch {
-      /* ids are enough */
-    }
-    return {
-      result: false,
-      errorMessage: `Tenet: ${key} conflicts with ${names || 'a team decision'}. Change the work, or acknowledge the conflict with a reason in the Tenet panel, then try again.`,
-    };
+    p = await service.readGateState(key);
   } catch (e) {
-    console.log(`review gate ${key}: could not read state (${e.message}); allowing`);
+    await notChecked(key, { to, by, error: e.message });
     return { result: true };
+  }
+  if (!p.openConflictCount) return { result: true };
+  let toName = null;
+  try {
+    toName = await service.statusName(to);
+  } catch {
+    /* name is cosmetic */
+  }
+  try {
+    await store.addBlock(key, { kind: 'blocked', to, toName, by, conflictIds: p.conflictIds || [] });
+  } catch (e) {
+    console.log(`review gate ${key}: could not record the block (${e.message})`);
+  }
+  let names = (p.conflictIds || []).join(', ');
+  try {
+    const all = await store.listDecisions();
+    names = (p.conflictIds || [])
+      .map((id) => all.find((d) => d.id === id))
+      .filter(Boolean)
+      .map((d) => (d.alias && d.title.startsWith(d.alias) ? d.title : `${d.alias || d.id}: ${d.title}`))
+      .join('; ');
+  } catch {
+    /* ids are enough */
+  }
+  return {
+    result: false,
+    errorMessage: `Tenet: ${key} conflicts with ${names || 'a team decision'}. Change the work, or acknowledge the conflict with a reason in the Tenet panel, then try again.`,
+  };
+}
+
+/** Record, as visibly as Tenet can, that a transition went through unchecked. Never throws. */
+async function notChecked(key, { to, by, error }) {
+  console.log(`review gate ${key}: not checked (${error}); allowing`);
+  if (!key) return;
+  let toName = null;
+  try {
+    toName = await service.statusName(to);
+  } catch {
+    /* cosmetic */
+  }
+  const reason = String(error || 'unknown error').slice(0, 200);
+  try {
+    await store.addBlock(key, { kind: 'not-checked', to, toName, by, error: reason });
+  } catch (e) {
+    console.log(`review gate ${key}: could not record "not checked" (${e.message})`);
+  }
+  try {
+    await service.noteNotChecked(key, { toName, reason });
+  } catch (e) {
+    console.log(`review gate ${key}: could not post the note (${e.message})`);
   }
 }

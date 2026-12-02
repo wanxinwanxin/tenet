@@ -166,6 +166,7 @@ export async function evaluateIssue(key, { issue = null, accountId = null, persi
     counts: { conflict: summary.conflictCount, check: summary.checkCount, aligned: summary.alignedCount, related: result.counts.related },
     decisionCount: decisions.filter((d) => isActive(d, today())).length,
     nearest: near,
+    property: summary,
   };
 }
 
@@ -696,9 +697,25 @@ export async function generateEvidence({ projectKey, from, to, spaceKey = null, 
 }
 
 /** The issue property the review gate reads (as the app). */
+/** The review gate's view of a work item: its stored verdict summary, or a fresh check. */
 export async function readGateState(key) {
   const issue = await jira.getIssue(key, 'app');
-  return issue?.properties?.tenet || null;
+  const p = issue?.properties?.tenet;
+  if (p) return p;
+  // Never checked (e.g. created before Tenet was installed): check it now.
+  return (await evaluateIssue(key, { issue })).property;
+}
+
+/** A visible note on the work item when the review gate could not check a transition. */
+export async function noteNotChecked(key, { toName, reason }) {
+  const doc = adf.doc([
+    adf.p(
+      adf.strong('Tenet could not check this transition'),
+      `${toName ? ` (to ${toName})` : ''} against the team's decisions, so it was allowed. Reason: ${reason}. `,
+      'Open the Tenet panel and choose Re-check; the miss is listed in the change-control evidence.'
+    ),
+  ]);
+  await jira.addComment(key, doc, 'app');
 }
 
 export async function statusName(id) {

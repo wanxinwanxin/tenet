@@ -18,14 +18,15 @@ const who = (acc) => (acc ? [adf.mention(acc)] : ['—']);
 
 /** Totals shown at the top of the page and returned to agents. */
 export function evidenceTotals(model) {
-  const t = { workItems: model.items.length, withConflicts: 0, exceptions: 0, notRelevant: 0, openConflicts: 0, reachedDoneWithOpenConflicts: 0, gateBlocks: 0, agentChecks: 0, agentBriefs: 0 };
+  const t = { workItems: model.items.length, withConflicts: 0, exceptions: 0, notRelevant: 0, openConflicts: 0, reachedDoneWithOpenConflicts: 0, gateBlocks: 0, notChecked: 0, agentChecks: 0, agentBriefs: 0 };
   for (const i of model.items) {
     if (i.conflicts.length || i.acknowledgements.some((a) => a.verdict === 'conflict')) t.withConflicts += 1;
     t.exceptions += i.acknowledgements.filter((a) => a.kind === 'exception').length;
     t.notRelevant += i.acknowledgements.filter((a) => a.kind === 'not-relevant').length;
     t.openConflicts += i.openConflicts;
     t.reachedDoneWithOpenConflicts += i.transitions.filter((h) => h.toCategory === 'done' && h.openConflicts > 0).length;
-    t.gateBlocks += i.blocks.length;
+    t.gateBlocks += i.blocks.filter((b) => b.kind !== 'not-checked').length;
+    t.notChecked += i.blocks.filter((b) => b.kind === 'not-checked').length;
     t.agentChecks += i.receipts.length;
     if (i.brief) t.agentBriefs += 1;
   }
@@ -45,8 +46,8 @@ export function evidenceDoc(model) {
     ]),
     adf.h(2, 'Summary'),
     table(
-      ['Work items checked', 'With conflicts', 'Exceptions logged', 'Marked not relevant', 'Conflicts still open', 'Reached Done with open conflicts', 'Review-gate blocks', 'Agent checks', 'Agent briefs'],
-      [[String(t.workItems), String(t.withConflicts), String(t.exceptions), String(t.notRelevant), String(t.openConflicts), String(t.reachedDoneWithOpenConflicts), String(t.gateBlocks), String(t.agentChecks), String(t.agentBriefs)]]
+      ['Work items checked', 'With conflicts', 'Exceptions logged', 'Marked not relevant', 'Conflicts still open', 'Reached Done with open conflicts', 'Review-gate blocks', 'Transitions not checked', 'Agent checks', 'Agent briefs'],
+      [[String(t.workItems), String(t.withConflicts), String(t.exceptions), String(t.notRelevant), String(t.openConflicts), String(t.reachedDoneWithOpenConflicts), String(t.gateBlocks), String(t.notChecked), String(t.agentChecks), String(t.agentBriefs)]]
     ),
     adf.h(2, 'Work items'),
     table(
@@ -77,7 +78,11 @@ export function evidenceDoc(model) {
   );
 
   const gates = model.items.flatMap((i) => [
-    ...i.blocks.map((b) => ({ at: b.at, key: i.key, url: i.url, what: `Blocked move to ${b.toName || b.to || 'review/done'}`, detail: (b.conflictIds || []).map(decLabel).join(', '), by: b.by })),
+    ...i.blocks.map((b) =>
+      b.kind === 'not-checked'
+        ? { at: b.at, key: i.key, url: i.url, what: `Not checked: move to ${b.toName || b.to || 'review/done'} allowed`, detail: `Tenet could not check it: ${b.error || 'unknown error'}`, by: b.by }
+        : { at: b.at, key: i.key, url: i.url, what: `Blocked move to ${b.toName || b.to || 'review/done'}`, detail: (b.conflictIds || []).map(decLabel).join(', '), by: b.by }
+    ),
     ...i.transitions.map((h) => ({ at: h.at, key: i.key, url: i.url, what: `${h.from || '?'} → ${h.to || '?'}`, detail: h.openConflicts ? `${h.openConflicts} open conflict(s) at the time` : 'no open conflicts', by: h.by })),
   ]);
   gates.sort((a, b) => String(b.at).localeCompare(String(a.at)));
@@ -104,7 +109,7 @@ export function evidenceDoc(model) {
     adf.bullets([
       'Decisions are read from Confluence (ADR pages and ◇ decision elements) and Jira (“Decision:” comments), or recorded through Tenet.',
       'Each work item is checked when it is created or edited, and again when decisions change. Every verdict quotes the text that triggered it.',
-      'Acknowledgements, exceptions, review-gate blocks, status changes and agent checks are recorded by Tenet as they happen.',
+      'Acknowledgements, exceptions, review-gate blocks, status changes and agent checks are recorded by Tenet as they happen. If Tenet itself fails during a transition, the transition is allowed and listed here as “not checked”.',
       'Checks are deterministic and literal: they can miss conflicts phrased in words a decision does not use. Treat this record as evidence of the checks performed, not as proof that no conflict exists.',
     ])
   );

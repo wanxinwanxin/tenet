@@ -167,6 +167,27 @@ function Receipts({ receipts }) {
   );
 }
 
+function GateLog({ gate }) {
+  if (!gate?.length) return null;
+  const when = (at) => new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return (
+    <Stack space="space.075">
+      <Heading size="xsmall">Review gate</Heading>
+      {gate.map((b, i) => {
+        const unchecked = b.kind === 'not-checked';
+        const to = b.toName || 'the next status';
+        return (
+          <Row key={i}>
+            <Lozenge appearance={unchecked ? 'moved' : 'removed'}>{unchecked ? 'Not checked' : 'Blocked'}</Lozenge>
+            <Text size="small">{unchecked ? `Move to ${to} allowed: Tenet could not check it (${b.error || 'error'})` : `Move to ${to}${b.conflictIds?.length ? ` · ${b.conflictIds.join(', ')}` : ''}`}</Text>
+            <Text size="small" color="color.text.subtle">{when(b.at)}</Text>
+          </Row>
+        );
+      })}
+    </Stack>
+  );
+}
+
 function RecordModal({ issueKey, onClose, onSaved }) {
   const [statement, setStatement] = useState('');
   const [rationale, setRationale] = useState('');
@@ -381,6 +402,7 @@ const App = () => {
       <NearMisses items={data?.nearest} onTeach={teach} busy={busy} title={live.length ? 'Also considered, not flagged' : 'Closest decisions, not flagged'} />
 
       <Receipts receipts={data?.receipts} />
+      <GateLog gate={data?.gate} />
       {data?.brief ? (
         <Text size="small" color="color.text.subtle">{`Agent brief in the description, updated ${fmtDate(data.brief.at)}.`}</Text>
       ) : null}
