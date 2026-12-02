@@ -505,7 +505,7 @@ export function evaluate(item, decisions, opts = {}) {
         base.reasons.unshift(
           where === 'out'
             ? `Applies to ${label.text}, not ${item.projectKey}: shown as context, not enforced here.`
-            : `Tenet can't tell whether this decision applies to ${item.projectKey}: shown as context, not enforced. Link its space to a project in Tenet's settings, or add an "Applies to:" line.`
+            : `${label.space && !label.space.startsWith('#') ? `Space ${label.space}` : 'Its space'} is not linked to a project, and ${item.projectKey} has its own: shown as context, not enforced here. Link the space to ${item.projectKey} or mark it company-wide in Tenet's settings, or add an "Applies to:" line.`
         );
         verdict = 'related';
       }

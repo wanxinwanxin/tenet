@@ -342,17 +342,24 @@ test('scope: a linked space applies to its project only; elsewhere it is context
   assert.ok(!nearest(item('DATA'), decisions, { links }).some((n) => n.decisionId === 'PAY-1'));
 });
 
-test('scope: unlinked decisions from several spaces are unsure, shown as context; one space applies everywhere', () => {
+test('scope: decisions from unlinked spaces apply wherever no space is linked; context in configured projects', () => {
   const two = [teamDec('A-1', 'Never use Kafka.', 'ALPHA'), teamDec('B-1', 'Use Postgres for new services.', 'BETA')];
-  const item = { key: 'X-1', projectKey: 'X', summary: 'Add a Kafka consumer for orders', description: '' };
-  const unsure = evaluate(item, two, {}).verdicts.find((v) => v.decisionId === 'A-1');
+  const item = (projectKey) => ({ key: `${projectKey}-1`, projectKey, summary: 'Add a Kafka consumer for orders', description: '' });
+  // Nothing linked: as before scoping existed, however many spaces hold decisions.
+  assert.equal(evaluate(item('X'), two, {}).verdicts.find((v) => v.decisionId === 'A-1').verdict, 'conflict');
+  // Project X has its own linked space: ALPHA's unlinked decision may be another team's.
+  const links = { spaceProjects: { XDEC: ['X'] } };
+  const unsure = evaluate(item('X'), two, { links }).verdicts.find((v) => v.decisionId === 'A-1');
   assert.equal(unsure.verdict, 'related');
   assert.equal(unsure.scoped.state, 'unsure');
-  assert.match(unsure.reasons[0], /can't tell whether this decision applies to X/);
-  // One team on the site (one space with decisions): as before scoping existed.
-  assert.equal(evaluate(item, [two[0]], {}).verdicts[0].verdict, 'conflict');
+  assert.match(unsure.reasons[0], /Space ALPHA is not linked to a project, and X has its own: shown as context/);
+  // ... while a project with no linked space still gets it.
+  assert.equal(evaluate(item('Y'), two, { links }).verdicts.find((v) => v.decisionId === 'A-1').verdict, 'conflict');
+  // Recorded in Tenet with no space or project: everywhere.
+  const recorded = { id: 'T-1', statement: 'Never use Kafka.', status: 'active', source: { type: 'tenet' }, guard: deriveGuard('Never use Kafka.') };
+  assert.equal(evaluate(item('X'), [recorded], { links }).verdicts[0].verdict, 'conflict');
   // A plan with no project is checked against every decision.
-  assert.equal(evaluate({ summary: 'Add a Kafka consumer', description: '' }, two, {}).verdicts[0].verdict, 'conflict');
+  assert.equal(evaluate({ summary: 'Add a Kafka consumer', description: '' }, two, { links }).verdicts[0].verdict, 'conflict');
 });
 
 test('scope: "Applies to: all teams" and company-wide spaces apply everywhere; an explicit project list wins', () => {
@@ -369,18 +376,19 @@ test('scope: "Applies to: all teams" and company-wide spaces apply everywhere; a
   assert.ok(isAllTeams('company-wide') && isAllTeams('All projects.') && !isAllTeams('payments'));
 });
 
-test('scope: the sample space is linked to the sample project, so a second team stays separate', () => {
-  // A judge's site: the KPAY sample (space linked by the sample installer) and their own space ENG
-  // (not linked), with their own project SCRUM.
+test("scope: a judge's site: the sample is linked to KPAY; their own space and project are not", () => {
   const links = { spaceProjects: { KPAYDEC: ['KPAY'] } };
-  const decisions = [teamDec('K-1', 'Never log cardholder data.', 'KPAYDEC'), teamDec('E-1', 'Never use Kafka.', 'ENG')];
+  const decisions = [
+    teamDec('K-1', 'Never log cardholder data.', 'KPAYDEC', { scope: scopeFrom(['all teams']) }),
+    teamDec('K-2', 'We will not add new Redis clusters.', 'KPAYDEC'),
+    teamDec('E-1', 'Never use Kafka.', 'ENG'),
+    teamDec('Q-1', 'Use Vitest.', 'QA'),
+  ];
   const ctx = scopeContext(decisions, links);
-  assert.equal(appliesTo(decisions[1], 'SCRUM', ctx), 'in', 'their own space applies to their own project');
-  assert.equal(appliesTo(decisions[1], 'KPAY', ctx), 'unsure', 'but only as context on the sample project');
-  assert.equal(appliesTo(decisions[0], 'SCRUM', ctx), 'out', "and the sample's rules stay on the sample project");
-  // A recorded decision with no space: one linked team on the site, so it applies.
-  const solo = scopeContext([decisions[0], { id: 'T-1', statement: 'Never use Kafka.', status: 'active', source: { type: 'tenet' } }], links);
-  assert.equal(appliesTo({ id: 'T-1', source: { type: 'tenet' } }, 'KPAY', solo), 'in');
+  assert.equal(appliesTo(decisions[0], 'SCRUM', ctx), 'in', "the sample's card-data rules are for all teams");
+  assert.equal(appliesTo(decisions[1], 'SCRUM', ctx), 'out', "the sample team's own ADRs stay on KPAY");
+  assert.equal(appliesTo(decisions[2], 'SCRUM', ctx), 'in', 'their own (unlinked) space applies to their own project');
+  assert.equal(appliesTo(decisions[2], 'KPAY', ctx), 'unsure', 'and only as context on the sample project');
 });
 
 test('scope: "Applies to:" on a decision item or on the page; space links typed in settings', () => {

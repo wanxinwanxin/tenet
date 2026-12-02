@@ -8,11 +8,13 @@
 //      space's link to the sample project, or a project with the same key as the space;
 //   4. the project of the Jira work item it was decided on (a "Decision:" comment, or a decision
 //      recorded from a work item).
-// Otherwise its scope is unknown. An unknown decision still applies when it cannot belong to
-// another team: the site has one team (one linked group of projects, or one space with unlinked
-// decisions), or the work item's project has no linked space and the decision comes from the only
-// space with unlinked decisions. Anything else is unsure,
-// and an unsure or out-of-scope decision is shown as context, never as a conflict.
+// Scoping applies only to projects that have a linked space ("configured" projects):
+//   - a decision from a linked space (or naming its projects) applies to those projects only;
+//   - a decision from a space linked to no project applies to every project with no linked space,
+//     and is shown as context in configured projects (it may be another team's);
+//   - a decision recorded in Tenet with no space, project or "Applies to:" applies everywhere.
+// Out-of-scope and unsure decisions are shown as context, never as a conflict. So a site where no
+// space is linked works exactly as before scoping existed.
 
 const ALL_TEAMS = /^(all|all teams|all projects|all products|every team|every project|everyone|company[- ]wide|org[- ]wide|organi[sz]ation[- ]wide|whole company|the whole company|global|engineering[- ]wide)$/i;
 
@@ -59,28 +61,16 @@ export function resolveScope(d, links = {}) {
 /** Everything evaluate() needs to scope a register. Build once per register and links. */
 export function scopeContext(decisions, links = {}) {
   const scopes = new Map();
-  const claimed = new Set();
-  const unknownHomes = new Set();
-  const teams = new Set(); // one entry per group of projects, and per space with unlinked decisions
+  // Configured projects: those a space is linked to (in Settings, the sample's link, or a space
+  // with the project's key). A decision's own "Applies to:" line or work item does not configure.
+  const claimed = new Set(Object.values(links.spaceProjects || {}).flat().map((p) => String(p).toUpperCase()));
   for (const d of decisions || []) {
     if (d.status && d.status !== 'active') continue;
     const s = resolveScope(d, links);
     scopes.set(d.id, s);
-    // Only a space linked to projects tells us which space is a project's team space. A decision
-    // scoped by its own "Applies to:" line or by the work item it was made on does not.
-    if (s?.projects && (s.how === 'linked-space' || s.how === 'same-key')) {
-      for (const p of s.projects) claimed.add(p);
-      teams.add([...s.projects].sort().join(','));
-    }
-    if (!s) {
-      const home = homeOf(d, links).space;
-      if (home) {
-        unknownHomes.add(home);
-        teams.add(`space:${home}`);
-      }
-    }
+    if (s?.how === 'same-key') for (const p of s.projects) claimed.add(p);
   }
-  return { scopes, claimed, unknownHomes, teams, links };
+  return { scopes, claimed, links };
 }
 
 /**
@@ -93,21 +83,16 @@ export function appliesTo(d, projectKey, ctx) {
   const s = ctx?.scopes?.has(d.id) ? ctx.scopes.get(d.id) : resolveScope(d, ctx?.links || {});
   if (s?.all) return 'in';
   if (s?.projects) return s.projects.includes(p) ? 'in' : 'out';
-  const claimed = ctx?.claimed || new Set();
-  const unknown = ctx?.unknownHomes || new Set();
-  // One team on the site: its decisions apply everywhere, as before scoping existed.
-  if ((ctx?.teams?.size ?? 0) <= 1) return 'in';
-  // The work item's project has no decisions of its own, and this decision comes from the only
-  // space whose decisions are not linked to a project: that space is this team's.
-  const home = homeOf(d, ctx?.links || {}).space;
-  if (!claimed.has(p) && unknown.size <= 1 && (!home || unknown.has(home))) return 'in';
-  return 'unsure';
+  // Recorded with no space, project or "Applies to:": everywhere.
+  if (!homeOf(d, ctx?.links || {}).space) return 'in';
+  // From a space linked to no project: applies where scoping is not configured.
+  return ctx?.claimed?.has(p) ? 'unsure' : 'in';
 }
 
 /** Words for where a decision applies, for the register and the panel. */
 export function scopeLabel(d, ctx) {
   const s = ctx?.scopes?.has(d.id) ? ctx.scopes.get(d.id) : resolveScope(d, ctx?.links || {});
-  if (!s) return { text: 'Not set', how: 'unknown' };
+  if (!s) return { text: 'Not set', how: 'unknown', space: homeOf(d, ctx?.links || {}).space };
   if (s.all) return { text: 'All teams', how: s.how };
   return { text: s.projects.join(', '), how: s.how };
 }
