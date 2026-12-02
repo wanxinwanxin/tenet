@@ -570,8 +570,11 @@ test("another team's decisions are context on KPAY work, and the 14 KPAY verdict
   const make = async (projectKey, summary) => (await jiraMod.createIssue({ projectKey, issueTypeId: '10001', summary, description: adf.doc([adf.p('')]), labels: [] }, 'user')).key;
   const d1 = await service.evaluateIssue(await make('DATA', 'Publish ledger events to a Kafka topic'));
   assert.ok(d1.verdicts.some((v) => v.verdict === 'conflict' && /Kafka/.test(v.statement)));
-  const d2 = await service.evaluateIssue(await make('DATA', 'Store CVV in the merchant table'));
-  assert.equal(d2.counts.conflict, 0, "the sample's card rules are KPAY's");
+  const d2 = await service.evaluateIssue(await make('DATA', 'Add Redis for session locks'));
+  assert.equal(d2.counts.conflict, 0, "the sample team's Redis ADR is KPAY's");
+  assert.equal(d2.verdicts.find((v) => v.scoped)?.scoped.appliesTo, 'KPAY');
+  const d3 = await service.evaluateIssue(await make('DATA', 'Store CVV in the merchant table'));
+  assert.equal(d3.counts.conflict, 1, "the sample's card-data rules apply to all teams");
   // An admin marks ENG company-wide: now it applies to KPAY too.
   await storeMod.saveSettings({ companySpaces: ['ENG'] });
   assert.ok((await service.evaluateIssue('KPAY-14')).verdicts.some((v) => v.verdict === 'conflict' && v.statement === 'Never use MongoDB.'));
@@ -579,5 +582,45 @@ test("another team's decisions are context on KPAY work, and the 14 KPAY verdict
   const list = await service.listAllDecisions();
   assert.equal(list.find((d) => d.statement === 'Never use Kafka; publish events to Kinesis.').appliesTo.text, 'DATA');
   assert.equal(list.find((d) => d.statement === 'Never use MongoDB.').appliesTo.text, 'All teams');
-  assert.equal(list.find((d) => /^Never log cardholder data/.test(d.statement)).appliesTo.text, 'KPAY');
+  assert.equal(list.find((d) => /^Never log cardholder data/.test(d.statement)).appliesTo.text, 'All teams');
+  assert.equal(list.find((d) => d.alias === 'ADR-001').appliesTo.text, 'KPAY');
+});
+
+// A judge's site already has its own projects and spaces, none linked to anything.
+test("a judge's own project and space: card-data rules and their own decisions flag; KPAY's team ADRs are context", async () => {
+  await seedAll();
+  const kpayBefore = {};
+  for (const k of [...site.issues.keys()]) kpayBefore[k] = (await service.evaluateIssue(k)).counts;
+  await jiraMod.createProject({ key: 'SCRUM', name: 'My team', leadAccountId: site.me }, 'user');
+  const make = async (summary) => (await jiraMod.createIssue({ projectKey: 'SCRUM', issueTypeId: '10001', summary, description: adf.doc([adf.p('')]), labels: [] }, 'user')).key;
+  const conflictsWith = async (summary, re) => {
+    const ev = await service.evaluateIssue(await make(summary));
+    return ev.verdicts.some((v) => v.verdict === 'conflict' && re.test(v.statement));
+  };
+  // (a) The sample's card-data rules say "Applies to: all teams".
+  assert.ok(await conflictsWith('Store CVV in the merchant table', /never store raw card numbers/), 'CVV in SCRUM');
+  assert.ok(await conflictsWith('Print the PAN to stdout when auth fails', /^Never log cardholder data/), 'PAN to stdout in SCRUM');
+  // (b) Their own decision, in a new space linked to nothing (and a second unlinked space).
+  const confluenceMod = await import('../src/lib/confluence.js');
+  const eng = await confluenceMod.createSpace({ key: 'MYENG', name: 'My engineering' });
+  const pg = await confluenceMod.createPage({ spaceId: eng.id, title: 'Our decisions', adfDoc: adf.doc([adf.decisions(['Never use Kafka; use SQS for async jobs.'])]) });
+  await confluenceMod.addLabels(pg.id, ['decision']);
+  const other = await confluenceMod.createSpace({ key: 'HANDBOOK', name: 'Handbook' });
+  const pg2 = await confluenceMod.createPage({ spaceId: other.id, title: 'Handbook decisions', adfDoc: adf.doc([adf.decisions(['Use Vitest for new frontend tests.'])]) });
+  await confluenceMod.addLabels(pg2.id, ['decision']);
+  await storeMod.setMeta('projectKeys', undefined);
+  await sync.syncConfluence({ full: true });
+  assert.ok(await conflictsWith('Publish order events to a Kafka topic', /^Never use Kafka/), 'own decision in own project');
+  // A KPAY team ADR on their ticket: context, naming where it applies.
+  const redis = await service.evaluateIssue(await make('Cache FX rates in Redis to cut checkout latency'));
+  assert.equal(redis.counts.conflict, 0);
+  const ctx = redis.verdicts.find((v) => v.scoped);
+  assert.equal(ctx.scoped.state, 'out');
+  assert.equal(ctx.scoped.wouldBe, 'conflict');
+  assert.equal(ctx.scoped.appliesTo, 'KPAY');
+  // Their unlinked space's decision on the sample project is context; the KPAY counts do not move.
+  await jiraMod.createIssue({ projectKey: 'KPAY', issueTypeId: '10001', summary: 'Add a Kafka topic for refunds', description: adf.doc([adf.p('')]), labels: [] }, 'user');
+  const kafka = await service.evaluateIssue('KPAY-15');
+  assert.equal(kafka.verdicts.find((v) => /^Never use Kafka/.test(v.statement)).scoped.state, 'unsure');
+  for (const k of Object.keys(kpayBefore)) assert.deepEqual((await service.evaluateIssue(k)).counts, kpayBefore[k], k);
 });
