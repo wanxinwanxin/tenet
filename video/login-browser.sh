@@ -2,9 +2,9 @@
 # One-time: log the recording browser profile into Atlassian.
 #
 # On the VM:   video/login-browser.sh
-# On the Mac:  ssh -N -L 9222:localhost:9222 agent-cloud
+# On your computer:  ssh -N -L 9222:localhost:9222 <your-vm>
 #              then open chrome://inspect in Chrome → Configure… → add localhost:9222 → under "Remote Target"
-#              click "inspect" on the id.atlassian.com tab → log in in the DevTools screencast (Google SSO works).
+#              click "inspect" on the id.atlassian.com tab → log in in the DevTools screencast.
 #              When Jira loads, close the DevTools window and press Ctrl+C here.
 # The session cookies stay in $PROFILE (never committed); video/record.mjs reuses them.
 set -euo pipefail
