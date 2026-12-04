@@ -68,7 +68,7 @@
       "clip": "raw/s06-loop.mp4",
       "min": 26,
       "lines": [
-        { "text": "Rules miss some wording. This reworded ticket is not flagged." },
+        { "text": "The rules miss most rewordings they were not written for. This ticket is not flagged." },
         { "text": "Tenet does not stop at nothing found: it shows the closest decisions, and what they share with the ticket." },
         { "text": "One click on This should conflict teaches Tenet the team's words, and the change is logged." },
         { "text": "The re-check flags it, and the gate blocks it." }

@@ -139,8 +139,10 @@ sets (other industries) the rules now reach 92% / 34% (held out) and 42% / 29%, 
 decisions written by an agent (the Rovo-reading path), 50% / 69% (held out). An outside reviewer's earlier 15 reworded pairs
 (used as a dev check) all get the expected verdict.
 
-What this means: the literal rules are right about two times in three and catch about a quarter of reworded
-conflicts in decisions they have never seen. So Tenet never stops at "nothing found": it shows the closest decisions,
+What this means: the literal rules are right about two times in three and catch about a quarter (21–28%) of reworded
+conflicts in decisions they have never seen. **So most of your own rewordings will not be flagged by the rules**: an
+outside reviewer's first 15 reworded pairs got a verdict on 6 (we tuned on those 15 afterwards, so they no longer
+count as unseen). Tenet never stops at "nothing found": it shows the closest decisions,
 Rovo reads decisions Tenet has no rule for and gives a second opinion, "This should conflict" teaches Tenet the team's
 words, and agents are told to stop and ask a person on a conflict rather than treat it as final.
 
@@ -150,7 +152,7 @@ register gives the single-team numbers again (4 of 58 flagged, no real conflict 
 projects. Until then nothing is scoped and the numbers are the unscoped ones, so a team trying Tenet on its own site
 loses nothing. Method, every number and every error: [`eval/`](eval/README.md).
 
-## Try it (judges: about 2 minutes)
+## Try it (judges: a few minutes)
 
 **Requires:** an Atlassian Cloud site with Jira, Confluence and Rovo enabled. Rovo is used only by the Tenet agent in
 Rovo chat (also opened by **Ask Tenet in Rovo**), **Ask Rovo to read it** and **Second opinion (Rovo)**. Everything
@@ -166,8 +168,11 @@ the MCP tools for Claude Code. Tenet makes no Forge LLM calls.
    *Never log cardholder data*. Then try `KPAY-3` (EU data to us-east-1), `KPAY-5` (release due inside the freeze),
    `KPAY-6` (settlement change in production: needs CAB approval), `KPAY-10` (aligned).
 4. Reword a ticket: create `KPAY` work items such as *Store CVV in the merchant table* or *Print the PAN to stdout
-   when auth fails*; each is flagged within seconds of saving. Or use **Try your own** on the Tenet page with your own
-   decisions and tickets.
+   when auth fails* and open them: the panel shows a conflict. Or use **Try your own** on the Tenet page with your own
+   decisions and tickets. **Expect misses on your own wording:** on reworded tickets it was not tuned on, the rules
+   flag about one real conflict in four (21–28% in our held-out tests). When nothing is flagged, the panel shows the
+   closest decisions (about three in four real conflicts are flagged or shown there), and **This should conflict**
+   teaches Tenet the word.
 5. Rovo: in a work item's panel click **Second opinion (Rovo)**, or on the Tenet page click **Ask Tenet in Rovo**.
 6. Review gate (needs a Jira admin and a workflow edit): add the validator *Tenet: no open conflicts* to the `KPAY`
    workflow's transition to *Done*. Moving `KPAY-2` to Done is then blocked; acknowledge the conflict with a reason in

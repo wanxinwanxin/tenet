@@ -684,6 +684,9 @@ function TryOwn() {
       <Text>
         Test Tenet on your own words. Write one decision per line, and a work item (first line is the summary) or an agent's plan. Nothing is saved.
       </Text>
+      <Text color="color.text.subtle">
+        The rules are literal: on reworded tickets they were not tuned on, they flag about one real conflict in four. When they miss, Tenet shows the closest decisions, and This should conflict teaches it the word.
+      </Text>
       <Inline space="space.100" shouldWrap>
         {EXAMPLES.map((ex) => (
           <Button
