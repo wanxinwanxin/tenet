@@ -1,6 +1,6 @@
 // Records the browser scenes of the demo video with Playwright, one take per scene:
-//   node video/record.mjs <scene id> [--headed]        e.g. node video/record.mjs s03-exception
-//   node video/record.mjs harness-check                 plumbing test on a local page (no login needed)
+//   TENET_SITE=https://<your-site>.atlassian.net node video/record.mjs <scene id> [--headed]   e.g. s03-exception
+//   node video/record.mjs harness-check                 plumbing test on a local page (no login or site needed)
 // Uses the logged-in recording profile (video/login-browser.sh). Each take is paced to the scene's narration
 // (video/build/timeline.json from assemble.py: when each line is spoken and how long the scene runs), shows a
 // cursor, and is written to video/raw/<scene>.mp4, which assemble.py then uses instead of the placeholder.
@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const VIDEO = path.dirname(fileURLToPath(import.meta.url));
-const SITE = process.env.TENET_SITE || 'https://example.atlassian.net';
+const SITE = (process.env.TENET_SITE || '').replace(/\/+$/, '');
 const APP_PAGE = process.env.TENET_APP_PAGE || '/jira/apps/b8557af8-cd8c-455c-85f2-1c3156915811/0cf3a926-cb19-41ee-99de-65ba0f5d9d0f';
 const PROFILE = process.env.TENET_VIDEO_PROFILE || path.join(os.homedir(), '.config', 'tenet-video-profile');
 const sceneId = process.argv[2];
@@ -199,6 +199,11 @@ fs.mkdirSync(tmp, { recursive: true });
 fs.mkdirSync(raw, { recursive: true });
 
 const local = sceneId === 'harness-check';
+if (!local && !/^https:\/\/[^/\s]+$/.test(SITE)) {
+  console.error('Set TENET_SITE to the Atlassian site that has Tenet installed, e.g.\n' +
+    `  TENET_SITE=https://<your-site>.atlassian.net node video/record.mjs ${sceneId}`);
+  process.exit(1);
+}
 const opts = { headless: !headed, viewport: { width: 1280, height: 720 }, recordVideo: { dir: tmp, size: { width: 1280, height: 720 } }, args: ['--no-sandbox'] };
 const browser = local ? await chromium.launch(opts) : null;
 const ctx = local ? await browser.newContext(opts) : await chromium.launchPersistentContext(PROFILE, opts);

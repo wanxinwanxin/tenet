@@ -28,6 +28,8 @@ The voice is Piper's `en_US-ljspeech-high` (the LJ Speech dataset is public doma
    when each line is spoken), which the recorders use for pacing.
 
 ## After the browser login
+The browser scripts need the site: `export TENET_SITE=https://<your-site>.atlassian.net` (no default; they stop if it
+is missing). `node video/check-ui.mjs` is a read-only check that the app's pages load, with screenshots.
 1. Browser scenes: `node video/record.mjs s01-gate` (and s03-exception, s04-evidence, s05-sources, s06-loop, s08-rovo).
    Each take goes to `video/raw/<scene>.mp4`. The steps follow the app's labels but are untested on the live site:
    check every take by eye. `node video/record.mjs harness-check` tests the plumbing without a login.

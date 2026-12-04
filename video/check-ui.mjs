@@ -1,5 +1,5 @@
 // Live UI check on the demo site with the logged-in recording profile (see login-browser.sh).
-//   node video/check-ui.mjs [outDir]
+//   TENET_SITE=https://<your-site>.atlassian.net node video/check-ui.mjs [outDir]
 // Opens the Tenet page and a few work items, waits for the Forge UI Kit iframes, saves
 // screenshots and prints console errors. Read-only: it clicks nothing that writes.
 import { chromium } from 'playwright';
@@ -7,7 +7,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const SITE = process.env.TENET_SITE || 'https://example.atlassian.net';
+const SITE = (process.env.TENET_SITE || '').replace(/\/+$/, '');
+if (!/^https:\/\/[^/\s]+$/.test(SITE)) {
+  console.error('Set TENET_SITE to the Atlassian site that has Tenet installed, e.g.\n' +
+    '  TENET_SITE=https://<your-site>.atlassian.net node video/check-ui.mjs');
+  process.exit(1);
+}
 const APP_PAGE = process.env.TENET_APP_PAGE || '/jira/apps/b8557af8-cd8c-455c-85f2-1c3156915811/0cf3a926-cb19-41ee-99de-65ba0f5d9d0f';
 const PROFILE = process.env.TENET_VIDEO_PROFILE || path.join(os.homedir(), '.config', 'tenet-video-profile');
 const out = process.argv[2] || path.join(process.cwd(), 'video', 'shots');
