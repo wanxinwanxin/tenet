@@ -1,6 +1,6 @@
 # Tenet
 
-**Tenet checks every Jira ticket and every coding agent's plan against your team's decisions, before code exists.**
+**Tenet checks every Jira ticket, and the plans coding agents send it, against your team's decisions, before code exists.**
 
 Tenet is a Forge app for Jira (with Confluence) for engineering teams that work under rules: PCI DSS scope, SOX change
 control, data residency, and their own architecture decisions. It reads the decisions the team writes down, flags

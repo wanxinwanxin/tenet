@@ -43,7 +43,7 @@ export function samplePages(today) {
         adf.p(
           'Kestrel Payments processes card payments for 4,000 merchants. We are in PCI DSS scope and our settlement systems are SOX in-scope. ',
           'We record decisions where we make them: ADR pages, and the ◇ decision element in meeting notes. ',
-          'Tenet checks every Jira work item, and every coding agent working on one, against them.'
+          'Tenet checks every Jira work item, and the plans coding agents send it, against them.'
         ),
         adf.h(2, 'Recorded by Tenet'),
         adf.p('Decisions recorded from Jira, Rovo or a coding agent are appended below.'),

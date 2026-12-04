@@ -20,7 +20,7 @@
       "title": "Title",
       "min": 9,
       "lines": [
-        { "text": "Tenet checks every Jira work item, and every coding agent's plan, against your team's own decisions." },
+        { "text": "Tenet checks every Jira work item, and the plans coding agents send it, against your team's own decisions." },
         { "text": "It is built for regulated payments teams: PCI DSS scope, SOX change control, data residency.", "say": "It is built for regulated payments teams: P C I D S S scope, socks change control, data residency." }
       ]
     },

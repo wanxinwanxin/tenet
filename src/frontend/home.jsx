@@ -900,7 +900,7 @@ function Agents({ info }) {
       </Stack>
       <Stack space="space.100">
         <Heading size="small">Coding agents over MCP (Claude Code, Cursor, …)</Heading>
-        <Text>Tenet exposes 10 tools through the Atlassian MCP server, so a coding agent checks its plan against your decisions before it writes code.</Text>
+        <Text>Tenet exposes 10 tools through the Atlassian MCP server, so a coding agent can check its plan against your decisions before it writes code.</Text>
         <List type="ordered">
           <ListItem>
             <Text>
@@ -1051,7 +1051,7 @@ const App = () => {
     <Stack space="space.200">
       <Stack space="space.050">
         <Heading size="large">Tenet</Heading>
-        <Text color="color.text.subtle">Checks every ticket and every coding agent's plan against your team's decisions.</Text>
+        <Text color="color.text.subtle">Checks every Jira work item, and the plans coding agents send it, against your team's decisions.</Text>
       </Stack>
       {error ? (
         <SectionMessage appearance="error" title="Tenet could not load">
