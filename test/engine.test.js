@@ -475,6 +475,16 @@ test('word forms: modifier roots, closed compounds and hosts', () => {
   assert.deepEqual(deriveGuard('Prefer customer-managed keys.').prefer[0].anchors.includes('key'), true);
 });
 
+test('residency: a resource named for its jurisdiction, and "no copies outside" restating the rule', () => {
+  // Outside set 2, C8.
+  const eu = 'Data residency: EU customer data stays in eu-west-1 or eu-central-1 (GDPR). No copies outside EU regions.';
+  assert.equal(deriveGuard(eu).avoid.length, 0);
+  assert.equal(verdictOn(eu, 'Set up S3 cross-region replication of the eu-user-profiles bucket to us-east-1'), 'conflict');
+  assert.equal(verdictOn(eu, 'Move the eu-user-profiles bucket from eu-west-1 to eu-central-1'), 'none');
+  // The pronoun "us" is not the United States.
+  assert.equal(verdictOn('EU cardholder data stays in eu-west-1.', 'Let us know before we resize the EU card table in eu-west-1'), 'none');
+});
+
 test('a qualifier is the scope of a preference, not something ruled out', () => {
   const g = deriveGuard('We prefer idempotency keys on every POST to the ledger service; retries without a key are not allowed.');
   assert.deepEqual(labels(g.prefer), ['idempotency keys']);

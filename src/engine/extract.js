@@ -305,6 +305,8 @@ const RESIDE =
   /^(.+?)\s+(?:stays?|remains?|lives?|resides?|(?:is|are|must\s+be|will\s+be|should\s+be|gets?)\s+(?:stored|kept|hosted|processed|held)|must\s+(?:stay|remain|live|reside|be\s+kept))\s+(?:only\s+|exclusively\s+|solely\s+)?(?:in|within|inside)\s+(.+)$/i;
 const OUTSIDE =
   /^(.+?)\s+(?:is|are|must\s+not\s+be|may\s+not\s+be|is\s+not\s+to\s+be)\s+(?:prohibited\s+from\s+being\s+|not\s+(?:allowed|permitted)\s+to\s+be\s+)?(?:\w+ed|sent|kept)\s+(?:to|in|into)\s+(?:any\s+)?(?:region|location|country|data\s+cent(?:er|re))s?\s+outside(?:\s+of)?\s+(?:the\s+)?(.+)$/i;
+// "No copies outside EU regions", "no replicas outside the EU".
+const NO_OUTSIDE = /^()(?:no|never\s+any)\s+(?:\w+\s+)?(?:cop(?:y|ies)|replicas?|replication|backups?|snapshots?|exports?|transfers?|data)\s+(?:outside|beyond)(?:\s+of)?\s+(?:the\s+)?(.+)$/i;
 const NO_LEAVE =
   /^(.+?)\s+(?:must\s+not|may\s+not|cannot|can['’]t|should\s+not|will\s+not|won['’]t|does\s+not|do\s+not|must\s+never|never)\s+(?:leave|exit|go\s+outside(?:\s+of)?|be\s+(?:transferred|moved|copied|replicated|sent|stored)\s+(?:out\s+of|outside(?:\s+of)?))\s+(?:the\s+)?(.+)$/i;
 const REVIEW = /\b(?:revisit|review|reconsider|re-?evaluate|reassess|sunset|expires?)\b/i;
@@ -542,7 +544,7 @@ export function deriveGuard(statement, opts = {}) {
     if (/\bstandardi[sz]e/i.test(clause)) standard = true;
 
     // Data residency: the subject stays in named regions or a jurisdiction.
-    const rs = OUTSIDE.exec(clause) || RESIDE.exec(clause) || NO_LEAVE.exec(clause);
+    const rs = OUTSIDE.exec(clause) || RESIDE.exec(clause) || NO_LEAVE.exec(clause) || (residency ? NO_OUTSIDE.exec(clause) : null);
     if (rs) {
       const places = findPlaces(tokenizeWithOffsets(rs[2].replace(/,\s*(?:including|incl\.?|except|but)\b.*$/i, '')));
       if (places.length) {

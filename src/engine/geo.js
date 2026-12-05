@@ -42,6 +42,8 @@ const GEO_NAMES = {
 };
 
 const key = (s) => tokenize(s).join(' ');
+const NAMED_FOR = /^(eu|uk|us|usa|emea|apac|eea)-[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const NAMED_GEO = { eu: 'eu', eea: 'eu', emea: 'eu', uk: 'uk', us: 'us', usa: 'us', apac: 'apac' };
 const REGION = new Map(); // canonical phrase → geo
 for (const [geo, list] of Object.entries(REGION_LIST)) for (const r of list) REGION.set(key(r), geo);
 const GEO = new Map();
@@ -69,6 +71,12 @@ export function findPlaces(toks) {
       if (region || geo) {
         out.push({ phrase, geo: region || geo, kind: region ? 'region' : 'geo', index: i, length: len });
         i += len - 1;
+        break;
+      }
+      // A resource named for its jurisdiction: "eu-user-profiles" bucket, "us-payments-db".
+      const pre = len === 1 ? NAMED_FOR.exec(toks[i].token) : null;
+      if (pre) {
+        out.push({ phrase: GEO.has(pre[1]) ? pre[1] : NAMED_GEO[pre[1]] === 'us' ? 'usa' : pre[1], geo: NAMED_GEO[pre[1]], kind: 'geo', index: i, length: 1, named: true });
         break;
       }
     }
