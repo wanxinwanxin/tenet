@@ -175,6 +175,56 @@ fixes are tuned on a separate blind set, and this set is only re-scored. Every v
   the hyphen split was dropped and the co-mention rule narrowed, both checked on the dev sets. So this set is
   untuned but no longer unseen; the blind set's test half below is the clean held-out number.
 
+## Outside set 2: platform, security and data wording (2026-12-05)
+
+[`outside-platform.json`](outside-platform.json): a third outside reviewer's own 12 pairs (8 conflicts, 4 not), in
+platform, security and data-engineering wording rather than payments, copied verbatim from its run of **Try your
+own** (issue keys included, as pasted). Each pair is checked on its own. Scored at `5b61c1f` before any change, then
+after the general fixes it prompted. Every verdict: [`results-outside-platform.md`](results-outside-platform.md).
+
+| Outside set 2 | Conflicts flagged (of 8) | False *Aligned* | Non-conflicts flagged (of 4) |
+|---|---|---|---|
+| Rules only, first contact | 2 | 1 (C6) | 0 |
+| Rules + AI reading, first contact (7 calls, offline as above) | 7 | 1 (C6: the rules answered, so the model was not asked) | 0 |
+| Rules only, after the fixes | 4 | 0 | 0 |
+| Rules + AI reading, after (7 calls, 2 new) | 8 | 0 | 0 |
+
+The fixes are general; none names a pair's words. Every other set (all 12 runs in the table under "Reproduce")
+scored exactly the same before and after each one, so they neither help nor hurt there, and this set is now seen:
+**2 of 8 is the number to expect on a stranger's wording**, in line with 21–28% held out.
+
+- **A stated exception is never the rule.** "Exception: throwaway CI test databases may use the default AWS-managed
+  key" was read as a preference, so a prod database on the default key was *Aligned*. Exception clauses ("Exception:",
+  "The only exception is …", "except for …"; not "No exceptions") are kept apart; a ticket inside one turns a conflict
+  into a check at most. C6 now gets no rules verdict (the main sentence has no rule Tenet can read), and the AI
+  reading catches it.
+- **Word forms** (C7): a modifier root with a generic head is the thing ("cron-scheduled scripts" → cron); closed
+  compounds of a 4+ letter name count ("crontab", "kubectl", "Dockerfile"; "log" never matches "login");
+  "individual" no longer identifies a thing; "hosts" covers server, box, bastion, VM.
+- **Regions** (C8): a resource named for its jurisdiction ("eu-user-profiles", "us-payments-db") names it (the pronoun
+  "us" does not), and "No copies outside EU regions" after a residency rule widens the allowed places instead of
+  becoming "Avoid: copies".
+- **Teach button** (C1, C4): it suggested "INV-221" and "GitHub", and after teaching "GitHub" a compliant ticket
+  ("move the GitHub Actions deploy job to OIDC federation") conflicted. Suggestions now skip issue keys, offer a bare
+  product name only when the decision itself picks or rules out named products (Valkey for "no new Redis"), and
+  offer phrases otherwise ("access key", "IAM user"). A taught word in work that also follows the decision (its
+  preferred thing, its requirement, or a move to its own words) is shown as context, not a conflict.
+- Still missed by the rules: C1 (OTel collector vs a Splunk HEC forwarder), C3 (masked views vs `SELECT` on the raw
+  table), C4 (no long-lived IAM keys vs an IAM user's access key), C6. The AI reading gets all four.
+
+**Tried and dropped: a check when the rule is understood but nothing matched.** Giving *Check* to a ticket that is
+close to a decision Tenet has a rule for (relevance at or above a threshold, two shared words) roughly doubles flagged
+recall, but flagged precision falls on most held-out sets, so it is not in the app:
+
+| Held-out set, flagged precision / recall | Today | Threshold 8 | 6 | 4 |
+|---|---|---|---|---|
+| Reworded tickets, test half | 62% / 25% | 59% / 46% | 56% / 52% | 46% / 54% |
+| Payments, test half | 42% / 23% | 46% / 40% | 43% / 49% | 41% / 58% |
+| Set 1, Arclight | 78% / 33% | 49% / 60% | 37% / 60% | 28% / 64% |
+| Set 3 | 44% / 21% | 35% / 47% | 30% / 55% | 25% / 59% |
+
+It also does nothing in **Try your own**, where each register is one or a few decisions and relevance stays low.
+
 ## Round 3: payments wording (2026-12-02)
 
 An outside review found the rules misread everyday payments wording: filler words became required terms ("storing
@@ -355,4 +405,6 @@ node eval/run.mjs eval/paraphrase.json --split=test --pool=eval/heldout.json,eva
 node eval/run.mjs eval/blind-payments.json --split=test                 # round 3, held-out half
 node eval/run.mjs eval/outside.json                                     # outside set (untuned)
 node eval/ai-reading.mjs eval/outside.json                              # + AI reading, offline (cached)
+node eval/run.mjs eval/outside-platform.json                            # outside set 2 (platform wording)
+node eval/ai-reading.mjs eval/outside-platform.json                     # + AI reading, offline (cached)
 ```
