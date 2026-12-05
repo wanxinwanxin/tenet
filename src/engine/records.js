@@ -149,6 +149,7 @@ export function mergeExplicit(source, manual) {
     prefer: man.replace && man.prefer ? man.prefer : list(src.prefer, man.prefer),
     requires: man.requires || src.requires || null,
     window: man.window || src.window || null,
+    taught: list(src.taught, man.taught),
     replace: Boolean(man.replace),
   };
 }

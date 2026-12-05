@@ -516,6 +516,17 @@ test('try your own: a miss shows the closest decisions and aliases fix it', asyn
   assert.equal(fixed.counts.conflict, 1);
 });
 
+test('try your own: a taught word never flags work that also follows the decision', async () => {
+  const { tryOwn } = await import('../src/lib/tryit.js');
+  const keys = 'No long-lived IAM access keys. CI pipelines authenticate to AWS with OIDC federation only.';
+  const taught = { 'T-1': ['GitHub'] };
+  const bad = tryOwn({ decisions: keys, work: 'Create an IAM user with an access key for the GitHub Actions deploy job', aliases: taught });
+  assert.equal(bad.counts.conflict, 1);
+  const ok = tryOwn({ decisions: keys, work: 'Move the GitHub Actions deploy job to OIDC federation and revoke the IAM user key', aliases: taught });
+  assert.equal(ok.counts.conflict + ok.counts.check, 0);
+  assert.match(ok.verdicts[0].reasons[0], /also follows T-1/);
+});
+
 // ---- Change-control evidence -------------------------------------------------------------
 
 test('review gate blocks open conflicts, logs the block, and lets acknowledged work through', async () => {

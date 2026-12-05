@@ -606,6 +606,7 @@ export async function addAlias(decisionId, phrase, { accountId = null, via = 'Te
   const mg = { ...(d.manualGuard || {}) };
   const current = mg.avoid || [];
   if (!current.some((a) => a.toLowerCase() === words.toLowerCase())) mg.avoid = [...current, words];
+  if (!(mg.taught || []).some((a) => a.toLowerCase() === words.toLowerCase())) mg.taught = [...(mg.taught || []), words];
   d.manualGuard = mg;
   d.guard = deriveGuard(d.statement, { refDate: d.decidedAt, explicit: mergeExplicit(d.sourceGuard, mg) });
   d.aliasLog = [...(d.aliasLog || []), { phrase: words, by: accountId, at: new Date().toISOString(), via, issueKey }].slice(-50);

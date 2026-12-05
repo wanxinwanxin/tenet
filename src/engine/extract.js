@@ -377,7 +377,7 @@ function requirementFrom(subjectRaw, verb, objectRaw) {
  * @param {string} statement  the decision itself
  * @param {object} [opts]
  * @param {string} [opts.refDate] ISO date used to infer years in dates (usually the decision date)
- * @param {object} [opts.explicit] { avoid: string[], prefer: string[], requires: {when, must}, window }
+ * @param {object} [opts.explicit] { avoid: string[], prefer: string[], requires: {when, must}, window, taught: string[] }
  */
 export function deriveGuard(statement, opts = {}) {
   const avoid = [];
@@ -797,6 +797,10 @@ export function deriveGuard(statement, opts = {}) {
       }
     }
   }
+  // Words a team taught ("This should conflict") are marked, so a taught word never flags work that
+  // also follows the decision (see match.js).
+  const taught = new Set((ex.taught || []).map(norm));
+  if (taught.size) for (const t of avoid) if (taught.has(norm(t.label))) t.taught = true;
   for (const p of ex.prefer || []) if (!havePrefer.has(norm(p))) addPrefer(p);
   if (ex.requires && ex.requires.when && ex.requires.must) {
     // "settlement, ledger, payments" means any of them; `also` ("production") must show up too.

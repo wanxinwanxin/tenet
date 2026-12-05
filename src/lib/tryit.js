@@ -23,7 +23,7 @@ export function tryOwn({ decisions = '', work = '', dueDate = null, index = [], 
     title: statement,
     status: 'active',
     // Aliases taught in this session ("This should conflict") join the pasted decision's guardrail.
-    guard: deriveGuard(statement, { refDate: t, explicit: aliases[`T-${i + 1}`]?.length ? { avoid: aliases[`T-${i + 1}`] } : undefined }),
+    guard: deriveGuard(statement, { refDate: t, explicit: aliases[`T-${i + 1}`]?.length ? { avoid: aliases[`T-${i + 1}`], taught: aliases[`T-${i + 1}`] } : undefined }),
     aliases: aliases[`T-${i + 1}`] || [],
   }));
   const lines = String(work || '').trim().split(/\n+/);
