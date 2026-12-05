@@ -1,5 +1,5 @@
 {
-  "_about": "The 3:00 demo video, scene by scene (storyboard: hackathons entries/codegeist2026/video-script.md). Each line is spoken by Piper and shown as the caption while it is spoken; `say` overrides the spoken form only. kind: card (rendered from scenes/cards.html), terminal (rendered from a Claude Code transcript), browser (a Playwright recording in video/raw/). A scene without its clip gets a labelled placeholder slate, and the output is then the rough cut, never video/demo.mp4. Numbers are rules-only, from eval/README.md (held-out halves, scored once); the AI reading is off in the app and is not narrated.",
+  "_about": "The 3:00 demo video, scene by scene (storyboard: hackathons entries/codegeist2026/video-script.md). Each line is spoken by Piper and shown as the caption while it is spoken; `say` overrides the spoken form only. kind: card (rendered from scenes/cards.html), terminal (rendered from a Claude Code transcript), browser (a Playwright recording in video/raw/). A scene without its clip gets a labelled placeholder slate, and the output is then the rough cut, never video/demo.mp4. Scenes play in this order; ids match the clip names, so the numbers (s09) come right after the miss (s06), and the video ends on the agent and the end card. Numbers are rules-only held-out halves from eval/README.md; the AI reading is off in the app and is not narrated.",
   "scenes": [
     {
       "id": "s01-gate",
@@ -75,6 +75,29 @@
       ]
     },
     {
+      "id": "s09-numbers",
+      "kind": "card",
+      "card": "numbers",
+      "title": "Honest numbers",
+      "min": 14,
+      "lines": [
+        { "text": "On tickets it never saw, a conflict flagged by the rules is right about two times in three, and the rules catch 21 to 28 percent of reworded conflicts." },
+        { "text": "Three in four real conflicts are flagged or shown among the closest decisions. Every number and every error is published." }
+      ]
+    },
+    {
+      "id": "s08-rovo",
+      "kind": "browser",
+      "title": "Rovo reads what the rules can't",
+      "shot": "Register: a decision marked 'No rule yet', Ask Rovo to read it, Rovo proposes what it rules out, confirm, rule labelled 'Rovo's reading'. Fallback: Second opinion on KPAY-13.",
+      "clip": "raw/s08-rovo.mp4",
+      "min": 18,
+      "lines": [
+        { "text": "When Tenet cannot turn a decision into a rule, it says so. Ask Rovo to read it, and you confirm what it proposes." },
+        { "text": "That runs on your site's Rovo. Tenet's own checks use no AI at all." }
+      ]
+    },
+    {
       "id": "s07-agent",
       "kind": "terminal",
       "title": "A coding agent stops and asks",
@@ -101,29 +124,6 @@
       "lines": [
         { "text": "You can also hand a work item to Tenet itself." },
         { "text": "Assign it, and Tenet replies with its verdict and a receipt, then hands it back." }
-      ]
-    },
-    {
-      "id": "s08-rovo",
-      "kind": "browser",
-      "title": "Rovo reads what the rules can't",
-      "shot": "Register: a decision marked 'No rule yet', Ask Rovo to read it, Rovo proposes what it rules out, confirm, rule labelled 'Rovo's reading'. Fallback: Second opinion on KPAY-13.",
-      "clip": "raw/s08-rovo.mp4",
-      "min": 18,
-      "lines": [
-        { "text": "When Tenet cannot turn a decision into a rule, it says so. Ask Rovo to read it, and you confirm what it proposes." },
-        { "text": "That runs on your site's Rovo. Tenet's own checks use no AI at all." }
-      ]
-    },
-    {
-      "id": "s09-numbers",
-      "kind": "card",
-      "card": "numbers",
-      "title": "Honest numbers",
-      "min": 14,
-      "lines": [
-        { "text": "On tickets it never saw, a conflict flagged by the rules is right about two times in three, and the rules catch 21 to 28 percent of reworded conflicts." },
-        { "text": "Three in four real conflicts are flagged or shown among the closest decisions. Every number and every error is published." }
       ]
     },
     {
