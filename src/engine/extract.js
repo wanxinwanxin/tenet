@@ -35,7 +35,7 @@ const SOFT_QUALIFIERS = new Set('database db new all any service app application
 
 // Adjectives that do not identify the thing itself ("raw card numbers" ≈ "card numbers"), and
 // vendor prefixes ("AWS Lambda" ≈ "Lambda") when something more specific is left.
-const MODIFIERS = new Set('raw plain full entire whole complete actual real unmasked unencrypted cleartext plaintext unredacted untokenised untokenized aws amazon google gcp azure microsoft apache'.split(' '));
+const MODIFIERS = new Set('individual single specific dedicated raw plain full entire whole complete actual real unmasked unencrypted cleartext plaintext unredacted untokenised untokenized aws amazon google gcp azure microsoft apache'.split(' '));
 
 // Context that only states the decision's scope ("in new frontend code", "for all services"):
 // tickets rarely repeat it, so it is not required for a match.
@@ -118,8 +118,16 @@ function splitList(raw) {
 
 // The tokens that must appear for a phrase to count as mentioned. Generic heads are
 // dropped ("Redis clusters" → ["redis"]) unless nothing specific is left.
+// "cron-scheduled scripts", "cookie-based sessions": the thing is the root of the modifier, and a
+// generic head ("scripts", "jobs") adds nothing a ticket would repeat.
+const ROOT_MODIFIER = /^([a-z0-9]{3,})-(?:scheduled|based|driven|triggered|managed|powered|backed|run|launched|started)$/;
+const SOFT_HEADS = new Set('script job task process approach solution setup tooling tool workflow'.split(' '));
+const NOT_ROOTS = new Set('self non pre co re multi cross long short high low well user customer team vendor event'.split(' '));
+
 export function anchorTokens(phrase) {
-  const all = contentTokens(phrase).filter((t) => !/^[0-9.]+$/.test(t));
+  const raw = contentTokens(phrase).filter((t) => !/^[0-9.]+$/.test(t));
+  const rootAt = raw.findIndex((t) => ROOT_MODIFIER.test(t) && !NOT_ROOTS.has(ROOT_MODIFIER.exec(t)[1]));
+  const all = rootAt >= 0 && raw.length === rootAt + 2 && SOFT_HEADS.has(raw[rootAt + 1]) ? [...raw.slice(0, rootAt), ROOT_MODIFIER.exec(raw[rootAt])[1]] : raw;
   const toks = all.filter((t) => !MODIFIERS.has(t)).length ? all.filter((t) => !MODIFIERS.has(t)) : all;
   const specific = toks.filter((t) => !GENERIC.has(t));
   return specific.length ? specific : toks;

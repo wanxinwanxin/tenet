@@ -463,6 +463,18 @@ test('a stated exception narrows a rule; it is never the rule and never makes wo
   assert.equal(deriveGuard('Vendors need an AOC on file before integration. No exceptions for pilots.').exceptions, undefined);
 });
 
+test('word forms: modifier roots, closed compounds and hosts', () => {
+  // Outside set 2, C7.
+  const cron = 'Batch jobs are orchestrated in Airflow. Avoid cron-scheduled scripts on individual hosts.';
+  assert.deepEqual(deriveGuard(cron).avoid[0].anchors, ['cron']);
+  assert.equal(verdictOn(cron, 'Schedule the nightly dbt run with a crontab entry on the bastion box'), 'conflict');
+  assert.equal(verdictOn(cron, 'Replace the nightly crontab jobs on the bastion box with Airflow DAGs'), 'aligned');
+  // A compound needs a 4+ letter root and a known tail: "log" never matches "login".
+  assert.equal(verdictOn('Never log card numbers.', 'Fix the login page card number field'), 'none');
+  // "customer-managed keys" keeps its words: the root rule is only for generic heads.
+  assert.deepEqual(deriveGuard('Prefer customer-managed keys.').prefer[0].anchors.includes('key'), true);
+});
+
 test('a qualifier is the scope of a preference, not something ruled out', () => {
   const g = deriveGuard('We prefer idempotency keys on every POST to the ledger service; retries without a key are not allowed.');
   assert.deepEqual(labels(g.prefer), ['idempotency keys']);

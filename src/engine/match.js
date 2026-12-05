@@ -85,6 +85,12 @@ function analyse(item) {
   return out;
 }
 
+// Closed compounds of a named tool: "crontab" and "cronjob" are cron, "kubectl" is kube,
+// "Dockerfile" is Docker. Only for anchors of 4+ letters, so "log" never matches "login".
+const COMPOUND_TAIL = /^(?:tab|tabs|job|jobs|file|files|ctl|d)$/;
+const isTok = (tok, a) => tok === a || (a.length >= 4 && tok.length > a.length && tok.startsWith(a) && COMPOUND_TAIL.test(tok.slice(a.length)));
+const hasTok = (sent, a) => sent.set.has(a) || (a.length >= 4 && [...sent.set].some((t) => isTok(t, a)));
+
 // Is `term` mentioned in this sentence? Returns the index of the first anchor token or -1.
 function mentionIndex(sent, term) {
   const anchors = term.anchors || [];
@@ -94,13 +100,13 @@ function mentionIndex(sent, term) {
     return i;
   }
   // The named thing, or (for a class such as PHI) any concrete member of it.
-  let hit = anchors.every((a) => sent.set.has(a)) ? anchors : null;
+  let hit = anchors.every((a) => hasTok(sent, a)) ? anchors : null;
   // A class member the decision itself prefers ("no second PSP" when Adyen is the one) is not ruled out.
   if (!hit && term.alts) hit = term.alts.find((alt) => alt.every((a) => sent.set.has(a)) && !(term.preferred || []).includes(alt.join(' '))) || null;
   if (!hit) return -1;
   if (term.verbs?.length && !term.verbs.some((v) => sent.verbs.has(v))) return -1;
   if (term.context?.length && !term.context.some((c) => sent.set.has(c) || sent.verbs.has(verbKey(c)))) return -1;
-  return sent.toks.findIndex((t) => t.token === hit[0]);
+  return sent.toks.findIndex((t) => isTok(t.token, hit[0]));
 }
 
 // Words right after the thing that neutralise it: "PAN masked", "card numbers redacted".

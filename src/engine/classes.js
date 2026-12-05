@@ -146,6 +146,11 @@ const RAW = [
     members: ['postgres', 'mysql', 'mariadb', 'mongodb', 'dynamodb', 'cassandra', 'cosmosdb', 'firestore', 'couchdb', 'cockroachdb', 'redis', 'memcached', 'valkey', 'elasticsearch', 'opensearch', 'snowflake', 'bigquery', 'clickhouse'],
   },
   {
+    name: 'hosts',
+    keys: ['host', 'hosts', 'individual host', 'individual hosts', 'server', 'servers', 'individual server', 'individual servers', 'vm', 'vms'],
+    members: ['host', 'server', 'box', 'bastion', 'vm', 'virtual machine', 'ec2 instance', 'ec2', 'droplet', 'jump box', 'jumpbox', 'bare metal'],
+  },
+  {
     name: 'manual changes',
     keys: ['click-ops', 'clickops', 'manual change', 'manual changes'],
     members: ['click-ops', 'clickops', 'by hand', 'manually', 'manual change', 'aws console', 'in the console'],
