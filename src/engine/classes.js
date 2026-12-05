@@ -148,7 +148,8 @@ const RAW = [
   {
     name: 'hosts',
     keys: ['host', 'hosts', 'individual host', 'individual hosts', 'server', 'servers', 'individual server', 'individual servers', 'vm', 'vms'],
-    members: ['host', 'server', 'box', 'bastion', 'vm', 'virtual machine', 'ec2 instance', 'ec2', 'droplet', 'jump box', 'jumpbox', 'bare metal'],
+    // Single words only: a context phrase is matched word by word, so "jump box" would match any "box".
+    members: ['host', 'server', 'bastion', 'vm', 'ec2', 'droplet', 'jumpbox'],
   },
   {
     name: 'manual changes',

@@ -471,6 +471,8 @@ test('word forms: modifier roots, closed compounds and hosts', () => {
   assert.equal(verdictOn(cron, 'Replace the nightly crontab jobs on the bastion box with Airflow DAGs'), 'aligned');
   // A compound needs a 4+ letter root and a known tail: "log" never matches "login".
   assert.equal(verdictOn('Never log card numbers.', 'Fix the login page card number field'), 'none');
+  // A host is a machine, not any "box": "dropdown box" is not a host.
+  assert.equal(verdictOn('Never store secrets on individual hosts.', 'Store the API key in the dropdown box component state'), 'none');
   // "customer-managed keys" keeps its words: the root rule is only for generic heads.
   assert.deepEqual(deriveGuard('Prefer customer-managed keys.').prefer[0].anchors.includes('key'), true);
 });
