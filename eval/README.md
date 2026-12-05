@@ -200,7 +200,7 @@ scored exactly the same before and after each one, so they neither help nor hurt
   reading catches it.
 - **Word forms** (C7): a modifier root with a generic head is the thing ("cron-scheduled scripts" → cron); closed
   compounds of a 4+ letter name count ("crontab", "kubectl", "Dockerfile"; "log" never matches "login");
-  "individual" no longer identifies a thing; "hosts" covers server, box, bastion, VM.
+  "individual" no longer identifies a thing; "hosts" covers server, bastion, VM, EC2 (single words: "box" alone is not a host).
 - **Regions** (C8): a resource named for its jurisdiction ("eu-user-profiles", "us-payments-db") names it (the pronoun
   "us" does not), and "No copies outside EU regions" after a residency rule widens the allowed places instead of
   becoming "Avoid: copies".
