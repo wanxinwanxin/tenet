@@ -265,6 +265,17 @@ test('no dead ends: nearest decisions and alias suggestions', () => {
   assert.ok(words.includes('Firebase'), words.join(','));
 });
 
+test('teach suggestions: never an issue key, no bare platform name unless the decision is about products', () => {
+  // Outside set 2, C4: the button suggested "GitHub" and "OPS-310".
+  const keys = D('K-1', 'No long-lived IAM access keys. CI pipelines authenticate to AWS with OIDC federation only.');
+  const words = suggestAlias({ summary: 'OPS-310 Create an IAM user with a programmatic access key for the GitHub Actions deploy job and store the key pair in repo secrets.' }, keys);
+  assert.ok(!words.some((w) => /^[A-Z]+-\d+$/.test(w) || w === 'GitHub' || w === 'Actions'), words.join(','));
+  assert.equal(words[0], 'access key');
+  assert.ok(!suggestAlias({ summary: 'INV-221 Add a Splunk HEC forwarder to inventory-api' }, D('S-1', 'Application code must not ship logs directly to Splunk.')).includes('INV-221'));
+  // A decision about named products: a new name is likely a rival, so it is offered.
+  assert.ok(suggestAlias({ summary: 'Use Valkey for the session cache' }, D('R-1', 'We will not add new Redis clusters.')).includes('Valkey'));
+});
+
 // The 15 decision/ticket pairs an outside reviewer tried, reworded the way people write tickets.
 
 test('reworded tickets: an outside reviewer\'s probe', () => {

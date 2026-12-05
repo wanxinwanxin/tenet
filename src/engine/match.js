@@ -323,6 +323,19 @@ function fmtDay(iso) {
  * @param {object} [opts] { today: ISO date, relatedLimit: number, index, scoping (scopeContext), links }
  * @returns {{ verdicts: object[], counts: object }}
  */
+// Does the work also do what the decision asks? Its preferred thing in full, its requirement, or
+// (when neither was parsed) a move or switch to at least two of the decision's own words that are
+// not part of what it rules out ("switch the deploy stage to OIDC federation").
+function followsDecision(g, d, sents, affirms) {
+  if ((g.prefer || []).some((p) => p.anchors.length && p.anchors.every(affirms))) return true;
+  if (g.requires?.must?.some(affirms)) return true;
+  if (g.prefer?.length || g.requires) return false;
+  const ruled = new Set((g.avoid || []).flatMap((t) => t.anchors));
+  const own = contentTokens(d.statement || '').filter((t) => !ruled.has(t) && !WEAK.has(t));
+  const moving = sents.some((x) => MOVE_OR_COMPARE.test(x.sentence) || /\b(?:to|via|using|through)\b/i.test(x.sentence));
+  return moving && uniq(own.filter(affirms)).length >= 2;
+}
+
 export function evaluate(item, decisions, opts = {}) {
   const today = opts.today || new Date().toISOString().slice(0, 10);
   const scoping = opts.scoping || scopeContext(decisions, opts.links || {});
@@ -461,10 +474,17 @@ export function evaluate(item, decisions, opts = {}) {
     const removed = [];
     let negatedOnly = true;
     const ruledOut = [];
+    const taughtButFollows = [];
     if (g.kind !== 'freeze') {
       for (const term of g.avoid || []) {
         const h = findMentions(sents, term, g.prefer || [])[0];
         if (!h) continue;
+        // A word the team taught counts only when the work does not also follow the decision:
+        // "move the GitHub Actions deploy to OIDC federation" is not a conflict because "GitHub" was taught.
+        if (term.taught && !h.removal && followsDecision(g, d, sents, affirms)) {
+          taughtButFollows.push(term.label);
+          continue;
+        }
         if (h.removal) {
           if (h.removal !== 'negation') negatedOnly = false;
           removed.push(term.label);
@@ -499,6 +519,10 @@ export function evaluate(item, decisions, opts = {}) {
     if (ruledOut.length) {
       const pref = (g.prefer || []).map((p) => p.label);
       base.reasons.unshift(`${d.id} rules out ${listJoin(ruledOut)}.` + (pref.length ? ` Preferred: ${listJoin(pref, 'or')}.` : ''));
+    }
+    if (taughtButFollows.length && !verdict) {
+      verdict = 'related';
+      base.reasons.push(`Names ${listJoin(taughtButFollows)}, a word taught to ${d.id}, but also follows ${d.id}: not counted as a conflict.`);
     }
     if (removed.length) {
       if (!verdict) verdict = 'aligned';
@@ -700,25 +724,58 @@ export function nearest(item, decisions, { exclude = [], limit = 3, today = null
     }));
 }
 
+// "INV-221": an issue key is never a word to teach.
+const ISSUE_KEY = /^[A-Z][A-Z0-9]{1,9}-\d+$/;
+// A product or vendor name as written: "GitHub", "Snowflake", "Valkey" (not an acronym like "IAM").
+const PRODUCT_NAME = /^[A-Z][a-z0-9]*[A-Z]?[a-z][A-Za-z0-9]*$/;
+
 /**
- * Words from the work item that could become a team alias on a decision ("this should conflict"):
- * distinctive words of the summary that the decision does not already use, names first.
+ * Words or short phrases from the work item that could become a team alias on a decision ("this
+ * should conflict"), best first. Never an issue key. A bare product name ("GitHub") is offered only
+ * when the decision itself rules out or picks named products ("no new Redis clusters", "standardise
+ * on Postgres"): then a new name is likely a rival. Otherwise the name is usually where the work
+ * happens, and teaching it would flag work that complies; a phrase ("access key") is offered instead.
  */
 export function suggestAlias(item, decision, limit = 3) {
-  const own = new Set(contentTokens(`${decision?.statement || ''} ${(decision?.guard?.avoid || []).map((t) => t.label).join(' ')}`));
-  const src = String(item.summary || item.description || '');
-  const words = src.match(/[A-Za-z][A-Za-z0-9.+#-]*[A-Za-z0-9+#]|[A-Za-z]/g) || [];
-  const seen = new Set();
-  const out = [];
-  for (const w of words) {
-    const toks = contentTokens(w);
-    if (!toks.length || toks.every((t) => own.has(t) || WEAK.has(t))) continue;
-    const k = w.toLowerCase();
-    if (seen.has(k) || k.length < 3) continue;
-    seen.add(k);
-    const nameLike = /^[A-Z]/.test(w) && w !== src.split(/\s+/)[0] ? 2 : 0;
-    const techLike = /[0-9.+#-]/.test(w) || /[A-Z].*[A-Z]/.test(w) ? 2 : 0;
-    out.push({ word: w, score: nameLike + techLike + Math.min(w.length, 10) / 10 });
+  const g = decision?.guard || {};
+  const statement = String(decision?.statement || '');
+  const own = new Set(contentTokens(`${statement} ${(g.avoid || []).map((t) => t.label).join(' ')}`));
+  const ruleText = [...(g.avoid || []), ...(g.prefer || [])].map((t) => t.label).join(' ');
+  const firstWord = statement.split(/\s+/)[0];
+  const aboutProducts = Boolean(g.alternatives?.length) || (ruleText.match(/[A-Za-z][A-Za-z0-9.+#-]*/g) || []).some((w) => PRODUCT_NAME.test(w) && w !== firstWord);
+  const src = String(item.summary || item.description || '').replace(/^\s*[A-Z][A-Z0-9]{1,9}-\d+\b\s*[:\-–—]?\s*/, '');
+  const lead = src.split(/\s+/)[0];
+  const isWord = (w) => w && !ISSUE_KEY.test(w) && w.length >= 2 && contentTokens(w).length > 0;
+  const isNew = (w) => contentTokens(w).some((t) => !own.has(t) && !WEAK.has(t));
+  const product = (w) => PRODUCT_NAME.test(w) && w !== lead;
+  const out = new Map();
+  const offer = (word, score) => {
+    const k = word.toLowerCase();
+    if (!out.has(k) || out.get(k).score < score) out.set(k, { word, score });
+  };
+  // Phrases do not run across punctuation ("logs, then" is not a phrase).
+  for (const chunk of src.split(/[,;:()]|\.\s|\s[-–—]\s/)) {
+    const words = chunk.match(/[A-Za-z][A-Za-z0-9.+#_-]*[A-Za-z0-9+#]|[A-Za-z]/g) || [];
+    words.forEach((w, i) => {
+      if (!isWord(w)) return;
+      const tech = /[0-9._+#-]/.test(w) && !/^[a-z]+-[a-z]+$/.test(w);
+      const acronym = /^[A-Z][A-Z0-9]{1,4}$/.test(w);
+      if (isNew(w) && !(product(w) && !aboutProducts) && w.length >= 3) {
+        offer(w, (product(w) ? 3 : tech ? 2.2 : acronym ? 2 : 1) + Math.min(w.length, 10) / 10);
+      }
+      // Two adjacent words, neither a bare product name unless products are the topic.
+      const n = words[i + 1];
+      if (!isWord(n) || (!aboutProducts && (product(w) || product(n)))) return;
+      const pair = `${w} ${n}`;
+      const toks = contentTokens(pair);
+      if (toks.length < 2 || toks.every((t) => WEAK.has(t))) return;
+      const fresh = toks.filter((t) => !own.has(t)).length;
+      // A shorter form of what the decision rules out ("access key" for "long-lived IAM access keys").
+      const shorter = !fresh && (g.avoid || []).some((t) => toks.every((x) => t.anchors.includes(x)) && t.anchors.length > toks.length);
+      if (shorter) offer(pair, 3.5);
+      else if (fresh === 1) offer(pair, 2.5);
+      else if (fresh === 2) offer(pair, 1.5);
+    });
   }
-  return out.sort((a, b) => b.score - a.score).slice(0, limit).map((x) => x.word);
+  return [...out.values()].sort((a, b) => b.score - a.score).slice(0, limit).map((x) => x.word);
 }
