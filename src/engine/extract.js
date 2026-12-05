@@ -58,6 +58,10 @@ const LIST_SPLIT = /\s*(?:,|\bor\b|\band\b|\bnor\b|\/)\s*/i;
 
 // Clauses that make a prohibition conditional: "No new microservices without a platform review".
 const CONDITION = /\s+(?:without|unless|except\s+(?:with|after|via)|absent)\s+(.+)$/i;
+// A stated exception ("Exception: CI test databases may use the default key", "The only exception is
+// …"): it narrows the rule; it is never the rule. ("No exceptions for pilots" is not one.)
+const EXCEPTION_CLAUSE =
+  /^(?:(?:the\s+)?(?:only|one|an?)\s+)?(?:exceptions?|carve-?outs?)\s*(?::|[-–—]\s|\s+(?:is|are|will\s+be|need|needs|require|requires|must)\b)\s*|^(?:except(?:ion)?\s+(?:for|when|where|if)|with\s+the\s+exception\s+of)\s+/i;
 
 const FILLER =
   /\b(?:anywhere(?:\s+else)?|at\s+all|ever|whatsoever|in\s+any\s+(?:form|way|shape(?:\s+or\s+form)?)|of\s+any\s+kind|under\s+any\s+circumstances?|for\s+any\s+reason|in\s+any\s+case|whatever)\b/gi;
@@ -497,6 +501,7 @@ export function deriveGuard(statement, opts = {}) {
   // 3. Clause-level rules (review clauses such as "and revisit in Q2" are not part of the rule).
   let standard = false;
   let expires = null;
+  const exceptions = [];
   for (const rawClause of sentences(text)) {
     let clause = rawClause
       .replace(
@@ -505,6 +510,13 @@ export function deriveGuard(statement, opts = {}) {
       )
       .trim();
     if (!clause) continue;
+    const exc = EXCEPTION_CLAUSE.exec(clause);
+    if (exc) {
+      const body = cleanPhrase(clause.slice(exc[0].length).replace(/\.$/, ''));
+      const anchors = anchorTokens(body).filter((t) => !GENERIC.has(t));
+      if (anchors.length) exceptions.push({ label: body, anchors });
+      continue;
+    }
     clause = clause.replace(/^(?:going\s+forward|from\s+now\s+on|effective\s+immediately|as\s+of\s+today|moving\s+forward|in\s+future|in\s+the\s+future|decision|decided|agreed)\s*[,:]?\s*/i, '');
     // A short label before a colon ("Per security review:", "Expand/contract only:") is not the rule.
     const pre = /^([^:]{1,40}):\s+(?=\S)/.exec(clause);
@@ -857,6 +869,7 @@ export function deriveGuard(statement, opts = {}) {
     recurring,
     residency,
     altSubject: altSubject.length ? altSubject : undefined,
+    exceptions: exceptions.length ? exceptions : undefined,
     reviewBy,
     topics: uniq(contentTokens(text)).slice(0, 24),
   };
@@ -883,5 +896,7 @@ export function describeGuard(g) {
   }
   if (g.prefer?.length) parts.push(`Prefer: ${g.prefer.map((t) => t.label).join(', ')}`);
   if (g.requires) parts.push(`Requires: ${g.requires.label}`);
+  // An exception is shown with the rule it narrows; on its own it is not a rule.
+  if (parts.length && g.exceptions?.length) parts.push(`Exception: ${g.exceptions.map((e) => e.label).join('; ')}`);
   return parts.join(' · ');
 }

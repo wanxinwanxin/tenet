@@ -436,6 +436,22 @@ test('opposite verdicts: work that says it does not touch a requirement\'s subje
   assert.equal(verdictOn('Card table changes need a second approval.', "Drop the card table's legacy column"), 'check');
 });
 
+test('a stated exception narrows a rule; it is never the rule and never makes work aligned', () => {
+  // Outside set 2, C6 / N3: the exception was read as a preference for the default key.
+  const kms = 'All production databases are encrypted at rest with customer-managed KMS keys. Exception: throwaway CI test databases may use the default AWS-managed key.';
+  const g = deriveGuard(kms);
+  assert.equal(g.prefer.length, 0);
+  assert.deepEqual(g.exceptions.map((e) => e.label), ['throwaway CI test databases may use the default AWS-managed key']);
+  assert.notEqual(verdictOn(kms, 'Provision the new prod Postgres for the audit-events service with the default AWS-managed encryption key'), 'aligned');
+  // A ticket inside the exception softens a conflict to a check, at most.
+  const logs = 'Never log cardholder data. Exception: the last four digits may appear in receipts.';
+  assert.match(describeGuard(deriveGuard(logs)), /Avoid: cardholder data · Exception: last four digits/);
+  assert.equal(verdictOn(logs, 'Log the full card number on gateway timeouts'), 'conflict');
+  assert.equal(verdictOn(logs, 'Show the last four digits of the card number in the receipt log'), 'check');
+  // "No exceptions" is part of the rule, not an exception.
+  assert.equal(deriveGuard('Vendors need an AOC on file before integration. No exceptions for pilots.').exceptions, undefined);
+});
+
 test('a qualifier is the scope of a preference, not something ruled out', () => {
   const g = deriveGuard('We prefer idempotency keys on every POST to the ledger service; retries without a key are not allowed.');
   assert.deepEqual(labels(g.prefer), ['idempotency keys']);

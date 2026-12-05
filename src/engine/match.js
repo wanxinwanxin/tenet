@@ -569,6 +569,16 @@ export function evaluate(item, decisions, opts = {}) {
       if (hit) base.evidence.push(hitEvidence(hit.sent, hit.idx, whenTerm));
     }
 
+    // A stated exception can at most soften a conflict to a check ("confirm it is covered"); it
+    // never makes the work aligned.
+    if (verdict === 'conflict' && g.exceptions?.length) {
+      const ex = g.exceptions.find((e) => e.anchors.filter((t) => allTokens.has(t)).length >= Math.min(2, e.anchors.length));
+      if (ex) {
+        verdict = 'check';
+        base.reasons.push(`${d.id} states an exception (“${ex.label}”). Confirm this work is covered by it.`);
+      }
+    }
+
     if (docOnly && verdict && verdict !== 'related') {
       verdict = null;
       base.reasons.length = 0;
