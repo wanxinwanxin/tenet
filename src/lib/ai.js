@@ -1,5 +1,8 @@
 // AI reading (design, OFF): a second, model-based check that runs only where the deterministic
-// engine is silent. It is not wired to any LLM in this version of Tenet.
+// engine is silent. It is not wired to any LLM in this version of Tenet, and nothing in the app
+// imports this file: it lives here so that eval/ai-reading.mjs (the offline measurement, results in
+// eval/README.md) and test/ai.test.js run exactly the selection, prompt and validation the app would
+// run. Whether to turn it on is the app owner's decision, because Forge LLM calls are billed.
 //
 //   1. The engine runs first. Only a work item it gives no conflict or check to is sent. Which
 //      decisions go with it:
