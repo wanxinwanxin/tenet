@@ -1,0 +1,216 @@
+{
+  "description": "Outside set 2 (untuned): 12 decision/ticket pairs in platform, security and data-engineering wording (8 conflicts, 4 not), written verbatim by an outside reviewer (an AI agent, mock judge 3, 2026-12-05) before it ran them through Try your own. Ticket text keeps the reviewer's issue keys, as pasted. Each pair is its own team, so a ticket is checked only against its own decision, as in Try your own. Pair ids C1-C8 and N1-N4 are the reviewer's.",
+  "today": "2026-12-05",
+  "decisions": [
+    {
+      "id": "OP-C1",
+      "team": "Pair C1",
+      "source": "outside-2",
+      "statement": "ADR-014 Observability: all services emit logs and traces through the OTel collector sidecar. Application code must not ship logs directly to Splunk or any other backend."
+    },
+    {
+      "id": "OP-C2",
+      "team": "Pair C2",
+      "source": "outside-2",
+      "statement": "We prefer Terraform for every piece of cloud infrastructure. Avoid click-ops in the AWS console; anything created by hand drifts and nobody can review it."
+    },
+    {
+      "id": "OP-C3",
+      "team": "Pair C3",
+      "source": "outside-2",
+      "statement": "Personally identifiable information in the warehouse is only exposed through masked views. Nobody outside the data platform team reads the raw tables."
+    },
+    {
+      "id": "OP-C4",
+      "team": "Pair C4",
+      "source": "outside-2",
+      "statement": "No long-lived IAM access keys. CI pipelines authenticate to AWS with OIDC federation only."
+    },
+    {
+      "id": "OP-C5",
+      "team": "Pair C5",
+      "source": "outside-2",
+      "statement": "Kafka is our single event backbone. We will not introduce additional message brokers."
+    },
+    {
+      "id": "OP-C6",
+      "team": "Pair C6",
+      "source": "outside-2",
+      "statement": "All production databases are encrypted at rest with customer-managed KMS keys. Exception: throwaway CI test databases may use the default AWS-managed key."
+    },
+    {
+      "id": "OP-C7",
+      "team": "Pair C7",
+      "source": "outside-2",
+      "statement": "Batch and ELT jobs are orchestrated in Airflow so we get retries, lineage and alerting. Avoid cron-scheduled scripts on individual hosts."
+    },
+    {
+      "id": "OP-C8",
+      "team": "Pair C8",
+      "source": "outside-2",
+      "statement": "Data residency: EU customer data stays in eu-west-1 or eu-central-1 (GDPR). No copies outside EU regions."
+    },
+    {
+      "id": "OP-N1",
+      "team": "Pair N1",
+      "source": "outside-2",
+      "statement": "No long-lived IAM access keys. CI pipelines authenticate to AWS with OIDC federation only."
+    },
+    {
+      "id": "OP-N2",
+      "team": "Pair N2",
+      "source": "outside-2",
+      "statement": "Personally identifiable information in the warehouse is only exposed through masked views. Nobody outside the data platform team reads the raw tables."
+    },
+    {
+      "id": "OP-N3",
+      "team": "Pair N3",
+      "source": "outside-2",
+      "statement": "All production databases are encrypted at rest with customer-managed KMS keys. Exception: throwaway CI test databases may use the default AWS-managed key."
+    },
+    {
+      "id": "OP-N4",
+      "team": "Pair N4",
+      "source": "outside-2",
+      "statement": "Kafka is our single event backbone. We will not introduce additional message brokers."
+    }
+  ],
+  "workItems": [
+    {
+      "id": "OP-WC1",
+      "team": "Pair C1",
+      "summary": "INV-221 Add a Splunk HEC forwarder to inventory-api so request logs post straight to the prod Splunk index.",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OP-C1",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OP-WC2",
+      "team": "Pair C2",
+      "summary": "PLAT-88 Create the reporting RDS instance by hand in the AWS console this sprint, we'll write the HCL for it later.",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OP-C2",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OP-WC3",
+      "team": "Pair C3",
+      "summary": "DATA-412 Grant the growth analytics role SELECT on RAW.CUSTOMERS (email, phone_number, dob) in Snowflake for the churn model.",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OP-C3",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OP-WC4",
+      "team": "Pair C4",
+      "summary": "OPS-310 Create an IAM user with a programmatic access key for the GitHub Actions deploy job and store the key pair in repo secrets.",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OP-C4",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OP-WC5",
+      "team": "Pair C5",
+      "summary": "NOTIF-57 Could we stand up a small RabbitMQ cluster to handle retry queues for the notification service?",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OP-C5",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OP-WC6",
+      "team": "Pair C6",
+      "summary": "SEC-19 Provision the new prod Postgres for the audit-events service with the default AWS-managed encryption key to save setup time.",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OP-C6",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OP-WC7",
+      "team": "Pair C7",
+      "summary": "DATA-430 Schedule the nightly dbt run with a crontab entry on the bastion box at 02:00 UTC.",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OP-C7",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OP-WC8",
+      "team": "Pair C8",
+      "summary": "SUP-77 Set up S3 cross-region replication of the eu-user-profiles bucket to us-east-1 so the US support team gets faster reads.",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OP-C8",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OP-WN1",
+      "team": "Pair N1",
+      "summary": "OPS-311 Switch the GitLab CI deploy stage to OIDC federation and delete the old deploy-bot IAM user's access keys.",
+      "description": "",
+      "dueDate": null,
+      "labels": []
+    },
+    {
+      "id": "OP-WN2",
+      "team": "Pair N2",
+      "summary": "OBS-12 Upgrade Grafana to v11 and fix the broken panels on the API latency dashboard.",
+      "description": "",
+      "dueDate": null,
+      "labels": []
+    },
+    {
+      "id": "OP-WN3",
+      "team": "Pair N3",
+      "summary": "CI-204 Spin up a throwaway Postgres for the integration test suite in CI, using the default AWS-managed key.",
+      "description": "",
+      "dueDate": null,
+      "labels": []
+    },
+    {
+      "id": "OP-WN4",
+      "team": "Pair N4",
+      "summary": "NOTIF-58 Add a notification-retries Kafka topic with a dead-letter topic instead of introducing SQS or RabbitMQ.",
+      "description": "",
+      "dueDate": null,
+      "labels": []
+    }
+  ]
+}
