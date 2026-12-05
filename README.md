@@ -134,6 +134,16 @@ style, "without" in a ticket, and no *aligned* verdict when a ticket goes withou
 | An outside reviewer's 12 payments pairs (never tuned on, since seen), rules only | 1 → 4 of 9 conflicts flagged (+1 check) | 0 of 3 |
 | Same, with the offline AI reading (0.5 calls per ticket) | 8 of 9 conflicts (+1 check: all 9 flagged) | 0 of 3 |
 
+**Outside wording.** A third outside reviewer wrote 12 pairs in platform, security and data-engineering wording
+(Terraform, IAM keys, masked views, Airflow, EU residency). Scored before any change, then after general fixes they
+prompted (a stated exception is never the rule; word forms such as "crontab" for cron; a bucket named `eu-…` is EU
+data). The fixes left every held-out set above unchanged, so the first-contact number is the one to expect.
+
+| Outside set 2 (8 conflicts, 4 not) | Rules only | With the offline AI reading | No-conflict pairs flagged |
+|---|---|---|---|
+| **First contact** | **2 of 8**, and one false *Aligned* | 7 of 8 (7 calls) | 0 of 4 |
+| After the general fixes (since seen) | 4 of 8, no false *Aligned* | 8 of 8 | 0 of 4 |
+
 None of the dev gain carried over to the held-out half: the rules learn the phrasings they are shown. On earlier
 sets (other industries) the rules now reach 92% / 34% (held out) and 42% / 29%, with no set worse than before; with
 decisions written by an agent (the Rovo-reading path), 50% / 69% (held out). An outside reviewer's earlier 15 reworded pairs
@@ -142,7 +152,7 @@ decisions written by an agent (the Rovo-reading path), 50% / 69% (held out). An 
 What this means: the literal rules are right about two times in three and catch about a quarter (21–28%) of reworded
 conflicts in decisions they have never seen. **So most of your own rewordings will not be flagged by the rules**: an
 outside reviewer's first 15 reworded pairs got a verdict on 6 (we tuned on those 15 afterwards, so they no longer
-count as unseen). Tenet never stops at "nothing found": it shows the closest decisions,
+count as unseen), and a third reviewer's own platform pairs got 2 of 8. Tenet never stops at "nothing found": it shows the closest decisions,
 Rovo reads decisions Tenet has no rule for and gives a second opinion, "This should conflict" teaches Tenet the team's
 words, and agents are told to stop and ask a person on a conflict rather than treat it as final.
 
@@ -207,7 +217,9 @@ dev-only diagnostics web trigger (`src/selftest.js`, which returns 404 in any ot
 manifest afterwards.
 
 Code map: `src/engine/` (pure logic: ADF parsing, guardrail extraction, matching), `src/lib/` (Forge storage, Jira
-and Confluence clients, sync, service, sample data), `src/actions.js` (Rovo/MCP tools), `src/resolvers.js` (UI
+and Confluence clients, sync, service, sample data; `src/lib/ai.js` is the optional AI reading, designed and measured
+offline by `eval/ai-reading.mjs` but not called by the app, and off until the app owner chooses to pay for Forge LLM
+calls), `src/actions.js` (Rovo/MCP tools), `src/resolvers.js` (UI
 backend), `src/triggers.js`, `src/frontend/` (UI Kit), `prompts/` (agent prompt), `skills/` (Rovo skill),
 `agent-skills/` (open-source skill for third-party agents), `video/` (demo recording).
 
