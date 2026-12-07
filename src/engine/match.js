@@ -347,7 +347,6 @@ export function evaluate(item, decisions, opts = {}) {
   const scoping = opts.scoping || scopeContext(decisions, opts.links || {});
   const sents = analyse(item);
   const allTokens = new Set(sents.flatMap((s) => [...s.set]));
-  const allVerbs = new Set(sents.flatMap((s) => [...s.verbs]));
   // What the work says it has, and what it says it goes without ("without an idempotency key").
   const said = presence(sents);
   const affirms = (t) => said.has.has(t) || said.has.has(verbKey(t));

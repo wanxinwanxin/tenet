@@ -30,12 +30,6 @@ function inlineText(node) {
   }
 }
 
-const BLOCKS = new Set([
-  'paragraph', 'heading', 'listItem', 'taskItem', 'decisionItem', 'blockquote', 'codeBlock', 'panel', 'tableCell',
-  'tableHeader', 'expand', 'nestedExpand', 'bulletList', 'orderedList', 'taskList', 'decisionList', 'table', 'tableRow',
-  'mediaSingle', 'rule', 'layoutSection', 'layoutColumn', 'bodiedExtension',
-]);
-
 /** Plain text of an ADF document (blocks separated by newlines). Accepts a string too. */
 export function adfToText(doc) {
   if (!doc) return '';

@@ -714,8 +714,6 @@ export async function overview({ accountId = null } = {}) {
 
 // ---------- Change-control evidence -------------------------------------------------------
 
-const isoDay = (d) => new Date(d).toISOString().slice(0, 10);
-
 /**
  * Gather the evidence for a project and period: every work item updated in the period that Tenet
  * checked, with decisions, conflicts, acknowledgements, gate blocks, transitions and agent checks.
