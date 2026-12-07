@@ -182,6 +182,20 @@ function contextAnchors(raw) {
 }
 const PLACE_WORDS = new Set('region regions location locations country countries zone zones area areas site sites'.split(' '));
 
+// "C++ (or Rust) in the app" → ["C++ (or Rust)", "the app"]: the first "in/on/to/with" that is not
+// inside parentheses ("Redis (or Memcached in prod) in the app" splits at the second "in").
+function scopeSplit(text) {
+  const re = /\s+(?:in|into|inside|on|to|with)\s+/gi;
+  let m;
+  while ((m = re.exec(text))) {
+    const head = text.slice(0, m.index);
+    if (!/\S$/.test(head) || (head.match(/\(/g) || []).length !== (head.match(/\)/g) || []).length) continue;
+    const rest = text.slice(m.index + m[0].length);
+    if (rest) return [null, head, rest];
+  }
+  return null;
+}
+
 // "PII in logs" → phrase "PII", context ["log"].
 function splitContext(phrase) {
   const m = /^(.*?)\s+(?:in|into|inside|on)\s+(.+)$/i.exec(phrase);
@@ -429,8 +443,8 @@ export function deriveGuard(statement, opts = {}) {
     let head = body;
     let ctx = [];
     let ctxLabel = '';
-    const cm = /^(.*?\S)\s+(?:in|into|inside|on|to|with)\s+(.+)$/i.exec(body.trim());
-    if (cm && mode === 'sentence' && !/\(/.test(cm[1])) {
+    const cm = scopeSplit(body.trim());
+    if (cm && mode === 'sentence') {
       head = cm[1];
       ctx = contextAnchors(cm[2]);
       ctxLabel = cleanPhrase(cm[2]);

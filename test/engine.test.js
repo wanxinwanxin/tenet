@@ -606,3 +606,11 @@ test('a mid-sentence exception is kept apart and shown; no trailing comma in the
   // Work inside the exception is never a conflict.
   assert.notEqual(verdictOn(ls, "Persist the user's selected language preference in localStorage so it survives reloads"), 'conflict');
 });
+
+test('a parenthetical before the scope does not make the scope a required word (outside set 3, C++)', () => {
+  assert.equal(verdictOn('We will not use C++ (or .*) in the app.', 'Port the parser to C++ (.*)'), 'conflict');
+  assert.equal(verdictOn('We will not use Redis (or Memcached) in the app.', 'Cache sessions in Redis'), 'conflict');
+  assert.equal(verdictOn('We will not use Redis (or Memcached) in the app.', 'Cache sessions in Memcached'), 'conflict');
+  // A named scope still narrows the rule.
+  assert.equal(verdictOn('We will not use Redis (or Memcached) in the checkout service.', 'Cache search results in Redis'), 'none');
+});
