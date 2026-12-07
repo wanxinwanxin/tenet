@@ -428,15 +428,6 @@ permissions:
 
 app:
   id: ari:cloud:ecosystem::app/b8557af8-cd8c-455c-85f2-1c3156915811
-  # Required for apps with rovo:skill or rovo:mcp (deploys may be blocked without it from 2027-01-05).
-  rovo:
-    tag: tenet
-    description: Checks Jira work and coding agents' plans against your team's decisions (PCI, SOX, ADRs)
-    keywords:
-      - decisions
-      - adr
-      - compliance
-      - guardrails
   runtime:
     name: nodejs24.x
     memoryMB: 256
