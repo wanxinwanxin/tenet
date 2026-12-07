@@ -2,6 +2,9 @@
 
 How well does Tenet's deterministic engine flag work items that contradict decisions it has never seen?
 
+Each table gives the numbers at the commit or round it names; they move as the engine changes. The current
+engine's numbers for every set are in [Every set, current engine](#every-set-current-engine-2026-12-07).
+
 ## The data
 
 - `heldout.json`: 40 decisions and 200 work items for two fictional, non-payments teams: *Meridian Health* (a HIPAA
@@ -56,7 +59,7 @@ shows it among the three closest decisions it gave no verdict on. A conflict sho
 | Dev half, after tuning on it | 96% / 48% | 91% (64%) |
 | **Test half, before** | 50% / 9% | 65% (29%) |
 | **Test half, after (scored once)** | **69% / 26%** | **74%** (43%) |
-| Test half, after, with 170 other teams' decisions in the register | 31% / 26% | 72% (27%) |
+| Test half, after, with 170 other teams' decisions in the register (same commit) | 31% / 26% | 72% (27%) |
 
 Recall on the held-out half nearly tripled and precision rose, but most of the dev gain did not carry over: the
 rules now know the vocabulary of these domains, and unseen decisions still use phrasings they do not. Precision in a
@@ -225,6 +228,84 @@ recall, but flagged precision falls on most held-out sets, so it is not in the a
 
 It also does nothing in **Try your own**, where each register is one or a few decisions and relevance stays low.
 
+## Outside set 3: mobile/frontend and ML wording (2026-12-07)
+
+[`outside-mobile-ml.json`](outside-mobile-ml.json): a fourth outside reviewer's own 12 pairs (8 conflicts, 4 not),
+in mobile/frontend and ML/data-science wording, written before it read the engine and copied verbatim from its run
+of **Try your own**. Each pair is checked on its own. Scored at `78f3bf7` before any change, then after the general
+fixes it prompted (`93fe254`). Every verdict: [`results-outside-mobile-ml.md`](results-outside-mobile-ml.md).
+
+| Outside set 3 | Conflicts flagged (of 8) | False *Aligned* | Non-conflicts flagged (of 4) |
+|---|---|---|---|
+| Rules only, first contact | 2 | 0 | 0 |
+| Rules + AI reading, first contact (9 calls, offline as above) | 7 + 1 check (all 8 flagged) | 0 | 0 |
+| Rules only, after the fixes | 6 | 0 | 0 |
+| Rules + AI reading, after (5 calls, all cached) | 7 + 1 check (all 8 flagged) | 0 | 0 |
+
+**2 of 8 is still the number to expect on a stranger's wording**: this set is now seen.
+
+- **No dead ends, for real.** The reviewer saw "no decision shares a topic" when the decision and the ticket both
+  said localStorage: only decisions that were *close* (same kind of thing, two shared words, or a word the decision
+  rules out) were shown. When nothing is flagged, the issue panel and Try your own now top the list up with any
+  decision that shares a word that is not filler, ranked by overlap, with the shared words shown. "No decision
+  shares a word" is said only when that is true. The AI reading's filter is unchanged.
+- **Freezes** (C4): submitting to the App Store or Google Play is a release (the store must be where the work goes,
+  not where a crash was reported). With no due date, the earliest date from today on that is written in a sentence
+  naming the release, production or a store is the planned date. An invalid due date counts as none, so it gives
+  the same *Check* as an empty one instead of silence. "From 5 January 2027 to 14 December 2026", with both years
+  written, is read the right way round and the rule says "check the dates", instead of an 11-month freeze.
+- **Exceptions mid-sentence** (C5, N2): ", except for the user's language preference" is kept apart and shown with
+  the rule; a rule no longer ends with the comma before "except".
+- **Parentheses** ("We will not use C++ (or .*) in the app"): the scope after a parenthetical became a required
+  word ("C++" and "app"), so "Port the parser to C++" was missed. The scope is now split outside parentheses.
+- **Personal data** (C3, C5): "personal data" lost its generic word before the class lookup, so its members (email
+  address, phone number, …) were never used. The lookup now falls back to the whole phrase; more members; a
+  location-data class (GPS coordinates, latitude, geolocation); "redaction", "removal", "deletion" read as removal.
+- **Analytics SDKs** (C8): a class (Mixpanel, Amplitude, PostHog, Hotjar, FullStory, GA4, …) that also works inside
+  a scope ("to third-party analytics SDKs" covers "to Mixpanel"); "instead of X" and "rather than X" move away
+  from X.
+- Still missed by the rules: C2 ("classifier" is not known as an ML model) and C6 (".ipynb" is not known as a
+  Jupyter notebook). Adding those words would be tuning on this set's tickets; the AI reading gets both.
+- **Tried and dropped:** "pass" as a send verb (for "Pass the user's email … to Mixpanel"). "A test that fails and
+  then passes" made another team's decision flag unrelated tickets (pooled controls 19 → 22 and 57 → 62).
+
+### Every set, current engine (2026-12-07)
+
+Before (`78f3bf7`) → after (`93fe254`), rules only; an arrow marks a change. No held-out number dropped.
+"Surfaced" is now measured on what the app shows: flagged, or among up to three closest decisions, topped up with
+any decision sharing a word when nothing is flagged. That is why it rose on sets where fewer than three decisions
+used to be close; the random-pick column is the same three slots filled at random.
+
+| Set | Conflict P / R | Flagged P / R | Surfaced (random 3) | No-conflict items flagged | Real conflicts shown as *aligned* |
+|---|---|---|---|---|---|
+| Set 1, Arclight half (held out) | 92% / 34% | 78% / 33% | 91% (46%) → 94% (46%) | 3 of 64 | 1 of 32 |
+| Set 1, both teams | 78% / 45% | 62% / 45% | 92% (56%) → 94% (56%) | 11 of 123 | 2 of 64 |
+| Set 1, Arclight, agent-written guardrails | 50% / 69% → 51% / 69% | 48% / 69% → 49% / 69% | 88% (77%) | 18 of 64 | 3 of 32 |
+| Set 3 (held out) | 42% / 29% → 46% / 31% | 44% / 21% → 48% / 22% | 82% (43%) → 87% (44%) | 15 of 123 → 13 of 123 | 1 of 55 |
+| Set 3 + 182 other teams' decisions, not scoped | 16% / 29% → 17% / 31% | 10% / 21% → 11% / 22% | 73% (34%) → 73% (35%) | 59 of 123 → 57 of 123 | 1 of 55 |
+| Reworded, dev half (tuned on) | 96% / 50% | 87% / 52% | 93% (66%) | 3 of 56 | 1 of 46 |
+| Reworded, test half (held out) | 71% / 28% → 72% / 30% | 62% / 25% → 64% / 27% | 77% (45%) → 84% (46%) | 4 of 58 | 0 of 43 |
+| Reworded test + 170 other teams' decisions, not scoped | 32% / 28% → 36% / 30% | 18% / 25% → 19% / 27% | 74% (29%) → 77% (31%) | 19 of 58 | 0 of 43 |
+| Same, scoped (spaces linked) | 71% / 28% → 72% / 30% | 62% / 25% → 64% / 27% | 77% (29%) → 84% (31%) | 4 of 58 | 0 of 43 |
+| Payments, dev half (tuned on) | 89% / 47% | 80% / 43% | 94% (67%) → 97% (67%) | 3 of 47 | 0 of 34 |
+| Payments, test half (held out) | 64% / 21% | 42% / 23% | 76% (49%) → 85% (49%) | 7 of 60 | 0 of 33 |
+| Outside set 1 (payments pairs) | 100% / 44% | 100% / 56% | 89% (100%) | 0 of 3 | 0 of 9 |
+| Outside set 2 (platform pairs) | 100% / 50% | 100% / 50% | 100% (100%) | 0 of 4 | 0 of 8 |
+| Outside set 3 (mobile/ML pairs) | 100% / 25% → 100% / 75% | 100% / 25% → 100% / 75% | 50% (100%) → 100% (100%) | 0 of 4 | 0 of 8 |
+
+- **Real conflicts read as aligned, held out: 2 of 163.** The held-out sets are Set 1's Arclight half (1 of 32),
+  Set 3 (1 of 55), the reworded test half (0 of 43) and the payments test half (0 of 33): 163 gold conflicts, 2 shown
+  as *aligned*: AL-T55 "Move driver session tokens into Redis" × AL-2 (Postgres by default) and RP-T29 "Integrate
+  RTU for Cedar Flats solar substation" × RP-12 (new RTU integrations on hold). `node eval/run.mjs --team=Arclight`
+  and `node eval/run.mjs eval/heldout-3.json` list them under "Errors".
+- **Surfaced, restated.** On the held-out sets, 84–94% of real conflicts are flagged or among the closest decisions
+  shown (85% payments, 84% reworded, 87% Set 3, 94% Arclight), against 44–49% for three picked at random; with
+  other teams' decisions in the same register, 73–77% (random 31–35%). In **Try your own**, where each check has one or a few
+  decisions, "surfaced" only says the decision was shown at all; mock judge 4's own pairs got 4 of 8 at first
+  contact, before the change above.
+- Earlier tables in this file give the numbers at the commit or round named there (for example the round-2 pooled
+  row, 31% / 26% and 72%, is the engine at `2a7be98`). The table above is the current engine.
+
 ## Round 3: payments wording (2026-12-02)
 
 An outside review found the rules misread everyday payments wording: filler words became required terms ("storing
@@ -332,6 +413,9 @@ Revised rule (re-run; the only row that changes is "no space linked"):
 | Scoped, only the other teams' spaces linked | 71% / 28% | 62% / 25% | 77% | 4 (7%) |
 | Scoped, no space linked to any project | 32% / 28% | 17% / 25% | 74% | 19 (33%) |
 
+Both tables: the engine of 2026-12-02. With today's engine the not-scoped row is 36% / 30% and the scoped row 72% /
+30% ([Every set, current engine](#every-set-current-engine-2026-12-07)).
+
 - **Linked** (either side is enough, under both rules): the same numbers as a register holding only this team's decisions. All 21
   extra false alarms are gone, no real conflict is lost, and 64 would-be verdicts from other teams' decisions are
   shown as context instead.
@@ -407,4 +491,6 @@ node eval/run.mjs eval/outside.json                                     # outsid
 node eval/ai-reading.mjs eval/outside.json                              # + AI reading, offline (cached)
 node eval/run.mjs eval/outside-platform.json                            # outside set 2 (platform wording)
 node eval/ai-reading.mjs eval/outside-platform.json                     # + AI reading, offline (cached)
+node eval/run.mjs eval/outside-mobile-ml.json                           # outside set 3 (mobile/ML wording)
+node eval/ai-reading.mjs eval/outside-mobile-ml.json                    # + AI reading, offline (cached)
 ```
