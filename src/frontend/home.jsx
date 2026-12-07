@@ -705,7 +705,7 @@ function TryOwn() {
         ))}
       </Inline>
       <Stack space="space.050">
-        <Label labelFor="try-decisions">Decisions (one per line)</Label>
+        <Label labelFor="try-decisions">Decisions (one per line, up to 20)</Label>
         <TextArea id="try-decisions" value={decisions} onChange={(e) => setDecisions(e.target.value)} />
       </Stack>
       <Stack space="space.050">
@@ -735,6 +735,16 @@ function TryOwn() {
       {res ? (
         <Stack space="space.150">
           <Heading size="xsmall">How Tenet read your decisions</Heading>
+          {res.pastedCount > res.checkedCount ? (
+            <SectionMessage appearance="warning">
+              <Text>{`Only the first ${res.checkedCount} of the ${res.pastedCount} decisions you pasted were checked. Check the rest in another run.`}</Text>
+            </SectionMessage>
+          ) : null}
+          {res.dueDateIgnored ? (
+            <SectionMessage appearance="warning">
+              <Text>The due date is not a YYYY-MM-DD date, so it was not used: the work was checked as if it had no due date.</Text>
+            </SectionMessage>
+          ) : null}
           {res.interpreted.map((d) => (
             <Row key={d.id}>
               <Lozenge appearance="information">{d.kind}</Lozenge>

@@ -614,3 +614,15 @@ test('a parenthetical before the scope does not make the scope a required word (
   // A named scope still narrows the rule.
   assert.equal(verdictOn('We will not use Redis (or Memcached) in the checkout service.', 'Cache search results in Redis'), 'none');
 });
+
+test('Try your own says how many decisions it checked, and when a due date was not a date', async () => {
+  const { tryOwn } = await import('../src/lib/tryit.js');
+  const many = Array.from({ length: 25 }, (_, i) => `We will not use library${i} in the app.`).join('\n');
+  const r = tryOwn({ decisions: many, work: 'Add library3 to the app' });
+  assert.equal(r.pastedCount, 25);
+  assert.equal(r.checkedCount, 20);
+  assert.equal(r.interpreted.length, 20);
+  assert.equal(tryOwn({ decisions: 'Change freeze from 14 December 2026 to 5 January 2027.', work: 'Release the app', dueDate: 'next tuesday' }).dueDateIgnored, true);
+  assert.equal(tryOwn({ decisions: 'Change freeze from 14 December 2026 to 5 January 2027.', work: 'Release the app', dueDate: '2026-12-20' }).dueDateIgnored, false);
+  assert.equal(tryOwn({ decisions: 'No Redis.', work: 'Add Redis', dueDate: '' }).dueDateIgnored, false);
+});

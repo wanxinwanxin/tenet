@@ -232,7 +232,7 @@ function storeMentions(sents) {
 }
 
 // The due date only when it is a real day: an invalid one counts as no due date, like an empty one.
-function dueDay(v) {
+export function dueDay(v) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ''));
   if (!m) return null;
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
