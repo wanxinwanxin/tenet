@@ -656,14 +656,21 @@ export async function recheckOpenWork({ max = 100, projectKey = null } = {}) {
   const issues = await jira.searchIssues(jql, { max });
   let changed = 0;
   let checked = 0;
+  let failed = 0;
   for (const i of issues) {
     if (!hasTime()) break;
     checked += 1;
     const before = i.properties?.tenet;
-    const ev = await evaluateIssue(i.key, { issue: i });
-    if (!before || before.conflictCount !== ev.counts.conflict || before.checkCount !== ev.counts.check) changed++;
+    try {
+      const ev = await evaluateIssue(i.key, { issue: i });
+      if (!before || before.conflictCount !== ev.counts.conflict || before.checkCount !== ev.counts.check) changed++;
+    } catch (e) {
+      // One odd or vanished work item must not stop the re-check of the rest.
+      failed += 1;
+      console.log(`re-check ${i.key} failed: ${e.message}`);
+    }
   }
-  return { checked, changed, remaining: issues.length - checked };
+  return { checked, changed, failed, remaining: issues.length - checked };
 }
 
 // ---------- Overview ----------------------------------------------------------------------
