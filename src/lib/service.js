@@ -194,7 +194,10 @@ export async function evaluateIssue(key, { issue = null, accountId = null, persi
   const summary = propertySummary(result);
   // No dead ends: the closest decisions that were not flagged, and words that could teach Tenet.
   const flagged = result.verdicts.filter((v) => v.verdict !== 'related').map((v) => v.decisionId);
-  const near = nearest(item, decisions, { exclude: flagged, limit: 3, today: today(), scoping }).map((n) => ({
+  // When nothing is flagged, top the list up with any decision that shares a word, so the panel
+  // never says "nothing shares a word" when something does.
+  const fill = !result.verdicts.some((v) => v.verdict === 'conflict' || v.verdict === 'check');
+  const near = nearest(item, decisions, { exclude: flagged, limit: 3, today: today(), scoping, fill }).map((n) => ({
     ...n,
     suggest: suggestAlias(item, byId.get(n.decisionId)),
   }));

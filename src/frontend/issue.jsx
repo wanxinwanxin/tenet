@@ -384,7 +384,9 @@ const App = () => {
         <Text color="color.text.subtle">
           {data.nearest?.length
             ? 'No conflict found. Tenet matches wording literally, so check the closest decisions below.'
-            : `No conflict found, and none of the ${data.decisionCount} decisions shares a topic with this work item. Tenet matches wording literally: if you think one applies, ask Rovo for a second opinion.`}
+            : (data.verdicts || []).length
+              ? 'No open conflict found. Tenet matches wording literally: if you think another decision applies, ask Rovo for a second opinion.'
+              : 'No conflict found, and no decision that applies here shares a word with this work item (common words such as “add” or “new” aside). Tenet matches wording literally: if you think one applies, ask Rovo for a second opinion.'}
         </Text>
       ) : null}
 

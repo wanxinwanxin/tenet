@@ -129,7 +129,9 @@ for (const w of data.workItems) {
   const hybrid = new Map(pred);
   for (const [id, v] of ai) if (!hybrid.has(id)) hybrid.set(id, v.verdict);
   const gold = new Map((w.labels || []).map((l) => [l.decision, l.verdict]));
-  const near = new Set(nearest(item, decisions, { exclude: [...pred.keys()], limit: 3, today }).map((n) => n.decisionId));
+  // As the app shows them: topped up with any decision sharing a word when the rules flag nothing.
+  const fill = ![...pred.values()].some((v) => v === 'conflict' || v === 'check');
+  const near = new Set(nearest(item, decisions, { exclude: [...pred.keys()], limit: 3, today, fill }).map((n) => n.decisionId));
   for (const d of decisions) {
     const g = gold.get(d.id) || 'none';
     conf.rules[g][pred.get(d.id) || 'none'] += 1;

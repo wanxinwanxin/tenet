@@ -678,9 +678,14 @@ export function search(query, decisions, opts = {}) {
 /**
  * The decisions closest to a work item that were NOT flagged, with the words they share, so a
  * miss is never a blank screen: the person can see what Tenet considered and teach it.
- * @returns {{ decisionId, statement, score, matched: string[] }[]}
+ * Close ones come first: the same kind of thing, two shared words that are not filler, or a shared
+ * word the decision is about. With `fill` (the UI, when nothing was flagged), the list is topped up
+ * with any decision that shares a word that is not filler ("localStorage"), ranked by overlap, so
+ * "nothing shares a word" is only said when it is true. Without it (the AI reading's filter), only
+ * close ones.
+ * @returns {{ decisionId, statement, score, matched: string[], close: boolean }[]}
  */
-export function nearest(item, decisions, { exclude = [], limit = 3, today = null, scoping = null, links = {} } = {}) {
+export function nearest(item, decisions, { exclude = [], limit = 3, today = null, scoping = null, links = {}, fill = false } = {}) {
   const skip = new Set(exclude);
   const sc = scoping || scopeContext(decisions, links);
   // Another team's decisions are not offered as the closest ones (unsure ones still are).
@@ -710,6 +715,7 @@ export function nearest(item, decisions, { exclude = [], limit = 3, today = null
     return {
       d,
       close,
+      shares: strong.length > 0,
       score: s.score + 1.5 * fam.length + 1.5 * cls.length,
       matched: uniq([...s.matched, ...fam.map((f) => `${f.b} ≈ ${f.a} (${f.family})`), ...cls.map((c) => `${c}`)]),
     };
@@ -717,15 +723,17 @@ export function nearest(item, decisions, { exclude = [], limit = 3, today = null
   ranked.sort((a, b) => b.score - a.score);
   // Only decisions that share something real with the work: an unrelated ticket ("Fix typo")
   // shows none, and the person still has Rovo's second opinion.
-  return ranked
-    .filter((r) => r.close)
+  const picked = ranked.filter((r) => r.close);
+  if (fill) picked.push(...ranked.filter((r) => !r.close && r.shares));
+  return picked
     .slice(0, limit)
-    .map(({ d, score, matched }) => ({
+    .map(({ d, score, matched, close }) => ({
       decisionId: d.id,
       statement: d.statement,
       alias: d.alias || null,
       score: Math.round(score * 100) / 100,
       matched,
+      close,
     }));
 }
 

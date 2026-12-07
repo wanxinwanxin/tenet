@@ -97,7 +97,9 @@ for (const w of data.workItems) {
   const shownAsContext = new Map(res.verdicts.filter((v) => v.scoped).map((v) => [v.decisionId, v.scoped]));
   for (const sc of shownAsContext.values()) context[sc.state === 'out' ? 'otherTeams' : 'unsure'] += 1;
   const gold = new Map((w.labels || []).map((l) => [l.decision, l.verdict]));
-  const near = new Set(nearest(item, decisions, { exclude: [...pred.keys()], limit: 3, today, scoping }).map((n) => n.decisionId));
+  // As the app shows them: topped up with any decision sharing a word when nothing is flagged.
+  const fill = ![...pred.values()].some((v) => v.verdict === 'conflict' || v.verdict === 'check');
+  const near = new Set(nearest(item, decisions, { exclude: [...pred.keys()], limit: 3, today, scoping, fill }).map((n) => n.decisionId));
   if (![...gold.values()].some((g) => g === 'conflict' || g === 'check')) {
     controls.n += 1;
     if ([...pred.values()].some((v) => v.verdict === 'conflict' || v.verdict === 'check')) controls.flagged += 1;

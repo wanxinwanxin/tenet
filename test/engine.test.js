@@ -554,3 +554,18 @@ test('payments wording: requirements, status prefixes, follow-ups, documents and
   const f = deriveGuard('Ops sync 2026-11-04: freeze from 2026-11-20 to 2027-01-06 for payment services; no production deploys.', { refDate: '2026-12-02' });
   assert.deepEqual(f.window, { from: '2026-11-20', until: '2027-01-06' });
 });
+
+test('no dead ends: with nothing flagged, any decision that shares a word is shown (outside set 3, C5)', () => {
+  const ls = D('L-1', "We will not store personal data in the browser's localStorage, except for the user's language preference.");
+  const other = D('L-2', 'Use SQS for async jobs.');
+  const item = { summary: "Cache the user's email address and phone number in localStorage so the checkout form pre-fills" };
+  // The AI reading's filter (no fill) keeps only close decisions.
+  assert.ok(!nearest(item, [ls, other]).some((n) => n.decisionId === 'L-1'));
+  // The UI (fill): shown, with the word it shares, and marked as not close.
+  const shown = nearest(item, [ls, other], { fill: true });
+  assert.deepEqual(shown.map((n) => n.decisionId), ['L-1']);
+  assert.ok(shown[0].matched.includes('localstorage'), shown[0].matched.join(','));
+  assert.equal(shown[0].close, false);
+  // Filler alone ("add", "new", "user") is not a shared word.
+  assert.equal(nearest({ summary: 'Add a new user avatar' }, [ls, other], { fill: true }).length, 0);
+});

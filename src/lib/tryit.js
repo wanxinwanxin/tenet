@@ -32,8 +32,9 @@ export function tryOwn({ decisions = '', work = '', dueDate = null, index = [], 
   const result = all.length && item.summary ? evaluate(item, all, { today: t, relatedLimit: 2 }) : { verdicts: [], counts: { conflict: 0, check: 0, aligned: 0, related: 0 } };
   const flagged = result.verdicts.filter((v) => v.verdict !== 'related').map((v) => v.decisionId);
   const byId = new Map(all.map((d) => [d.id, d]));
+  const fill = !result.verdicts.some((v) => v.verdict === 'conflict' || v.verdict === 'check');
   const near = item.summary
-    ? nearest(item, all, { exclude: flagged, limit: 3, today: t }).map((n) => ({ ...n, fromIndex: !n.decisionId.startsWith('T-'), suggest: suggestAlias(item, byId.get(n.decisionId)) }))
+    ? nearest(item, all, { exclude: flagged, limit: 3, today: t, fill }).map((n) => ({ ...n, fromIndex: !n.decisionId.startsWith('T-'), suggest: suggestAlias(item, byId.get(n.decisionId)) }))
     : [];
   return {
     nearest: near,
