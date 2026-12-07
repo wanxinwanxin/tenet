@@ -10,3 +10,4 @@ video/raw/
 .manifest.prod.bak
 video/voice/
 video/build/
+fresh-install-out/

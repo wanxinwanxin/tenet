@@ -701,3 +701,15 @@ test("a judge's own project and space: card-data rules and their own decisions f
   assert.equal(kafka.verdicts.find((v) => /^Never use Kafka/.test(v.statement)).scoped.state, 'unsure');
   for (const k of Object.keys(kpayBefore)) assert.deepEqual((await service.evaluateIssue(k)).counts, kpayBefore[k], k);
 });
+
+test('the fresh-install script expects exactly what the sample team shows', async () => {
+  const { EXPECTED, verdictOf } = await import('../scripts/fresh-install.mjs');
+  await seedAll();
+  const bySummary = new Map([...site.issues.values()].map((i) => [i.fields?.summary ?? i.summary, i]));
+  assert.equal(EXPECTED.length, 14);
+  for (const [summary, want] of EXPECTED) {
+    const issue = bySummary.get(summary);
+    assert.ok(issue, `sample work item "${summary}"`);
+    assert.equal(verdictOf(issue.properties.tenet), want, summary);
+  }
+});
