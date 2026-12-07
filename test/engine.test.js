@@ -597,3 +597,12 @@ test('freezes: store submissions, dates in the text, invalid due dates and rever
   // Without years, an end before the start still rolls into the next year.
   assert.deepEqual(findWindow('freeze from Dec 18 to Jan 5', '2026-12-01'), { from: '2026-12-18', until: '2027-01-05' });
 });
+
+test('a mid-sentence exception is kept apart and shown; no trailing comma in the rule (outside set 3, C5/N2)', () => {
+  const ls = "We will not store personal data in the browser's localStorage, except for the user's language preference.";
+  const g = deriveGuard(ls, { refDate: '2026-12-02' });
+  assert.equal(describeGuard(g), 'Avoid: personal data in browsers localStorage · Exception: users language preference');
+  assert.equal(describeGuard(deriveGuard('No new Redis clusters, with the exception of the session store.')), 'Avoid: Redis clusters · Exception: session store');
+  // Work inside the exception is never a conflict.
+  assert.notEqual(verdictOn(ls, "Persist the user's selected language preference in localStorage so it survives reloads"), 'conflict');
+});

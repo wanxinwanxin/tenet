@@ -71,7 +71,8 @@ function cleanPhrase(raw) {
     .replace(/[“”"'`]/g, '')
     .replace(/[.;:!?]+$/g, '')
     .trim();
-  p = p.replace(PHRASE_STOP, '').trim();
+  // Cutting at "except …" or "for …" can leave the comma before it: "localStorage, except for".
+  p = p.replace(PHRASE_STOP, '').replace(/[\s,;:–—-]+$/g, '').trim();
   // Emphasis is not part of the thing: "raw PANs anywhere", "CVVs at all", "card data of any kind".
   p = p.replace(FILLER, ' ').replace(/\s+/g, ' ').trim();
   let prev;
@@ -520,6 +521,19 @@ export function deriveGuard(statement, opts = {}) {
       )
       .trim();
     if (!clause) continue;
+    // "…in localStorage, except for the user's language preference": the rule before, the
+    // exception after, kept apart as if it were its own sentence.
+    const mid = /(?:\s*[,;–—]|\s+-)?\s+(?=(?:except(?:ion)?\s+(?:for|when|where|if)|with\s+the\s+exception\s+of)\s)/i.exec(clause);
+    if (mid && mid.index > 0) {
+      const tail = clause.slice(mid.index + mid[0].length);
+      const e = EXCEPTION_CLAUSE.exec(tail);
+      const body = e ? cleanPhrase(tail.slice(e[0].length).replace(/\.$/, '')) : '';
+      const anchors = anchorTokens(body).filter((t) => !GENERIC.has(t));
+      if (anchors.length) {
+        exceptions.push({ label: body, anchors });
+        clause = clause.slice(0, mid.index).trim();
+      }
+    }
     const exc = EXCEPTION_CLAUSE.exec(clause);
     if (exc) {
       const body = cleanPhrase(clause.slice(exc[0].length).replace(/\.$/, ''));
