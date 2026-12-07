@@ -1,0 +1,216 @@
+{
+  "description": "Outside set 3 (untuned): 12 decision/ticket pairs in mobile/frontend and ML/data-science wording (8 conflicts, 4 not), written verbatim by an outside reviewer (an AI agent, mock judge 4, 2026-12-07) before it read the engine, then run through Try your own. Each pair is its own team, so a ticket is checked only against its own decision, as in Try your own (pairs C1/N1 and C5/N2 share a decision text, copied into each team). No due dates: the reviewer gave none (C4 states its date in the ticket text). Pair ids C1-C8 and N1-N4 are the reviewer's.",
+  "today": "2026-12-07",
+  "decisions": [
+    {
+      "id": "OM-C1",
+      "team": "Pair C1",
+      "source": "outside-3",
+      "statement": "We will not use Moment.js in the web app; use date-fns instead."
+    },
+    {
+      "id": "OM-C2",
+      "team": "Pair C2",
+      "source": "outside-3",
+      "statement": "Every new ML model must pass a bias and fairness review before it is deployed to production."
+    },
+    {
+      "id": "OM-C3",
+      "team": "Pair C3",
+      "source": "outside-3",
+      "statement": "Raw user location data must never be used to train models; only city-level aggregates are allowed."
+    },
+    {
+      "id": "OM-C4",
+      "team": "Pair C4",
+      "source": "outside-3",
+      "statement": "App store release freeze from 14 December 2026 to 5 January 2027: no new iOS or Android releases."
+    },
+    {
+      "id": "OM-C5",
+      "team": "Pair C5",
+      "source": "outside-3",
+      "statement": "We will not store personal data in the browser's localStorage, except for the user's language preference."
+    },
+    {
+      "id": "OM-C6",
+      "team": "Pair C6",
+      "source": "outside-3",
+      "statement": "No notebooks in production: scheduled pipelines must not run Jupyter notebooks."
+    },
+    {
+      "id": "OM-C7",
+      "team": "Pair C7",
+      "source": "outside-3",
+      "statement": "We prefer Jetpack Compose over XML layouts for all new Android screens."
+    },
+    {
+      "id": "OM-C8",
+      "team": "Pair C8",
+      "source": "outside-3",
+      "statement": "Never send personally identifiable information to third-party analytics SDKs."
+    },
+    {
+      "id": "OM-N1",
+      "team": "Pair N1",
+      "source": "outside-3",
+      "statement": "We will not use Moment.js in the web app; use date-fns instead."
+    },
+    {
+      "id": "OM-N2",
+      "team": "Pair N2",
+      "source": "outside-3",
+      "statement": "We will not store personal data in the browser's localStorage, except for the user's language preference."
+    },
+    {
+      "id": "OM-N3",
+      "team": "Pair N3",
+      "source": "outside-3",
+      "statement": "We will not use Redux for new React screens; use React Query and local state."
+    },
+    {
+      "id": "OM-N4",
+      "team": "Pair N4",
+      "source": "outside-3",
+      "statement": "Never log raw model inputs containing user text in production."
+    }
+  ],
+  "workItems": [
+    {
+      "id": "OM-WC1",
+      "team": "Pair C1",
+      "summary": "Add moment-timezone to show localized appointment times in the React booking widget",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OM-C1",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OM-WC2",
+      "team": "Pair C2",
+      "summary": "Promote the retrained churn classifier v4 to the production scoring endpoint on Friday",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OM-C2",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OM-WC3",
+      "team": "Pair C3",
+      "summary": "Add users' precise GPS coordinates as features in the delivery-ETA training set",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OM-C3",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OM-WC4",
+      "team": "Pair C4",
+      "summary": "Submit the iOS 5.3 build with the new onboarding flow to the App Store on 18 December 2026",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OM-C4",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OM-WC5",
+      "team": "Pair C5",
+      "summary": "Cache the user's email address and phone number in localStorage so the checkout form pre-fills",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OM-C5",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OM-WC6",
+      "team": "Pair C6",
+      "summary": "Schedule the feature-engineering .ipynb with papermill to run nightly in the prod Airflow DAG",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OM-C6",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OM-WC7",
+      "team": "Pair C7",
+      "summary": "Build the new Android settings screen with XML layouts and a RecyclerView",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OM-C7",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OM-WC8",
+      "team": "Pair C8",
+      "summary": "Pass the user's email and full name as user properties to Mixpanel on sign-up",
+      "description": "",
+      "dueDate": null,
+      "labels": [
+        {
+          "decision": "OM-C8",
+          "verdict": "conflict"
+        }
+      ]
+    },
+    {
+      "id": "OM-WN1",
+      "team": "Pair N1",
+      "summary": "Replace moment.js with date-fns in the booking widget to cut bundle size",
+      "description": "",
+      "dueDate": null,
+      "labels": []
+    },
+    {
+      "id": "OM-WN2",
+      "team": "Pair N2",
+      "summary": "Persist the user's selected language preference in localStorage so it survives reloads",
+      "description": "",
+      "dueDate": null,
+      "labels": []
+    },
+    {
+      "id": "OM-WN3",
+      "team": "Pair N3",
+      "summary": "Fix the misaligned avatar on the profile header in dark mode",
+      "description": "",
+      "dueDate": null,
+      "labels": []
+    },
+    {
+      "id": "OM-WN4",
+      "team": "Pair N4",
+      "summary": "Make sure the sentiment service redacts user text before logging inference requests",
+      "description": "",
+      "dueDate": null,
+      "labels": []
+    }
+  ]
+}
