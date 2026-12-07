@@ -3,6 +3,9 @@
 
 // ---------- Reading -------------------------------------------------------------------
 
+/** A node's children. Tolerates hand-edited or truncated ADF (null entries, non-array content). */
+const kids = (node) => (Array.isArray(node?.content) ? node.content.filter((c) => c && typeof c === 'object') : []);
+
 function inlineText(node) {
   if (!node) return '';
   switch (node.type) {
@@ -23,7 +26,7 @@ function inlineText(node) {
     case 'hardBreak':
       return '\n';
     default:
-      return (node.content || []).map(inlineText).join('');
+      return kids(node).map(inlineText).join('');
   }
 }
 
@@ -52,10 +55,10 @@ export function adfToText(doc) {
       return;
     }
     if (node.type === 'text') {
-      out.push(node.text);
+      if (node.text) out.push(node.text);
       return;
     }
-    for (const c of node.content || []) walk(c);
+    for (const c of kids(node)) walk(c);
   };
   walk(doc);
   return out.join('\n');
@@ -97,14 +100,14 @@ export function extractDecisionItems(docIn) {
             const ts = Number(n.attrs.timestamp);
             if (Number.isFinite(ts)) dates.push(new Date(ts).toISOString().slice(0, 10));
           }
-          (n.content || []).forEach(scan);
+          kids(n).forEach(scan);
         };
         scan(node);
         out.push({ localId: node.attrs?.localId || null, text, mentions, dates, heading });
       }
       return;
     }
-    for (const c of node.content || []) walk(c);
+    for (const c of kids(node)) walk(c);
   };
   walk(doc);
   return out;
@@ -138,7 +141,7 @@ export function parseAdr(docIn, title = '') {
   if (!doc) return null;
   const sections = {};
   let current = null;
-  for (const block of doc.content || []) {
+  for (const block of kids(doc)) {
     if (block.type === 'heading') {
       const h = inlineText(block).trim().toLowerCase().replace(/[:.]$/, '');
       current = SECTION_ALIASES[h] || null;
