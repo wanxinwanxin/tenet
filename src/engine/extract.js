@@ -10,7 +10,7 @@
 import { contentTokens, sentences, uniq, verbKey, verbStem } from './text.js';
 import { findWindow, findDates } from './dates.js';
 import { alternativesFor } from './families.js';
-import { classFor, membersFor, expandWithin } from './classes.js';
+import { classFor, classWithin, membersFor, expandWithin } from './classes.js';
 import { findPlaces } from './geo.js';
 import { tokenizeWithOffsets } from './text.js';
 
@@ -177,6 +177,9 @@ function contextAnchors(raw) {
     // A class named with a generic word ("source code"): its members count too.
     const full = contentTokens(item).filter((t) => !/^[0-9.]+$/.test(t));
     if (full.join(' ') !== a.join(' ')) for (const m of membersFor(full)) out.push(...m);
+    // A class named inside a longer phrase ("third-party analytics SDKs"): its one-word members,
+    // since context is matched word by word.
+    if (!membersFor(a).length && !membersFor(full).length) for (const m of classWithin(a)?.members || []) if (m.length === 1) out.push(...m);
   }
   const kept = uniq(out.filter((t) => !GENERIC.has(t)));
   // "in US regions": the place is the context, not the word "regions" (an EU region is not one).

@@ -137,6 +137,9 @@ function isRemoval(sent, idx, prefer = [], term = null) {
     const raw = sent.sentence.slice(sent.toks[i].start, sent.toks[i].end).toLowerCase();
     if (AFTER_CUES.has(raw)) return true;
   }
+  // "… to our events API instead of the Mixpanel approach", "rather than Redis": not X, whatever replaces it.
+  const back = sent.toks.slice(Math.max(0, idx - 4), idx).map((t) => t.token);
+  for (let i = 0; i + 1 < back.length; i++) if ((back[i] === 'instead' && back[i + 1] === 'of') || (back[i] === 'rather' && back[i + 1] === 'than')) return true;
   // "Port the build from Jenkins to GitHub Actions": leaving X for the preferred Y.
   const before = sent.toks.slice(Math.max(0, idx - 2), idx).map((t) => t.token);
   if (before.some((t) => ['from', 'instead', 'replacing', 'than', 'of'].includes(t))) {

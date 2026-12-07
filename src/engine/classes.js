@@ -162,6 +162,12 @@ const RAW = [
     members: ['host', 'server', 'bastion', 'vm', 'ec2', 'droplet', 'jumpbox'],
   },
   {
+    name: 'analytics SDKs',
+    keys: ['analytics', 'analytics sdk', 'analytics sdks', 'analytics tool', 'analytics tools', 'analytics service', 'analytics provider', 'product analytics', 'web analytics', 'tracking sdk', 'tracking sdks', 'session replay'],
+    // Single words, so they can stand as context ("to third-party analytics SDKs" ↔ "to Mixpanel").
+    members: ['mixpanel', 'amplitude', 'posthog', 'hotjar', 'fullstory', 'pendo', 'matomo', 'kissmetrics', 'snowplow', 'rudderstack', 'logrocket', 'smartlook', 'ga4'],
+  },
+  {
     name: 'manual changes',
     keys: ['click-ops', 'clickops', 'manual change', 'manual changes'],
     members: ['click-ops', 'clickops', 'by hand', 'manually', 'manual change', 'aws console', 'in the console'],
@@ -181,6 +187,17 @@ export function classFor(anchors) {
   const k = anchors.join(' ');
   if (!k) return null;
   return CLASSES.find((c) => c.keys.has(k)) || null;
+}
+
+/** The class named inside a longer phrase ("third-party analytics SDKs" → analytics SDKs), if any. */
+export function classWithin(anchors) {
+  for (let len = Math.min(3, anchors.length); len >= 1; len--) {
+    for (let i = 0; i + len <= anchors.length; i++) {
+      const c = classFor(anchors.slice(i, i + len));
+      if (c) return c;
+    }
+  }
+  return null;
 }
 
 /** Concrete member phrases for a class name, e.g. PHI → [["date","of","birth"], ["dob"], …]. */

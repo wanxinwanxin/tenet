@@ -637,3 +637,12 @@ test('personal data: found by the whole phrase, with location data; a redaction 
   // A stated exception still holds.
   assert.notEqual(verdictOn("We will not store personal data in the browser's localStorage, except for the user's language preference.", "Persist the user's selected language preference in localStorage so it survives reloads"), 'conflict');
 });
+
+test('analytics SDKs named in a scope match their members; "instead of X" moves away from X (outside set 3, C8)', () => {
+  const pii = 'Never send personally identifiable information to third-party analytics SDKs.';
+  assert.equal(verdictOn(pii, "Pass the user's email and full name as user properties to Mixpanel on sign-up"), 'conflict');
+  assert.equal(verdictOn(pii, 'Send the signup date of birth to Amplitude'), 'conflict');
+  assert.equal(verdictOn(pii, 'Send anonymous page-view counts to Amplitude'), 'none');
+  assert.notEqual(verdictOn('No analytics SDKs on card pages.', 'Send events to our internal API instead of the Mixpanel approach'), 'conflict');
+  assert.notEqual(verdictOn('We will not use Redis.', 'Cache sessions in Postgres rather than Redis'), 'conflict');
+});
