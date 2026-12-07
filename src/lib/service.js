@@ -560,7 +560,7 @@ export async function reviewOnRequest(key, { via = 'assignment', requestedBy = n
         handBack = target ? 'returned' : 'unassigned';
         break;
       } catch (e) {
-        console.log(`hand back ${key} to ${target || 'nobody'}: ${e.message}`);
+        console.log(`hand back ${key} (${target ? 'to a person' : 'unassign'}) failed: ${e.message}`); // no account ids in logs
       }
     }
   }
