@@ -21,6 +21,8 @@ const REMOVAL_BASES =
   'remove drop delete deprecate decommission sunset retire replace migrate eliminate strip mask redact scrub stop avoid prevent block disable ban kill purge rip phase unwire swap exclude forbid tokenise tokenize hash encrypt'.split(' ');
 // Negations in the ticket itself: "make sure we never log card numbers", "don't store the CVV".
 const REMOVAL_CUES = new Set(['off', 'away', 'without', 'no', 'never', 'not', 'longer', 'don', 'doesn', 'won', 'isn', 'aren', 'shouldn', 'mustn', 'cannot', 'nothing']);
+// The same acts as nouns: "Logger redaction for student DOB", "PAN removal from the export".
+for (const n of 'removal deletion redaction encryption tokenisation tokenization exclusion elimination'.split(' ')) REMOVAL_CUES.add(n);
 for (const b of REMOVAL_BASES) {
   const stem = b.endsWith('e') ? b.slice(0, -1) : b;
   const last = b[b.length - 1];

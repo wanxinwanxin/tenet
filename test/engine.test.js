@@ -556,9 +556,10 @@ test('payments wording: requirements, status prefixes, follow-ups, documents and
 });
 
 test('no dead ends: with nothing flagged, any decision that shares a word is shown (outside set 3, C5)', () => {
-  const ls = D('L-1', "We will not store personal data in the browser's localStorage, except for the user's language preference.");
+  // Mock judge 4 saw "no decision shares a topic" when both texts said localStorage.
+  const ls = D('L-1', 'We will not store session tokens in localStorage.');
   const other = D('L-2', 'Use SQS for async jobs.');
-  const item = { summary: "Cache the user's email address and phone number in localStorage so the checkout form pre-fills" };
+  const item = { summary: 'Show localStorage quota usage on the settings page' };
   // The AI reading's filter (no fill) keeps only close decisions.
   assert.ok(!nearest(item, [ls, other]).some((n) => n.decisionId === 'L-1'));
   // The UI (fill): shown, with the word it shares, and marked as not close.
@@ -625,4 +626,14 @@ test('Try your own says how many decisions it checked, and when a due date was n
   assert.equal(tryOwn({ decisions: 'Change freeze from 14 December 2026 to 5 January 2027.', work: 'Release the app', dueDate: 'next tuesday' }).dueDateIgnored, true);
   assert.equal(tryOwn({ decisions: 'Change freeze from 14 December 2026 to 5 January 2027.', work: 'Release the app', dueDate: '2026-12-20' }).dueDateIgnored, false);
   assert.equal(tryOwn({ decisions: 'No Redis.', work: 'Add Redis', dueDate: '' }).dueDateIgnored, false);
+});
+
+test('personal data: found by the whole phrase, with location data; a redaction ticket complies (outside set 3, C3/C5)', () => {
+  assert.equal(verdictOn("We will not store personal data in the browser's localStorage, except for the user's language preference.", "Cache the user's email address and phone number in localStorage so the checkout form pre-fills"), 'conflict');
+  assert.equal(verdictOn('Raw user location data must never be used to train models; only city-level aggregates are allowed.', "Add users' precise GPS coordinates as features in the delivery-ETA training set"), 'conflict');
+  assert.equal(verdictOn('No customer data in logs.', 'Log the full name and email address of every failed sign-in'), 'conflict');
+  // Noun forms of removal: the ticket takes the data out.
+  assert.notEqual(verdictOn('Personal data must not be written to application logs.', 'Logger redaction for student DOB and email'), 'conflict');
+  // A stated exception still holds.
+  assert.notEqual(verdictOn("We will not store personal data in the browser's localStorage, except for the user's language preference.", "Persist the user's selected language preference in localStorage so it survives reloads"), 'conflict');
 });

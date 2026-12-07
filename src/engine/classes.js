@@ -18,7 +18,17 @@ const RAW = [
   {
     name: 'personal data',
     keys: ['pii', 'personal data', 'personal information', 'personally identifiable information', 'customer data', 'user data'],
-    members: ['pii', 'personal data', 'email address', 'phone number', 'home address', 'date of birth', 'dob', 'ssn', 'social security number', 'passport number', 'ip address', 'full name'],
+    members: [
+      'pii', 'personal data', 'email address', 'phone number', 'mobile number', 'home address', 'postal address', 'street address', 'date of birth', 'dob',
+      'ssn', 'social security number', 'national insurance number', 'passport number', 'driver license number', 'ip address', 'full name', 'first name',
+      'last name', 'surname', 'precise location', 'gps coordinates', 'geolocation',
+    ],
+  },
+  {
+    // Location is personal data too, and decisions often name it on its own ("raw user location data").
+    name: 'location data',
+    keys: ['location', 'location data', 'user location', 'geolocation', 'geolocation data', 'precise location', 'location history', 'gps data', 'geodata'],
+    members: ['gps', 'gps coordinates', 'coordinates', 'geolocation', 'latitude', 'longitude', 'lat/long', 'lat/lng', 'precise location', 'location history', 'location pings', 'geohash'],
   },
   {
     name: 'cardholder data',

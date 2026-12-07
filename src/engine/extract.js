@@ -145,10 +145,13 @@ function makeTerm(phrase, verbs = [], context = [], unless = null, unlessLabel =
   // "another APM", "other gateways": a different one than the team's choice.
   if (/^(?:an|any|a)?\s*(?:other|second|third|additional)\b|^another\b|^different\b|^alternative\b/i.test(String(rawLabelFor.get(phrase) || ''))) t.other = true;
   // Abstract classes match their concrete members: "PHI" ↔ "date of birth", "MRN", …
-  const alts = membersFor(anchors);
+  // A class named with a generic word ("personal data", "customer data") is found by the whole phrase.
+  const full = contentTokens(phrase).filter((x) => !/^[0-9.]+$/.test(x));
+  const named = membersFor(anchors).length ? anchors : membersFor(full).length ? full : anchors;
+  const alts = membersFor(named);
   if (alts.length) {
     t.alts = alts;
-    t.className = classFor(anchors).name;
+    t.className = classFor(named).name;
   } else {
     // "Kafka brokers", "CVV2 after authorisation": a class inside a longer name.
     const within = expandWithin(anchors);
