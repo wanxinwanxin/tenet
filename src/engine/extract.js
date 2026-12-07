@@ -894,7 +894,7 @@ export function describeGuard(g) {
   if (!g) return '';
   const parts = [];
   if (g.kind === 'freeze' && g.window) {
-    parts.push(`Freeze ${g.window.from || '…'} → ${g.window.until || '…'}`);
+    parts.push(`Freeze ${g.window.from || '…'} → ${g.window.until || '…'}${g.window.reversed ? ' (the dates were written end first: check them)' : ''}`);
   }
   if (g.kind === 'freeze' && g.recurring) {
     const when = [g.recurring.dayNames?.length ? `on ${g.recurring.dayNames.map((n) => `${n[0].toUpperCase()}${n.slice(1)}s`).join(' or ')}` : null, g.recurring.beforeUsHoliday ? 'the business day before a US bank holiday' : null].filter(Boolean);

@@ -569,3 +569,31 @@ test('no dead ends: with nothing flagged, any decision that shares a word is sho
   // Filler alone ("add", "new", "user") is not a shared word.
   assert.equal(nearest({ summary: 'Add a new user avatar' }, [ls, other], { fill: true }).length, 0);
 });
+
+test('freezes: store submissions, dates in the text, invalid due dates and reversed ranges (outside set 3, C4)', () => {
+  const today = '2026-12-07';
+  const fz = (statement) => ({ id: 'F-1', statement, status: 'active', guard: deriveGuard(statement, { refDate: today }) });
+  const on = (d, summary, dueDate = null) => evaluate({ summary, dueDate }, [d], { today, relatedLimit: 0 }).verdicts.find((v) => v.verdict !== 'related');
+  const store = fz('App store release freeze from 14 December 2026 to 5 January 2027: no new iOS or Android releases.');
+  // A store submission is a release; a date in the text counts when there is no due date.
+  const c4 = on(store, 'Submit the iOS 5.3 build with the new onboarding flow to the App Store on 18 December 2026');
+  assert.equal(c4?.verdict, 'conflict');
+  assert.match(c4.reasons[0], /Planned for Dec 18 \(in its text\)/);
+  assert.equal(on(store, 'Submit the iOS 5.3 build to the App Store', '2026-12-18')?.verdict, 'conflict');
+  assert.equal(on(store, 'Submit the iOS 5.3 build to the App Store on 20 January 2027'), undefined);
+  // The field wins over the text.
+  assert.equal(on(store, 'Submit the build to the App Store on 18 December 2026', '2027-01-20'), undefined);
+  // Seen in a store is not released to it; a past date says what happened.
+  assert.equal(on(store, 'Fix the crash reported on 15 December 2026 in the App Store reviews'), undefined);
+  const change = fz('Change freeze from 14 December 2026 to 5 January 2027: no production deploys.');
+  assert.equal(on(change, 'Deploy the fix for the outage on 1 December 2026')?.verdict, 'check');
+  // An invalid due date is treated like an empty one: Check, not silence.
+  for (const bad of ['next tuesday', '2026-02-30', '']) assert.equal(on(change, 'Release the app', bad)?.verdict, 'check', bad);
+  // Both years written, end first: read the right way round, and said so; no 11-month freeze.
+  const rev = fz('Change freeze from 5 January 2027 to 14 December 2026: no production deploys.');
+  assert.deepEqual(rev.guard.window, { from: '2026-12-14', until: '2027-01-05', reversed: true });
+  assert.match(describeGuard(rev.guard), /written end first/);
+  assert.equal(on(rev, 'Release the app', '2027-06-20'), undefined);
+  // Without years, an end before the start still rolls into the next year.
+  assert.deepEqual(findWindow('freeze from Dec 18 to Jan 5', '2026-12-01'), { from: '2026-12-18', until: '2027-01-05' });
+});

@@ -10,7 +10,7 @@
 // snippet that triggered it. LLM agents (Rovo, Claude, Cursor) reason on top of this.
 
 import { tokenizeWithOffsets, contentTokens, sentences, snippet, verbKey, uniq } from './text.js';
-import { inWindow, addDays } from './dates.js';
+import { inWindow, addDays, findDates } from './dates.js';
 import { describeGuard } from './extract.js';
 import { sharedFamilies, alternativesFor } from './families.js';
 import { findPlaces, isBusinessDayBeforeUsHoliday } from './geo.js';
@@ -217,6 +217,35 @@ const NEUTRAL = /\b(?:mention(?:s|ed|ing)?|changelog|release notes|glossary|typo
 // A work item that is itself a document about something: no verdict, only context.
 const DOC_TICKET = /^\s*(?:design\s+doc|docs?|documentation|runbook|post-?mortem|retro(?:spective)?|rfc|write-?up|cheat\s*sheet|faq|wiki|readme|adr\s+draft|draft\s+adr)\b/i;
 
+// A store submission is how a mobile app is released ("Submit the iOS build to the App Store"). The
+// store must be where the work goes, not where something was seen ("a crash in the App Store reviews").
+const STORE = /\b(?:to|onto|into|through|via|on)\s+(?:the\s+)?(?:apple\s+)?(?:app\s?store|play\s?store|google\s+play|play\s+console)\b/i;
+function storeMentions(sents) {
+  const hits = [];
+  for (const s of sents) {
+    const m = STORE.exec(s.sentence);
+    if (!m || NEUTRAL.test(s.sentence)) continue;
+    const idx = s.toks.findIndex((t) => t.end > m.index);
+    if (idx >= 0) hits.push({ sent: s, idx, removal: false });
+  }
+  return hits;
+}
+
+// The due date only when it is a real day: an invalid one counts as no due date, like an empty one.
+function dueDay(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ''));
+  if (!m) return null;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? m[0] : null;
+}
+
+// With no due date, a date written where the work names its release ("… on 18 December 2026"):
+// the earliest one from today on. Past dates say what happened, not when the work ships.
+function plannedDay(hitSents, today) {
+  const days = hitSents.flatMap((x) => findDates(x.sentence, today).map((d) => d.value)).filter((v) => v >= today).sort();
+  return days[0] || null;
+}
+
 function findMentions(sents, term, prefer = []) {
   const hits = [];
   for (const s of sents) {
@@ -403,7 +432,7 @@ export function evaluate(item, decisions, opts = {}) {
       const prodTerm = { label: 'production', anchors: ['production'], verbs: [], context: [], any: true };
       const hits = [...findMentions(scopeSents, g.avoid?.[0] || prodTerm), ...findMentions(scopeSents, prodTerm)];
       if (scopeOk && hits.length) {
-        const due = item.dueDate || null;
+        const due = dueDay(item.dueDate);
         const dow = due ? new Date(`${due}T00:00:00Z`).getUTCDay() : null;
         const namedDay = (rc.dayNames || []).find((n) => sents.some((x) => new RegExp(`\\b${n}s?\\b`, 'i').test(x.sentence)));
         let why = null;
@@ -455,6 +484,7 @@ export function evaluate(item, decisions, opts = {}) {
       // Production work counts too ("apply the Terraform module in prod"); staging/QA work does not.
       const prodTerm = { label: 'production', anchors: ['production'], verbs: [], context: [], any: true };
       let hits = releaseTerm ? findMentions(scope, releaseTerm) : [];
+      if (!hits.length) hits = storeMentions(scope);
       const releaseWork = hits.length > 0;
       if (!hits.length) hits = findMentions(scope, prodTerm);
       // Work aimed at staging/QA ("restore a prod snapshot to staging") is not a production change.
@@ -462,10 +492,14 @@ export function evaluate(item, decisions, opts = {}) {
       const NON_PROD = ['staging', 'qa', 'dev', 'uat', 'sandbox', 'preprod', 'non-production', 'load-test'];
       if (NON_PROD.some((t) => scopeTokens.has(t))) hits = [];
       if (hits.length && !item.done) {
-        const due = item.dueDate || null;
+        const field = dueDay(item.dueDate);
+        // No due date: a date written in the work's release sentences, or in any sentence that names
+        // the release, production or a store.
+        const named = field ? [] : [...hits, ...(releaseTerm ? findMentions(sents, releaseTerm) : []), ...storeMentions(sents), ...findMentions(sents, prodTerm)];
+        const due = field || plannedDay(uniq(named.map((h) => h.sent)), today);
         if (due && inWindow(due, g.window)) {
           verdict = 'conflict';
-          base.reasons.push(`Due ${fmtDay(due)}, inside the freeze (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}).`);
+          base.reasons.push(`${field ? 'Due' : 'Planned for'} ${fmtDay(due)}${field ? '' : ' (in its text)'}, inside the freeze (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}).`);
           base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, releaseTerm));
         } else if (!due && releaseWork && (!g.window.until || g.window.until >= today) && (!g.window.from || addDays(g.window.from, -21) <= today)) {
           verdict = 'check';
