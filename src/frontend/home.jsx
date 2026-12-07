@@ -126,7 +126,7 @@ function SampleLoader({ onDone }) {
         <Heading size="small">See Tenet work in two minutes</Heading>
         <Text>
           Load <Strong>Kestrel Payments</Strong>, a sample team: a Confluence space with ADR pages and meeting notes that contain ◇ decisions, and a
-          Jira project (KPAY) with 12 work items. Some of them break a decision. Tenet finds which.
+          Jira project (KPAY) with 14 work items. Some of them break a decision. Tenet finds which.
         </Text>
         {stage >= 0 ? <ProgressTracker items={items} /> : null}
         {error ? (
