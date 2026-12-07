@@ -17,7 +17,8 @@
 //   jql      tenetConflicts > 0 (testing step 6)
 //   tryown   Tenet page → Try your own → the Card data example (testing step 5)
 //   gate     only after an admin added the validator to the KPAY workflow (testing step 8): moving the
-//            card-logging work item to Done must be refused, naming the decision. Not in the default run.
+//            Redis work item (KPAY-2, as in the write-up) to Done must be refused, naming the decision.
+//            Not in the default run.
 //
 // Uses the logged-in browser profile of video/login-browser.sh, so it acts as that person: run it only on
 // sites where they may install apps and create projects. Rovo (step 7) and MCP (step 9) are manual: see
@@ -326,15 +327,15 @@ async function main() {
     },
 
     async gate() {
-      const key = await keyOf(EXPECTED[0][0]);
-      if (!key) return log('gate', 'FAIL', 'card-logging work item not found');
+      const key = await keyOf(EXPECTED[1][0]);
+      if (!key) return log('gate', 'FAIL', 'the Redis work item (KPAY-2 in the write-up) not found');
       const tr = (await rest('GET', `/rest/api/3/issue/${key}/transitions`)).json?.transitions || [];
       const done = tr.find((t) => /done/i.test(t.to?.name || t.name));
       if (!done) return log('gate', 'FAIL', `${key}: no transition to Done (${tr.map((t) => t.name).join(', ')})`);
       const r = await rest('POST', `/rest/api/3/issue/${key}/transitions`, { transition: { id: done.id } });
       const msg = JSON.stringify(r.json?.errorMessages || r.json?.errors || '').slice(0, 300);
       if (r.status === 204) log('gate', 'FAIL', `${key} moved to Done: the validator is not on this transition, or the conflict was acknowledged. Move it back by hand.`);
-      else log('gate', /cardholder|decision|Tenet/i.test(msg) ? 'ok' : 'FAIL', `${key} → Done refused (HTTP ${r.status}): ${msg}`);
+      else log('gate', /Redis|decision|Tenet/i.test(msg) ? 'ok' : 'FAIL', `${key} → Done refused (HTTP ${r.status}): ${msg}`);
     },
   };
 
