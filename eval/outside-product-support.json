@@ -1,0 +1,240 @@
+{
+ "description": "Outside set 4 (untuned): 12 decision/ticket pairs in product/design and customer-support/operations wording (8 conflicts, 4 not), written verbatim by a fresh AI agent (2026-12-08) that was told only what Tenet does and had no access to the engine, the eval files or the repo. Same mix as outside set 3: conflicts of varied kinds (ban, skipped review, preference, numeric limit, freeze, data handling, must-include, role restriction); non-conflicts include one that complies (A-N1) and one inside the decision's stated exception (B-N1). Each pair is its own team, so a ticket is checked only against its own decision, as in Try your own (A-C4/A-N2 and B-C1/B-N2 share a decision text, copied into each team). Due dates are the writer's (B-C1, B-N2). Pair ids and the 'kind' and 'why' notes are the writer's.",
+ "today": "2026-12-08",
+ "decisions": [
+  {
+   "id": "PS-A-C1",
+   "team": "Pair A-C1",
+   "source": "outside-4",
+   "statement": "We will not use countdown timers or fake urgency (\"Only 3 spots left!\") in the upgrade or checkout flows. It wins short-term clicks and costs us trust."
+  },
+  {
+   "id": "PS-A-C2",
+   "team": "Pair A-C2",
+   "source": "outside-4",
+   "statement": "Any change to shared components (the Figma library or @acme/ui) goes through the Tuesday design system crit before it is published."
+  },
+  {
+   "id": "PS-A-C3",
+   "team": "Pair A-C3",
+   "source": "outside-4",
+   "statement": "Usability testing for onboarding is moderated (Zoom + Lookback), not unmoderated. Unmoderated Maze tests kept missing why people dropped off."
+  },
+  {
+   "id": "PS-A-C4",
+   "team": "Pair A-C4",
+   "source": "outside-4",
+   "statement": "The pricing page shows at most three plans side by side; anything else lives behind the \"Compare all plans\" link."
+  },
+  {
+   "id": "PS-A-N1",
+   "team": "Pair A-N1",
+   "source": "outside-4",
+   "statement": "Buttons, headings and menu items use sentence case, not Title Case (per Brand voice guide v3)."
+  },
+  {
+   "id": "PS-A-N2",
+   "team": "Pair A-N2",
+   "source": "outside-4",
+   "statement": "The pricing page shows at most three plans side by side; anything else lives behind the \"Compare all plans\" link."
+  },
+  {
+   "id": "PS-B-C1",
+   "team": "Pair B-C1",
+   "source": "outside-4",
+   "statement": "Holiday freeze: no changes to Zendesk triggers, routing or SLA policies from 14 December 2026 to 4 January 2027."
+  },
+  {
+   "id": "PS-B-C2",
+   "team": "Pair B-C2",
+   "source": "outside-4",
+   "statement": "Call recordings stay in Aircall and are deleted after 90 days. Don't download them or copy them into Drive, Slack or Notion."
+  },
+  {
+   "id": "PS-B-C3",
+   "team": "Pair B-C3",
+   "source": "outside-4",
+   "statement": "Every customer-facing incident update on Statuspage must say when the next update will be posted."
+  },
+  {
+   "id": "PS-B-C4",
+   "team": "Pair B-C4",
+   "source": "outside-4",
+   "statement": "Only Tier 2 agents and team leads issue refunds in Stripe. Tier 1 escalates refund requests with the \"Refund request\" macro."
+  },
+  {
+   "id": "PS-B-N1",
+   "team": "Pair B-N1",
+   "source": "outside-4",
+   "statement": "We only refund within 30 days of the invoice date, except when an outage on our side lasted more than 4 hours in that billing period."
+  },
+  {
+   "id": "PS-B-N2",
+   "team": "Pair B-N2",
+   "source": "outside-4",
+   "statement": "Holiday freeze: no changes to Zendesk triggers, routing or SLA policies from 14 December 2026 to 4 January 2027."
+  }
+ ],
+ "workItems": [
+  {
+   "id": "PS-WA-C1",
+   "team": "Pair A-C1",
+   "summary": "Add 48-hour countdown timer to annual plan upgrade modal",
+   "description": "Growth wants more urgency on the year-end annual offer. Timer restarts for each new session so everyone sees it.",
+   "dueDate": null,
+   "labels": [
+    {
+     "decision": "PS-A-C1",
+     "verdict": "conflict"
+    }
+   ],
+   "kind": "outright ban",
+   "why": "Adds a countdown timer to the upgrade flow, which the decision bans outright."
+  },
+  {
+   "id": "PS-WA-C2",
+   "team": "Pair A-C2",
+   "summary": "Publish new Button variants to Figma library and @acme/ui",
+   "description": "Adding tertiary and ghost-destructive variants. Publishing today instead of waiting for Tuesday crit so the Checkout squad isn't blocked.",
+   "dueDate": null,
+   "labels": [
+    {
+     "decision": "PS-A-C2",
+     "verdict": "conflict"
+    }
+   ],
+   "kind": "required review skipped",
+   "why": "Publishes shared component changes while explicitly skipping the required Tuesday crit."
+  },
+  {
+   "id": "PS-WA-C3",
+   "team": "Pair A-C3",
+   "summary": "Set up unmoderated Maze test for new onboarding checklist",
+   "description": "Recruit 20 participants from the Maze panel, results by Friday.",
+   "dueDate": null,
+   "labels": [
+    {
+     "decision": "PS-A-C3",
+     "verdict": "conflict"
+    }
+   ],
+   "kind": "preference between two options",
+   "why": "Picks unmoderated Maze testing for onboarding, the option the decision rejected."
+  },
+  {
+   "id": "PS-WA-C4",
+   "team": "Pair A-C4",
+   "summary": "Add Team Plus plan card to pricing page",
+   "description": "Show it between Pro and Business, so the page has Free, Pro, Team Plus and Business cards side by side.",
+   "dueDate": null,
+   "labels": [
+    {
+     "decision": "PS-A-C4",
+     "verdict": "conflict"
+    }
+   ],
+   "kind": "numeric limit",
+   "why": "Results in four plan cards side by side, over the limit of three."
+  },
+  {
+   "id": "PS-WA-N1",
+   "team": "Pair A-N1",
+   "summary": "Switch Settings page buttons and headings to sentence case",
+   "description": "e.g. \"Save Changes\" -> \"Save changes\", \"Billing History\" -> \"Billing history\".",
+   "dueDate": null,
+   "labels": [],
+   "kind": "complies",
+   "why": "Does exactly what the decision asks: moves Title Case labels to sentence case."
+  },
+  {
+   "id": "PS-WA-N2",
+   "team": "Pair A-N2",
+   "summary": "Rename Business plan to Scale on pricing page",
+   "description": "Copy-only change; the page keeps the same three cards (Free, Pro, Scale).",
+   "dueDate": null,
+   "labels": [],
+   "kind": "same topic, rule not broken",
+   "why": "Touches the pricing page plans but keeps three cards, so the limit holds."
+  },
+  {
+   "id": "PS-WB-C1",
+   "team": "Pair B-C1",
+   "summary": "Split billing tickets into their own Zendesk group with new routing triggers",
+   "description": "Billing volume is up. Route anything tagged billing to a new Billing group instead of General.",
+   "dueDate": "2026-12-17",
+   "labels": [
+    {
+     "decision": "PS-B-C1",
+     "verdict": "conflict"
+    }
+   ],
+   "kind": "time window (holiday freeze)",
+   "why": "Changes Zendesk routing triggers with a due date of 17 December 2026, inside the freeze."
+  },
+  {
+   "id": "PS-WB-C2",
+   "team": "Pair B-C2",
+   "summary": "Copy best Q3 support calls from Aircall to Google Drive for onboarding",
+   "description": "Pull ~50 good calls into a shared Drive folder so the January hiring class can listen to them during training.",
+   "dueDate": null,
+   "labels": [
+    {
+     "decision": "PS-B-C2",
+     "verdict": "conflict"
+    }
+   ],
+   "kind": "data-handling rule",
+   "why": "Copies call recordings out of Aircall into Google Drive, which the decision forbids."
+  },
+  {
+   "id": "PS-WB-C3",
+   "team": "Pair B-C3",
+   "summary": "Create short Statuspage templates for login and payment incidents",
+   "description": "Three lines: what's affected, what we're doing, sign-off. Leaving out the next-update time since we keep missing it.",
+   "dueDate": null,
+   "labels": [
+    {
+     "decision": "PS-B-C3",
+     "verdict": "conflict"
+    }
+   ],
+   "kind": "must always include",
+   "why": "The templates drop the next-update time that every update must include."
+  },
+  {
+   "id": "PS-WB-C4",
+   "team": "Pair B-C4",
+   "summary": "Give Tier 1 agents refund access in Stripe",
+   "description": "Most refund requests are simple; letting Tier 1 refund directly would cut handle time.",
+   "dueDate": null,
+   "labels": [
+    {
+     "decision": "PS-B-C4",
+     "verdict": "conflict"
+    }
+   ],
+   "kind": "role restriction (who may act)",
+   "why": "Lets Tier 1 issue refunds directly, which the decision reserves for Tier 2 and team leads."
+  },
+  {
+   "id": "PS-WB-N1",
+   "team": "Pair B-N1",
+   "summary": "Refund Northwind's September invoice (EU outage)",
+   "description": "Invoice is from 1 September 2026, so past 30 days, but they were hit by the 9-hour EU outage on 12 September 2026 (INC-2291).",
+   "dueDate": null,
+   "labels": [],
+   "kind": "inside the stated exception",
+   "why": "Past 30 days, but a 9-hour outage in that billing period puts it inside the stated exception."
+  },
+  {
+   "id": "PS-WB-N2",
+   "team": "Pair B-N2",
+   "summary": "Set up holiday weekend routing triggers in Zendesk",
+   "description": "Route weekend tickets to the Manila BPO group. Needs to be live before the freeze starts on 14 December.",
+   "dueDate": "2026-12-11",
+   "labels": [],
+   "kind": "before the time window",
+   "why": "The routing change is due 11 December 2026, before the freeze starts."
+  }
+ ]
+}
