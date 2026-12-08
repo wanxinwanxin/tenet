@@ -2,27 +2,55 @@
 
 **Tenet checks every Jira ticket, and the plans coding agents send it, against your team's decisions, before code exists.**
 
-Tenet is a Forge app for Jira (with Confluence) for engineering teams that work under rules: PCI DSS scope, SOX change
-control, data residency, and their own architecture decisions. It reads the decisions the team writes down, flags
-Jira work items that contradict them, and hands the same rules to Rovo and to coding agents such as Claude Code and
-Cursor over MCP, so an agent checks its plan before it writes code.
+Payments teams work under decisions with consequences: "never log card data" is PCI DSS; "settlement changes need
+change-board (CAB) approval" is a SOX control. They live in architecture decision records (ADRs) and meeting notes,
+and weeks later a ticket does the opposite, more and more often a ticket handed to an AI coding agent. Tenet, a Forge
+app for Jira and Confluence, reads those decisions where they already live and checks every work item against them.
+It flags the conflict on the ticket, holds the release at review until someone logs an exception, writes the
+change-control evidence, and gives the same rules to Rovo and to coding agents over MCP.
 
-Built for [Codegeist 2026](https://codegeist2026.devpost.com/): Apps for Specialized Industries (financial services).
-Bonus prizes: Best app with Atlassian MCP, Best Agents.
+Built for [Codegeist 2026](https://codegeist2026.devpost.com/) (Apps for Specialized Industries; bonus prizes: Best
+app with Atlassian MCP, Best Agents). Installation link and demo video: _added at submission_.
 
-> Installation link for judges: _added at submission_ · Demo video: _added at submission_
+## The one-minute path
 
-## The problem
+1. **Apps → Tenet → Load the sample team**: a fictional card processor's decisions in Confluence, and 14 work items
+   in the Jira project `KPAY`, all checked.
+2. `KPAY-1` (*Log full card payload on gateway timeouts*): a red **Conflict** with *Never log cardholder data*,
+   quoting "card payload" and linking to where it was decided.
+3. With the review gate on the workflow, `KPAY-2` cannot move to *Done* until someone logs an exception with a
+   reason. **Evidence** then writes the dated record to Confluence.
+4. Ask Claude Code to "implement KPAY-14" through Tenet's MCP tools: its brief names the ADR-007 conflict before any
+   code exists.
 
-A payments engineering team lives with decisions that have consequences: "never log card data" (PCI DSS), "EU
-cardholder data stays in eu-west-1", "production changes to settlement need CAB approval" (SOX), "change freeze
-from Dec 11". They live in ADR pages, in ◇ decision elements in meeting notes, and in Jira comments. Six weeks later a
-ticket says "log the full card payload on gateway timeouts", and increasingly an AI coding agent is assigned that
-ticket and implements it. The agent can read Jira and Confluence, but it cannot tell which of ten thousand pages hold
-the rules that bind this piece of work. The result is an audit finding, an incident, or a rollback.
+Every step in detail: [Try it](#try-it-judges-a-few-minutes).
 
-Compliance tools check controls after the fact, and decision logs are registers people must remember to read. Tenet
-works where the work is: on the ticket, at the moment a human or an agent picks it up.
+## How accurate is it?
+
+Measured on *blind sets* written by AI agents that never saw Tenet's rules. The rules were tuned on one half of each
+large set, never on the other, *held-out*, half. *Flagged* means a Conflict or Check verdict. Rules only, unless a row
+says otherwise.
+
+| Figure | Scope | Result |
+|---|---|---|
+| Conflict verdicts that are right (precision) | Held-out halves: reworded tickets · payments wording | 72% · 64% |
+| Real conflicts given a Conflict verdict (recall) | Same two halves | 30% · 21% |
+| Real conflicts flagged, or shown among the 3 closest decisions | Same two halves (3 picked at random: 46% · 49%) | 84% · 85% |
+| False alarms: tickets with nothing to flag that are flagged | Same two halves | 4 of 58 · 7 of 60 |
+| Real conflicts given a Conflict verdict, first contact | 5 outside sets in reviewers' own wording | 8 of 41 |
+| Same, with the AI reading (measured offline; off in the app) | Same 5 sets; no false alarms either way (0 of 15) | 33 of 41 |
+
+**Limits**
+
+- **The rules miss about three in four conflicts in wording they have not seen.** When nothing is flagged, Tenet
+  shows the closest decisions, **This should conflict** teaches it the team's word, and Rovo gives a second opinion.
+- **Precision varies by set**: 92% and 46% on two more held-out sets. 1 of 163 held-out real conflicts reads as
+  *Aligned*.
+- **The AI reading is off**, because it makes paid Forge LLM calls. On the payments half it took precision / recall
+  from 64% / 21% to 79% / 67%, with 12 false alarms in 60 instead of 7.
+- **Evidence, not compliance**: Tenet collects change-control evidence; it does not make anyone compliant.
+
+Method, every set's history and every error: [eval/README.md](eval/README.md).
 
 ## What it does
 
@@ -92,9 +120,8 @@ flowchart LR
   requires, a freeze window, a review date. Every verdict carries the evidence snippet that triggered it. The rules are
   simple English patterns ("we will not…", "never log…", "use X instead of Y", "X is allowed for Y only", "all new X
   must Y", "change freeze from … to …"). Anything they miss can be set explicitly in an ADR's *Guardrail* section, in
-  the register, or by an agent through `update-guardrail`.
-- **Deterministic first, judgement on request.** Tenet's checks are literal and explainable; Rovo (or your coding
-  agent) is the judgement layer for the near misses, and every miss can become a team alias.
+  the register, or by an agent through `update-guardrail`. Rovo, or your coding agent, is the judgement layer for
+  the near misses, and every miss can become a team alias.
 - **AI does the understanding once; Tenet applies it everywhere.** When Rovo or Claude records a decision it supplies
   the guardrail. From then on every ticket, every plan and every agent is checked against it, with no LLM call and no
   cost per check. Tenet makes no Forge LLM calls; reasoning happens in Rovo or in your own agent.
@@ -104,82 +131,6 @@ flowchart LR
 - **Permissions.** UI and Rovo calls run as the user. When an external MCP client has no user context, Tenet reads as
   the app only after checking that the caller can browse the work item. Only a decision's owner or a Jira admin can
   change how it is enforced.
-
-## How accurate is it?
-
-Measured on blind sets written by agents that never saw Tenet's rules, each split so the rules are tuned on one part
-and reported on another. The newest set is about reworded tickets: 52 decisions for a PCI DSS card issuer and a GDPR
-SaaS team, and 218 tickets that break them in other words (persist for store, Splunk for logs, ElastiCache for Redis,
-a city for a region), with negations and keyword traps as controls. Its held-out half was scored once.
-
-| Reworded tickets, held-out half | Conflict precision / recall | Real conflicts surfaced* |
-|---|---|---|
-| Before round 2 | 50% / 9% | 65% (random pick of 3: 29%) |
-| **After round 2** (scored once, `2a7be98`) | **69% / 26%** | **74%** (random pick of 3: 43%) |
-| Same commit, with 170 other teams' decisions in the same register | 31% / 26% | 72% (random pick of 3: 27%) |
-| **Current engine** (`7cd3259`, 2026-12-08; this row unchanged since `93fe254`) | **72% / 30%** | **84%** (random pick of 3: 46%) |
-| Current engine, 170 other teams' decisions, not scoped | 36% / 30% | 77% (random pick of 3: 31%) |
-| Current engine, every decision scoped to its team (spaces linked to projects) | 72% / 30% | 84% (random pick of 3: 31%) |
-
-\* Flagged as a conflict or check, or shown among the three closest decisions Tenet gave no verdict on (since
-2026-12-07 topped up with any decision that shares a word when nothing is flagged, as the app shows them). A
-conflict shown as *aligned* does not count. Every set with the current engine:
-[eval/README.md](eval/README.md#every-set-current-engine-2026-12-08).
-
-**Payments wording.** A third blind set in payments wording (a PSP's card-acceptance team and a ledger and payouts
-team: 40 decisions, 200 tickets) drove generic fixes: filler words, "X only / no Y" decisions, REST as an API
-style, "without" in a ticket, and no *aligned* verdict when a ticket goes without what a decision requires.
-
-| Payments set | Conflict precision / recall | No-conflict tickets flagged |
-|---|---|---|
-| Dev half, before → after (tuned on) | 38% / 15% → 89% / 47% | 6 → 3 of 47 |
-| **Held-out half, before → after (scored once)** | **64% / 21% → 64% / 21%** | 7 → 7 of 60 |
-| Held-out half, with the offline AI reading (designed, off in the app; 0.56 calls per ticket) | 79% / 67% | 12 of 60 |
-| An outside reviewer's 12 payments pairs (never tuned on, since seen), rules only | 1 → 4 of 9 conflicts flagged (+1 check) | 0 of 3 |
-| Same, with the offline AI reading (0.5 calls per ticket) | 8 of 9 conflicts (+1 check: all 9 flagged) | 0 of 3 |
-
-**Outside wording.** Two more outside reviewers wrote 12 pairs each in their own wording: platform, security and
-data engineering (Terraform, IAM keys, masked views, Airflow, EU residency), then mobile/frontend and ML (Moment.js,
-localStorage, an App Store freeze, GPS in training data, Mixpanel), then game development and embedded firmware (a
-content lock, a HIL regression suite, no malloc in the control loop). A fresh agent with no access to the engine wrote
-another set in product/design and customer-support wording (a pricing-page limit, a design crit, Zendesk freeze,
-Aircall recordings, Stripe refunds by tier). Each set was scored before any change, then after the general fixes it
-prompted (for example: a stated exception is never the rule; "crontab" is cron; a store submission is a release;
-"personal data" covers email addresses and phone numbers; *Aligned* only when nothing in the ticket contradicts the
-decision, so "Tier 1" against "Tier 2" is a check; a required step named next to "skip" or "not needed" is never
-covered; a content lock's own words set what it covers). The fixes left every held-out set above unchanged or better,
-so the first-contact numbers are the ones to expect.
-
-| Outside sets (8 conflicts, 4 not, each) | Rules only | With the offline AI reading | No-conflict pairs flagged |
-|---|---|---|---|
-| **Set 2, platform: first contact** | **2 of 8**, and one false *Aligned* | 7 of 8 (7 calls) | 0 of 4 |
-| Set 2, after its fixes (since seen) | 4 of 8, no false *Aligned* | 8 of 8 | 0 of 4 |
-| **Set 3, mobile and ML: first contact** | **2 of 8** | 7 of 8, + 1 check (9 calls) | 0 of 4 |
-| Set 3, after its fixes (since seen) | 6 of 8 | 7 of 8, + 1 check | 0 of 4 |
-| **Set 4, product and support: first contact** | **1 of 8**, and two false *Aligned* | 6 of 8 (8 calls) | 0 of 4 |
-| Set 4, after its fixes (since seen) | 4 of 8, + 2 checks, no false *Aligned* | 6 of 8, + 2 checks | 0 of 4 |
-| **Set 5, games and firmware: first contact** | **2 of 8** | 8 of 8 (8 calls) | 0 of 4 |
-| Set 5, after its fixes (since seen) | 3 of 8 | 8 of 8 | 0 of 4 |
-
-None of the dev gain carried over to the held-out half: the rules learn the phrasings they are shown. On earlier
-sets (other industries) the rules now reach 92% / 34% (held out) and 46% / 31%, with no set worse than before; with
-decisions written by an agent (the Rovo-reading path), 51% / 69% (held out). An outside reviewer's earlier 15 reworded pairs
-(used as a dev check) all get the expected verdict.
-
-What this means: on the reworded and payments held-out halves the literal rules are right about two times in three
-(72%, 64%; 92% on the Arclight half, but 46% on Set 3) and catch about a quarter (21–30%) of reworded conflicts in
-decisions they have never seen. **So most of your own rewordings will not be flagged by the rules**: an
-outside reviewer's first 15 reworded pairs got a verdict on 6 (we tuned on those 15 afterwards, so they no longer
-count as unseen), three later reviewers' own pairs (platform; mobile and ML; games and firmware) got 2 of 8 each,
-and a blind set in product and support wording got 1 of 8, with two more read as *aligned*. Tenet never stops at "nothing found": it shows the closest decisions,
-Rovo reads decisions Tenet has no rule for and gives a second opinion, "This should conflict" teaches Tenet the team's
-words, and agents are told to stop and ask a person on a conflict rather than treat it as final.
-
-In a large register, other teams' decisions used to apply literally: another team's "no Kafka" flagged this team's
-Kafka ticket, and 19 of 58 tickets with no conflict were flagged. With each decision scoped to its team, the same
-register gives the single-team numbers again (4 of 58 flagged, no real conflict lost) once spaces are linked to
-projects. Until then nothing is scoped and the numbers are the unscoped ones, so a team trying Tenet on its own site
-loses nothing. Method, every number and every error: [`eval/`](eval/README.md).
 
 ## Try it (judges: a few minutes)
 
@@ -198,11 +149,8 @@ the MCP tools for Claude Code. Tenet makes no Forge LLM calls.
    `KPAY-6` (settlement change in production: needs CAB approval), `KPAY-10` (aligned).
 4. Reword a ticket: create `KPAY` work items such as *Store CVV in the merchant table* or *Print the PAN to stdout
    when auth fails* and open them: the panel shows a conflict. Or use **Try your own** on the Tenet page with your own
-   decisions and tickets. **Expect misses on your own wording:** on reworded tickets it was not tuned on, the rules
-   flag about one real conflict in four (21–30% in our held-out tests). When nothing is flagged, the panel shows the
-   closest decisions (in our held-out tests 84–97% of real conflicts are flagged or shown there; three picked at
-   random would get 44–50%), and **This should conflict**
-   teaches Tenet the word.
+   decisions and tickets. **Expect misses on your own wording** ([How accurate is it?](#how-accurate-is-it)): when
+   nothing is flagged, the panel shows the closest decisions, and **This should conflict** teaches Tenet the word.
 5. Rovo: in a work item's panel click **Second opinion (Rovo)**, or on the Tenet page click **Ask Tenet in Rovo**.
 6. Review gate (needs a Jira admin and a workflow edit): add the validator *Tenet: no open conflicts* to the `KPAY`
    workflow's transition to *Done*. Moving `KPAY-2` to Done is then blocked; acknowledge the conflict with a reason in

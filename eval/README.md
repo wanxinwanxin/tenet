@@ -5,6 +5,52 @@ How well does Tenet's deterministic engine flag work items that contradict decis
 Each table gives the numbers at the commit or round it names; they move as the engine changes. The current
 engine's numbers for every set are in [Every set, current engine](#every-set-current-engine-2026-12-08).
 
+## Summary (the table in the README)
+
+*Blind sets* are written by AI agents that never saw Tenet's rules. The two large sets (reworded tickets, payments
+wording) are split in half by decision; the rules were tuned on one half and never on the other, *held-out*, half.
+*Flagged* means a Conflict or Check verdict. Rules only at `7cd3259`, unless a row says otherwise.
+
+| Figure | Scope | Result | Source |
+|---|---|---|---|
+| Conflict verdicts that are right (precision) | Held-out halves: reworded tickets · payments wording | 72% · 64% | [Every set, current engine](#every-set-current-engine-2026-12-08) |
+| Real conflicts given a Conflict verdict (recall) | Same two halves | 30% · 21% | same |
+| Real conflicts flagged, or shown among the 3 closest decisions | Same two halves (3 picked at random: 46% · 49%) | 84% · 85% | same |
+| False alarms: tickets with nothing to flag that are flagged | Same two halves | 4 of 58 · 7 of 60 | same |
+| Real conflicts given a Conflict verdict, first contact | Outside sets 1–5 in reviewers' own wording | 8 of 41 | [Outside sets at a glance](#outside-sets-at-a-glance) |
+| Same, with the AI reading (measured offline; off in the app) | Same 5 sets; no false alarms either way (0 of 15) | 33 of 41 | same |
+
+- **Limits stated with it:** precision is 92% on the Arclight half and 46% on Set 3, the two other held-out sets; 1
+  of 163 real conflicts across the four held-out sets reads as *Aligned* (RP-T29, Set 3).
+- **The AI reading on the payments held-out half:** precision / recall 64% / 21% → 79% / 67%, false alarms 7 → 12
+  of 60 ([Which decisions are sent](#which-decisions-are-sent-small-registers-and-try-your-own-2026-12-02)). Measured
+  at `54d1c7a` and re-scored from the cache with the current engine on 2026-12-08 (`node eval/ai-reading.mjs
+  eval/blind-payments.json --split=test --dry`: 56 of the 57 qualifying work items cached, same numbers).
+- The video's numbers card uses the first three rows.
+
+### Outside sets at a glance
+
+Five outside reviewers (AI agents) wrote decision/ticket pairs in their own wording. Each pair is checked on its own,
+as in **Try your own**. *First contact* is the score before any change the set prompted; every set has since been
+seen, and sets 2–5 prompted general fixes, so first contact is the number to expect on a stranger's wording. The
+fixes left every held-out set unchanged or better.
+
+| Outside set (conflicts / non-conflicts) | Rules, first contact | + AI reading, first contact | Rules, after its fixes | + AI reading, after | Non-conflicts flagged |
+|---|---|---|---|---|---|
+| [1, payments](#an-outside-set-untuned-but-seen-2026-12-02) (9 / 3) | 1, + 1 check | 5, + 1 check | 4, + 1 check (never tuned on) | 8, + 1 check | 0 of 3 |
+| [2, platform, security, data](#outside-set-2-platform-security-and-data-wording-2026-12-05) (8 / 4) | 2, one false *Aligned* | 7 | 4 | 8 | 0 of 4 |
+| [3, mobile/frontend and ML](#outside-set-3-mobilefrontend-and-ml-wording-2026-12-07) (8 / 4) | 2 | 7, + 1 check | 6 | 7, + 1 check | 0 of 4 |
+| [4, product and support](#outside-set-4-productdesign-and-customer-support-wording-2026-12-08) (8 / 4) | 1, two false *Aligned* | 6 | 4, + 2 checks | 6, + 2 checks | 0 of 4 |
+| [5, games and firmware](#outside-set-5-game-development-and-embedded-firmware-wording-2026-12-08) (8 / 4) | 2 | 8 | 3 | 8 | 0 of 4 |
+| **Total** (41 / 15) | **8** | **33** | 21 | 37 | 0 of 15 |
+
+Counts are Conflict verdicts on the set's real conflicts ("+ 1 check": one more flagged as a Check). Non-conflicts
+were flagged by neither the rules nor the AI reading, at first contact or after. Set 1's "after" is the current
+engine (`7cd3259`); it was never tuned on, but the payments-wording fixes moved it from 1 to 4.
+
+Earlier, a first outside reviewer's 15 reworded pairs got a verdict on 6 ([Round 2](#round-2-reworded-tickets-2026-12-02));
+they were tuned on afterwards and are now a dev check, which all 15 pass.
+
 ## The data
 
 - `heldout.json`: 40 decisions and 200 work items for two fictional, non-payments teams: *Meridian Health* (a HIPAA
