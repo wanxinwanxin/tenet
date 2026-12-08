@@ -36,12 +36,33 @@ function Summary({ counts, total }) {
   if (counts.conflict) parts.push(<Lozenge key="c" appearance="removed" isBold>{`${counts.conflict} conflict${counts.conflict > 1 ? 's' : ''}`}</Lozenge>);
   if (counts.check) parts.push(<Lozenge key="k" appearance="moved">{`${counts.check} to check`}</Lozenge>);
   if (counts.aligned) parts.push(<Lozenge key="a" appearance="success">{`${counts.aligned} aligned`}</Lozenge>);
+  if (!total)
+    return (
+      <Row>
+        <Lozenge>Not checked</Lozenge>
+        <Text size="small" color="color.text.subtle">no team decisions to check against yet</Text>
+      </Row>
+    );
   return (
     <Row>
       {parts.length ? parts : <Lozenge appearance="success">No conflicts</Lozenge>}
       <Text size="small" color="color.text.subtle">{`checked against ${total} active decision${total === 1 ? '' : 's'}`}</Text>
     </Row>
   );
+}
+
+// One line under every verdict: what to do about it.
+function nextStep(v) {
+  const ack = v.dismissed;
+  if (ack)
+    return `${ack.kind === 'exception' ? 'Exception logged' : 'Marked not relevant'}: ${v.decisionId} no longer blocks review of this work item. Click Restore to enforce it again.`;
+  const owner = v.ownerLabel ? v.ownerLabel.split(',')[0].trim() : null;
+  if (v.verdict === 'conflict')
+    return `Next: change the work so it fits ${v.decisionId}${owner ? `, or ask ${owner} about it` : ''}. To go ahead anyway, click Acknowledge… and give a reason.`;
+  if (v.verdict === 'check')
+    return 'Next: confirm it in the work item (for example, link the approval), then click Re-check. If it does not apply, click Acknowledge… and say why.';
+  if (v.verdict === 'aligned') return 'Nothing to do: this work follows the decision.';
+  return null;
 }
 
 function VerdictCard({ v, onAck, onRestore, busy }) {
@@ -69,9 +90,10 @@ function VerdictCard({ v, onAck, onRestore, busy }) {
           </Text>
         ) : null}
         {ack?.reason ? <Text size="small" color="color.text.subtle">{`Reason: ${ack.reason}`}</Text> : null}
+        {nextStep(v) ? <Text size="small">{nextStep(v)}</Text> : null}
         <Inline space="space.100" alignBlock="center" shouldWrap>
           {v.ownerLabel ? <Text size="small">{`Owner: ${v.ownerLabel}`}</Text> : v.owner?.accountId ? <User accountId={v.owner.accountId} /> : null}
-          {v.decidedAt ? <Text size="small" color="color.text.subtle">{`decided ${fmtDate(v.decidedAt)}`}</Text> : null}
+          {v.decidedAt ? <Text size="small" color="color.text.subtle">{`recorded ${fmtDate(v.decidedAt)}`}</Text> : null}
           {src ? (
             <Link href={src} openNewTab>
               {v.source?.title ? `Source: ${v.source.title}` : 'Source'}
@@ -352,13 +374,16 @@ const App = () => {
 
   const live = (data?.verdicts || []).filter((v) => v.verdict !== 'related' && !v.dismissed);
   const dismissed = (data?.verdicts || []).filter((v) => v.dismissed);
-  const related = (data?.verdicts || []).filter((v) => v.verdict === 'related' && !v.dismissed);
+  // A decision already listed with "This should conflict" below is not repeated as context.
+  const nearIds = new Set((data?.nearest || []).map((n) => n.decisionId));
+  const related = (data?.verdicts || []).filter((v) => v.verdict === 'related' && !v.dismissed && (v.historical || v.scoped || !nearIds.has(v.decisionId)));
 
   return (
     <Stack space="space.150">
       {error ? (
         <SectionMessage appearance="error" title="Tenet could not check this work item">
           <Text>{error}</Text>
+          <Text>Click Re-check to try again.</Text>
         </SectionMessage>
       ) : null}
       {notice ? (
@@ -370,8 +395,8 @@ const App = () => {
 
       {data && data.decisionCount === 0 ? (
         <EmptyState
-          header="No decisions indexed yet"
-          description="Open the Tenet page to load the sample team, or sync decisions from Confluence."
+          header="No team decisions yet"
+          description="Tenet checks work against decisions your team wrote down in Confluence or recorded in Tenet. Open the Tenet page to load the sample team, or to read the decisions in your Confluence spaces."
           primaryAction={<Button appearance="primary" onClick={openRegister}>Open Tenet</Button>}
         />
       ) : null}
@@ -382,17 +407,19 @@ const App = () => {
 
       {data && data.decisionCount > 0 && !live.length ? (
         <Text color="color.text.subtle">
-          {data.nearest?.length
-            ? 'No conflict found. Tenet matches wording literally, so check the closest decisions below.'
-            : (data.verdicts || []).length
-              ? 'No open conflict found. Tenet matches wording literally: if you think another decision applies, ask Rovo for a second opinion.'
-              : 'No conflict found, and no decision that applies here shares a word with this work item (common words such as “add” or “new” aside). Tenet matches wording literally: if you think one applies, ask Rovo for a second opinion.'}
+          {dismissed.length
+            ? `No open conflict: ${dismissed.length === 1 ? 'the decision below was' : 'the decisions below were'} acknowledged.${data.nearest?.length ? ' If another decision applies, click This should conflict on it.' : ''}`
+            : data.nearest?.length
+              ? 'No conflict found. Tenet matches wording, not meaning: if a decision below applies, click This should conflict on it, or ask Rovo for a second opinion.'
+              : (data.verdicts || []).length
+                ? 'No open conflict found. Tenet matches wording, not meaning: if you think another decision applies, ask Rovo for a second opinion.'
+                : 'No conflict found, and no decision that applies here shares a word with this work item (common words such as “add” or “new” aside). Tenet matches wording, not meaning: if you think one applies, ask Rovo for a second opinion.'}
         </Text>
       ) : null}
 
       {related.length ? (
         <Stack space="space.100">
-          <Heading size="xsmall">Background</Heading>
+          <Heading size="xsmall">Related decisions, for context</Heading>
           {related.map((v) => (
             <Box key={v.decisionId}>
               <Text size="small">
@@ -415,12 +442,18 @@ const App = () => {
         <VerdictCard key={`d-${v.decisionId}`} v={v} onAck={setAcking} onRestore={onRestore} busy={busy} />
       ))}
 
-      <NearMisses items={data?.nearest} onTeach={teach} busy={busy} title={live.length ? 'Also considered, not flagged' : 'Closest decisions, not flagged'} />
+      <NearMisses
+        items={data?.nearest}
+        onTeach={teach}
+        busy={busy}
+        title={live.length ? 'Also considered, not flagged' : 'Closest decisions, not flagged'}
+        hint={live.length ? 'If one of these applies too, click This should conflict on it.' : null}
+      />
 
       <Receipts receipts={data?.receipts} />
       <GateLog gate={data?.gate} />
       {data?.brief ? (
-        <Text size="small" color="color.text.subtle">{`Agent brief in the description, updated ${fmtDate(data.brief.at)}.`}</Text>
+        <Text size="small" color="color.text.subtle">{`The description starts with Tenet's brief for coding agents (updated ${fmtDate(data.brief.at)}).`}</Text>
       ) : null}
 
       <Inline space="space.100" shouldWrap>
@@ -431,7 +464,7 @@ const App = () => {
           Record decision
         </Button>
         <Button iconBefore="send" isDisabled={busy} onClick={sendBrief}>
-          Send brief to agent
+          Add brief for coding agents
         </Button>
         <Button appearance="primary" onClick={askRovo}>
           Second opinion (Rovo)

@@ -136,12 +136,20 @@ export function readWithRovoPrompt(ids) {
   );
 }
 
+/** "Shared words: …" for a closest decision; bare numbers (a date's "18") are left out when there are words. */
+function sharedWords(matched) {
+  const all = matched || [];
+  const words = all.filter((w) => !/^[0-9.:]+$/.test(w));
+  const shown = (words.length ? words : all).slice(0, 4);
+  return shown.length ? `Shared words: ${shown.join(', ')}` : 'No shared words: shown so you can teach Tenet.';
+}
+
 /**
  * "Closest decisions, not flagged" with a "This should conflict" control: a miss is never a
  * blank screen, and one click teaches Tenet the team's wording.
  * onTeach(decisionId, phrase) returns a promise.
  */
-export function NearMisses({ items, onTeach, busy, title = 'Closest decisions, not flagged' }) {
+export function NearMisses({ items, onTeach, busy, title = 'Closest decisions, not flagged', hint = null }) {
   const [open, setOpen] = useState(null);
   const [phrase, setPhrase] = useState('');
   const [error, setError] = useState(null);
@@ -149,6 +157,7 @@ export function NearMisses({ items, onTeach, busy, title = 'Closest decisions, n
   return (
     <Stack space="space.100">
       <Text weight="bold">{title}</Text>
+      {hint ? <Text size="small" color="color.text.subtle">{hint}</Text> : null}
       {items.map((n) => (
         <Box key={n.decisionId} xcss={cardStyle}>
           <Stack space="space.050">
@@ -158,7 +167,7 @@ export function NearMisses({ items, onTeach, busy, title = 'Closest decisions, n
             </Row>
             <Text size="small">{n.statement}</Text>
             <Text size="small" color="color.text.subtle">
-              {n.matched?.length ? `Shares: ${n.matched.slice(0, 4).join(', ')}` : 'No shared words: shown so you can teach Tenet.'}
+              {sharedWords(n.matched)}
             </Text>
             {open === n.decisionId ? (
               <Stack space="space.050">

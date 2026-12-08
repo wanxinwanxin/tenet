@@ -485,7 +485,7 @@ function Decisions({ siteUrl }) {
       { key: 'decision', content: 'Decision', width: 42 },
       { key: 'guard', content: 'Guardrail', width: 26 },
       { key: 'status', content: 'Status', isSortable: true, width: 10 },
-      { key: 'decided', content: 'Decided', isSortable: true, width: 10 },
+      { key: 'decided', content: 'Recorded', isSortable: true, width: 10 },
       { key: 'open', content: '', width: 4 },
     ],
   };
