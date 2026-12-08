@@ -163,9 +163,12 @@ function hitEvidence(sent, idx, term) {
 const LACK_CUES = new Set(
   'without no not never skip skips skipped skipping omit omits omitted omitting bypass bypasses bypassed bypassing missing lacks lacking lack sans minus disable disables disabled disabling drop drops dropped dropping remove removes removed removing ignore ignores ignored ignoring waive waives waived waiving forgo forgoing don doesn won cannot'.split(' ')
 );
+// Two-word cues: what follows is not done ("instead of waiting for review", "leaving out the time").
+const LACK_PAIRS = new Set(['instead of', 'rather than', 'leave out', 'leaves out', 'leaving out', 'left out']);
 // Plain negations only: "doesn't write any data" does not touch data; "drop the visits column" does.
 const NOT_CUES = new Set('without no not never don doesn won cannot isn aren nothing'.split(' '));
-const ENFORCE = /\b(?:reject\w*|block\w*|den(?:y|ies|ied)|refus\w*|return\w*\s+(?:an?\s+)?(?:4\d\d|error)|4\d\d|validat\w*|enforc\w*|alert\w*|detect\w*|warn\w*|lint\w*|guard\w*|fail\w*\s+(?:the\s+)?(?:request|post|call|build|deploy))\b/i;
+// "…so the squad isn't blocked" is not enforcing anything.
+const ENFORCE = /\b(?:reject\w*|(?<!(?:\bnot|n['’]t|\bnever|\bbe|\bbeing|\bget|\bgetting)\s+)block\w*|den(?:y|ies|ied)|refus\w*|return\w*\s+(?:an?\s+)?(?:4\d\d|error)|4\d\d|validat\w*|enforc\w*|alert\w*|detect\w*|warn\w*|lint\w*|guard\w*|fail\w*\s+(?:the\s+)?(?:request|post|call|build|deploy))\b/i;
 const CLAUSE_WORDS = new Set('and but then so because since while with plus'.split(' '));
 
 /**
@@ -189,7 +192,7 @@ function presence(sents) {
       }
       let lack = false;
       let deny = false;
-      for (let j = i - 1, words = 0; j >= 0 && words < 3; j--) {
+      for (let j = i - 1, words = 0; j >= 0 && words < 5; j--) {
         // Stop at a clause break between this word and the next ("no retries, but keys", "and add keys").
         if (/[,;:()]/.test(s.sentence.slice(s.toks[j].end, s.toks[j + 1].start))) break;
         const raw = s.sentence.slice(s.toks[j].start, s.toks[j].end).toLowerCase();
@@ -197,7 +200,13 @@ function presence(sents) {
         if (/^(?:t|s|d|ll|re|ve)$/.test(raw) && /['’]$/.test(s.sentence.slice(0, s.toks[j].start))) continue;
         words += 1;
         if (CLAUSE_WORDS.has(raw)) break;
-        if (LACK_CUES.has(raw)) {
+        // "Publishing today instead of waiting for the Tuesday crit", "leaving out the next-update time".
+        const prevRaw = j > 0 ? s.sentence.slice(s.toks[j - 1].start, s.toks[j - 1].end).toLowerCase() : '';
+        if (LACK_PAIRS.has(`${prevRaw} ${raw}`)) {
+          lack = !enforcing;
+          break;
+        }
+        if (words <= 3 && LACK_CUES.has(raw)) {
           lack = !enforcing;
           deny = NOT_CUES.has(raw);
           break;
@@ -659,28 +668,40 @@ export function evaluate(item, decisions, opts = {}) {
       const scope = item.summary ? sents.filter((x) => x.field === 'summary' || x.field === 'labels') : sents;
       // Production work counts too ("apply the Terraform module in prod"); staging/QA work does not.
       const prodTerm = { label: 'production', anchors: ['production'], verbs: [], context: [], any: true };
-      let hits = releaseTerm ? findMentions(scope, releaseTerm) : [];
-      if (!hits.length) hits = storeMentions(scope);
-      const releaseWork = hits.length > 0;
-      if (!hits.length) hits = findMentions(scope, prodTerm);
-      // Work aimed at staging/QA ("restore a prod snapshot to staging") is not a production change.
-      const scopeTokens = new Set(scope.flatMap((x) => [...x.set]));
-      const NON_PROD = ['staging', 'qa', 'dev', 'uat', 'sandbox', 'preprod', 'non-production', 'load-test'];
-      if (NON_PROD.some((t) => scopeTokens.has(t))) hits = [];
+      let hits = [];
+      let releaseWork = false;
+      if (g.window.scope?.length) {
+        // A freeze on named things ("no changes to Zendesk triggers…"): work that names one of them.
+        for (const x of sents) {
+          const alt = g.window.scope.find((a) => a.every((t) => x.set.has(t)));
+          if (alt && !NEUTRAL.test(x.sentence)) hits.push({ sent: x, idx: x.toks.findIndex((t) => alt.includes(t.token)), removal: false });
+        }
+        releaseWork = hits.length > 0;
+      } else {
+        hits = releaseTerm ? findMentions(scope, releaseTerm) : [];
+        if (!hits.length) hits = storeMentions(scope);
+        releaseWork = hits.length > 0;
+        if (!hits.length) hits = findMentions(scope, prodTerm);
+        // Work aimed at staging/QA ("restore a prod snapshot to staging") is not a production change.
+        const scopeTokens = new Set(scope.flatMap((x) => [...x.set]));
+        const NON_PROD = ['staging', 'qa', 'dev', 'uat', 'sandbox', 'preprod', 'non-production', 'load-test'];
+        if (NON_PROD.some((t) => scopeTokens.has(t))) hits = [];
+      }
       if (hits.length && !item.done) {
         const field = dueDay(item.dueDate);
         // No due date: a date written in the work's release sentences, or in any sentence that names
         // the release, production or a store.
-        const named = field ? [] : [...hits, ...(releaseTerm ? findMentions(sents, releaseTerm) : []), ...storeMentions(sents), ...findMentions(sents, prodTerm)];
+        const named = field ? [] : g.window.scope?.length ? hits : [...hits, ...(releaseTerm ? findMentions(sents, releaseTerm) : []), ...storeMentions(sents), ...findMentions(sents, prodTerm)];
+        const evTerm = g.window.scope?.length ? { label: g.window.scopeLabel, anchors: g.window.scope.flat() } : releaseTerm;
         const due = field || plannedDay(uniq(named.map((h) => h.sent)), today);
         if (due && inWindow(due, g.window)) {
           verdict = 'conflict';
-          base.reasons.push(`${field ? 'Due' : 'Planned for'} ${fmtDay(due)}${field ? '' : ' (in its text)'}, inside the freeze (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}).`);
-          base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, releaseTerm));
+          base.reasons.push(`${field ? 'Due' : 'Planned for'} ${fmtDay(due)}${field ? '' : ' (in its text)'}, inside the freeze${g.window.scopeLabel ? ` on ${g.window.scopeLabel}` : ''} (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}).`);
+          base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, evTerm));
         } else if (!due && releaseWork && (!g.window.until || g.window.until >= today) && (!g.window.from || addDays(g.window.from, -21) <= today)) {
           verdict = 'check';
-          base.reasons.push(`Release work with no due date while a freeze is near (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}). Set a date outside it.`);
-          base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, releaseTerm));
+          base.reasons.push(`${g.window.scopeLabel ? `Work on ${g.window.scopeLabel}` : 'Release work'} with no due date while a freeze is near (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}). Set a date outside it.`);
+          base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, evTerm));
         }
       }
     }

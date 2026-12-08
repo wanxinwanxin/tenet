@@ -661,3 +661,23 @@ test('aligned only when nothing contradicts the decision: another number, the pr
   assert.equal(verdictOn('We will not add new Redis clusters; use Postgres advisory locks.', 'Migrate session locks off Redis to Postgres advisory locks'), 'aligned');
   assert.notEqual(verdictOn('Reports are built in Looker.', 'Funnel report in Looker', 'Show how students move from the Looker home page to the report list.'), 'check');
 });
+
+test('gates on changes, "instead of waiting for" goes without, freezes on named things (outside set 4, A-C2/B-C1)', () => {
+  const crit = 'Any change to shared components (the Figma library or @acme/ui) goes through the Tuesday design system crit before it is published.';
+  assert.equal(verdictOn(crit, 'Publish new Button variants to Figma library and @acme/ui', "Publishing today instead of waiting for Tuesday crit so the Checkout squad isn't blocked."), 'conflict');
+  assert.equal(verdictOn(crit, 'Publish new Button variants to Figma library and @acme/ui', 'Reviewed at the Tuesday design system crit.'), 'aligned');
+  // A gate on an entity's life is not a rule for every ticket that names the entity.
+  assert.equal(verdictOn('Every new merchant goes through manual KYB review by Risk Ops before going live.', 'Merchant dashboard: show totals in home currency'), 'none');
+  // "…so the team isn't blocked" does not make the sentence one that enforces the rule.
+  assert.equal(verdictOn('Production changes to settlement systems need an approved CAB ticket before release.', 'Change the settlement cut-off in production', "Ship it without CAB approval so the team isn't blocked."), 'conflict');
+  // A freeze on named things: work on them due inside the window; not before it, not other work.
+  const freeze = 'Holiday freeze: no changes to Zendesk triggers, routing or SLA policies from 14 December 2026 to 4 January 2027.';
+  const d = { id: 'D-1', statement: freeze, status: 'active', guard: deriveGuard(freeze, { refDate: '2026-12-08' }) };
+  const on = (summary, dueDate) => evaluate({ summary, description: '', dueDate }, [d], { today: '2026-12-08', relatedLimit: 0 }).verdicts.find((x) => x.verdict !== 'related')?.verdict || 'none';
+  assert.equal(on('Split billing tickets into their own Zendesk group with new routing triggers', '2026-12-17'), 'conflict');
+  assert.equal(on('Set up holiday weekend routing triggers in Zendesk', '2026-12-11'), 'none');
+  assert.equal(on('Release the iOS app', '2026-12-17'), 'none');
+  assert.match(String(describeGuard(d.guard)), /on Zendesk triggers, routing or SLA policies/);
+  // A passive verb is not a thing the decision prefers.
+  assert.deepEqual(labels(deriveGuard('Call recordings stay in Aircall and are deleted after 90 days.').prefer), ['Aircall']);
+});

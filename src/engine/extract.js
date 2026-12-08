@@ -479,6 +479,8 @@ export function deriveGuard(statement, opts = {}) {
     // "Postgres for every datastore and cache in the CDE": the qualifier is not a second preference.
     const body = String(raw || '').replace(PHRASE_STOP, '').replace(PREFER_SCOPE, '');
     for (const item of splitList(body)) {
+      // "…stay in Aircall and are deleted after 90 days": a passive verb is not a thing to prefer.
+      if (/^(?:is|are|was|were|be|been|being|gets?|got)\s+\w+(?:ed|en)\b/i.test(item)) continue;
       const toks = contentTokens(item).filter((t) => !/^[0-9.]+$/.test(t));
       if (toks.length) prefer.push({ label: item, anchors: uniq(toks), verbs: [], context: [] });
     }
@@ -497,6 +499,11 @@ export function deriveGuard(statement, opts = {}) {
     if (window) {
       kind = 'freeze';
       avoid.push({ label: 'production releases', anchors: RELEASE_ACTIVITY, verbs: [], context: [], any: true });
+      // "no changes to Zendesk triggers, routing or SLA policies from … to …": the freeze covers that
+      // scope, so work touching it is frozen whatever its verb, and other releases are not.
+      const tg = /\b(?:no|zero)\s+(?:new\s+)?(?:changes?|edits?|updates?|modifications?)\s+(?:to|of|for|on|in)\s+(?!(?:the\s+)?(?:prod|production)\b)(.+?)(?=\s+(?:from|between|during|until|through|starting|after|before|over)\b|[.;:]|$)/i.exec(text);
+      const scope = tg ? splitList(tg[1]).map((a) => anchorTokens(a).filter((t) => !GENERIC.has(t))).filter((a) => a.length) : [];
+      if (scope.length) window = { ...window, scope, scopeLabel: cleanPhrase(tg[1]) };
     } else if (days || beforeHoliday) {
       kind = 'freeze';
       const names = days ? days[1].toLowerCase().match(/(?:sun|mon|tues|wednes|thurs|fri|satur)day|weekend/g) || [] : [];
@@ -615,6 +622,18 @@ export function deriveGuard(statement, opts = {}) {
       for (const t of prefer.slice(before)) t.rivalsOnly = true;
       standard = true;
       continue;
+    }
+    // "Any change to shared components goes through the design system crit before it is published":
+    // a gate before something, as "must go through" is.
+    const gate = /^(?:(?:all|every|each|any)\s+)?(.+?)\s+(?:go|goes|must\s+go|ha(?:ve|s)\s+to\s+go)\s+through\s+(.+?)\s+before\s+\S.*$/i.exec(clause);
+    // Only a gate on changes ("any change to X", "schema PRs"), not on an entity's life ("every new
+    // merchant goes through KYB review before going live" is not about tickets that name merchants).
+    if (gate && !requires && !/\b(?:not|never|no)\b/i.test(gate[1]) && /\b(?:changes?|updates?|edits?|modifications?|releases?|deploy\w*|PRs?|pull\s+requests?|migrations?|merges?)\b/i.test(gate[1])) {
+      const r = requirementFrom(gate[1], 'go through', gate[2]);
+      if (r) {
+        requires = r;
+        continue;
+      }
     }
     // "Payout rails are ACH, RTP, SEPA and push-to-card only": a closed list of known options.
     const ol = ONLY_LIST.exec(clause);
@@ -928,7 +947,7 @@ export function describeGuard(g) {
   if (!g) return '';
   const parts = [];
   if (g.kind === 'freeze' && g.window) {
-    parts.push(`Freeze ${g.window.from || '…'} → ${g.window.until || '…'}${g.window.reversed ? ' (the dates were written end first: check them)' : ''}`);
+    parts.push(`Freeze ${g.window.from || '…'} → ${g.window.until || '…'}${g.window.scopeLabel ? ` on ${g.window.scopeLabel}` : ''}${g.window.reversed ? ' (the dates were written end first: check them)' : ''}`);
   }
   if (g.kind === 'freeze' && g.recurring) {
     const when = [g.recurring.dayNames?.length ? `on ${g.recurring.dayNames.map((n) => `${n[0].toUpperCase()}${n.slice(1)}s`).join(' or ')}` : null, g.recurring.beforeUsHoliday ? 'the business day before a US bank holiday' : null].filter(Boolean);
