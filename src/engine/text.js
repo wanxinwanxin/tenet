@@ -214,7 +214,7 @@ export function isNotEnglish(text) {
   const words = String(text || '').match(/\p{L}+/gu) || [];
   if (words.length < 4) return false;
   const fn = words.filter((w) => STOPWORDS.has(w.toLowerCase())).length / words.length;
-  const accented = words.some((w) => /[^\x00-\x7f]/.test(w));
+  const accented = words.some((w) => /[^a-z]/i.test(w));
   return (words.length >= 6 && fn < 0.15 && accented) || (words.length >= 12 && fn < 0.08);
 }
 
