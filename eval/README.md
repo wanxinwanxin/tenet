@@ -359,9 +359,10 @@ conflicts from it.
   ticket says "Statuspage templates"). The AI reading gets both. B-C2 and B-C4 are now *Check*, not *Conflict*: who
   may issue refunds, and what "them" means in "copy them into Drive", are left to people and to the AI reading.
 
-### Every set, current engine (2026-12-08)
+### Every set, engine at `dbb2251` (2026-12-08)
 
-Before (`5ea6252`) → after (`dbb2251`), rules only; an arrow marks a change. No held-out number dropped, and no
+Before (`5ea6252`) → after (`dbb2251`), rules only; an arrow marks a change. The current engine is in
+[Every set, current engine (2026-12-08)](#every-set-current-engine-2026-12-08), after outside set 5. No held-out number dropped, and no
 control was newly flagged in any set.
 
 | Set | Conflict P / R | Flagged P / R | Surfaced (random 3) | No-conflict items flagged | Real conflicts shown as *aligned* |
@@ -391,6 +392,85 @@ control was newly flagged in any set.
 - **Surfaced:** on the held-out sets 84–97% of real conflicts are flagged or among the closest decisions shown (85%
   payments, 84% reworded, 87% Set 3, 97% Arclight), against 44–50% for three picked at random. A conflict read as
   *aligned* never counts as shown, which is also why Arclight's random column rose.
+
+## Outside set 5: game-development and embedded-firmware wording (2026-12-08)
+
+[`outside-games-firmware.json`](outside-games-firmware.json): mock judge 5's own 12 pairs (8 conflicts, 4 not), in
+game-development and embedded-firmware wording, written before it read the engine and run through **Try your own**
+one pair at a time. The judge's pairs file was deleted; the pairs were recovered verbatim from the command that wrote
+it, in the judge's transcript. Each pair is checked on its own. Scored at `cfe2a41` before any change, then after the
+fixes below (`d80589a`, `47246a1`, `bc44a19`, `7cd3259`). Every verdict:
+[`results-outside-games-firmware.md`](results-outside-games-firmware.md).
+
+| Outside set 5 | Conflicts flagged (of 8) | Shown (of 8) | False *Aligned* | Non-conflicts flagged (of 4) |
+|---|---|---|---|---|
+| **Rules only, first contact** | **2** | **6** (nothing for the content lock and the ISR pair) | 0 | 0 |
+| Rules + AI reading, first contact (8 calls) | 8 | 8 | 0 | 0 |
+| Rules only, after the fixes | 3 | 8 (in one-decision registers, "shown" is now trivially all) | 0 | 0 |
+| Rules + AI reading, after (7 calls, all cached) | 8 | 8 | 0 | 0 |
+
+**2 of 8 is this set's first-contact number**; it is now tuned on. The judge also probed beyond its pairs and found
+the worst error class this file tracks:
+
+- **A required thing named next to a negation was read as covered** (`d80589a`). "Ship firmware release v2.4.1 to
+  customer devices without the HIL regression suite" and "HIL regression suite not needed for this hotfix" were
+  *Aligned*: the "without" reached only three words, so "suite" counted as said, and one required word was enough.
+  Each mention of the required thing is now judged whole: a negation right before it (without, no, skip, bypass,
+  waive, exempt, instead of) or right after it (not needed, skipped, waived, optional) is a *Conflict*; a negation
+  elsewhere in its clause is a *Check*; only a mention with no negation covers it. Neither probe is among the 12
+  pairs, so no set's numbers moved; the tests carry every form.
+- **Freezes and locks by name** (`47246a1`; pair 4). "Content lock … no new assets or gameplay changes from
+  2027-01-15 to 2027-02-05" became the rule "Avoid: assets in 2027-02-05". Content, asset, string, design, UI, API and
+  schema freezes or locks, and lockdowns, are now freezes when they give a date range; with only an end date
+  ("schema freeze until February 15: no DDL on …", held-out AL-20) they stay a rule that expires, as before. A
+  freeze whose own words do not name releases covers what they say: "no new assets or gameplay changes" covers work
+  that adds or changes something (the first word of its title) and work that names an asset or gameplay; "Feature
+  freeze from … to …" covers adding and changing. Fixes are not frozen, and freezes that name deploys or releases
+  keep the release reading. "Due 2027-01-22" written in the ticket counts as its date. A date is never a rule's thing
+  or place.
+- **Non-English decisions** (`bc44a19`). The tokenizer kept only ASCII letters ("lógica" became "gica"); tokens now
+  keep any Unicode letter. A decision that is not English gets no rule from its wording ("No usamos …" had become
+  "Avoid: usamos Unreal Blueprints …"): Try your own says "No rule recognised (Tenet reads English decisions)" and
+  the register suggests asking Rovo. No decision in any eval set is read as non-English.
+- **Nothing shown for a synonym** (`7cd3259`; pair 8, "doubles in the timer ISR" against "no floating-point math in
+  interrupt service routines"). That is meaning, left to the AI reading (which gets it). With nothing flagged, a
+  register of three decisions or fewer now shows every decision, last and marked "No shared words", so the miss can
+  be taught or sent to Rovo. No synonym lists. Bigger registers are unchanged.
+- Still missed by the rules: pairs 1 and 5 (the decisions are scoped to "the firmware codebase" or "the
+  flight-control firmware", and the tickets name a board or a control loop instead), 2 ("push firmware OTA" is not
+  worded as a release, and "the HIL rig run" is not "the HIL regression suite"), 3 (GameAnalytics as an analytics
+  service) and 8. The AI reading gets all five.
+
+### Every set, current engine (2026-12-08)
+
+Before (`303cd2b`, the engine of `cfe2a41`) → after (`7cd3259`), rules only; an arrow marks a change. No held-out
+number moved, and no control was newly flagged in any set. Outside sets 1 and 5 are one-decision registers, so their
+"surfaced" now counts every decision as shown.
+
+| Set | Conflict P / R | Flagged P / R | Surfaced (random 3) | No-conflict items flagged | Real conflicts shown as *aligned* |
+|---|---|---|---|---|---|
+| Set 1, Arclight half (held out) | 92% / 34% | 79% / 36% | 97% (50%) | 3 of 64 | 0 of 32 |
+| Set 1, both teams | 78% / 45% | 63% / 47% | 97% (59%) | 11 of 123 | 0 of 64 |
+| Set 1, Arclight, agent-written guardrails | 51% / 69% | 50% / 71% | 91% (81%) | 18 of 64 | 2 of 32 |
+| Set 3 (held out) | 46% / 31% | 48% / 22% | 87% (44%) | 13 of 123 | 1 of 55 |
+| Set 3 + 182 other teams' decisions, not scoped | 17% / 31% | 11% / 22% | 73% (35%) | 57 of 123 | 1 of 55 |
+| Reworded, dev half (tuned on) | 96% / 50% | 87% / 52% | 93% (66%) | 3 of 56 | 1 of 46 |
+| Reworded, test half (held out) | 72% / 30% | 64% / 27% | 84% (46%) | 4 of 58 | 0 of 43 |
+| Reworded test + 170 other teams' decisions, not scoped | 36% / 30% | 19% / 27% | 77% (31%) | 19 of 58 | 0 of 43 |
+| Same, scoped (spaces linked) | 72% / 30% | 64% / 27% | 84% (31%) | 4 of 58 | 0 of 43 |
+| Payments, dev half (tuned on) | 89% / 47% | 80% / 43% | 97% (67%) | 3 of 47 | 0 of 34 |
+| Payments, test half (held out) | 64% / 21% | 42% / 23% | 85% (49%) | 7 of 60 | 0 of 33 |
+| Outside set 1 (payments pairs) | 100% / 44% | 100% / 56% | 89% (100%) → 100% (100%) | 0 of 3 | 0 of 9 |
+| Outside set 2 (platform pairs) | 100% / 50% | 100% / 50% | 100% (100%) | 0 of 4 | 0 of 8 |
+| Outside set 3 (mobile/ML pairs) | 100% / 75% | 100% / 75% | 100% (100%) | 0 of 4 | 0 of 8 |
+| Outside set 4 (product/support pairs) | 100% / 50% | 100% / 75% | 100% (100%) | 0 of 4 | 0 of 8 |
+| Outside set 5 (games/firmware pairs) | 100% / 25% → 100% / 38% | 100% / 25% → 100% / 38% | 75% (100%) → 100% (100%) | 0 of 4 | 0 of 8 |
+
+- **Precision differs by set.** On the held-out halves the rules are right 72% of the time on reworded tickets, 64%
+  on payments, 92% on the Arclight half and 46% on Set 3, so "about two times in three" holds for the reworded and
+  payments halves only.
+- **Real conflicts read as aligned, held out: 1 of 163** (RP-T29 in Set 3), and **surfaced 84–97%** (random 44–50%),
+  both unchanged since `dbb2251`.
 
 ## Round 3: payments wording (2026-12-02)
 
@@ -581,4 +661,6 @@ node eval/run.mjs eval/outside-mobile-ml.json                           # outsid
 node eval/ai-reading.mjs eval/outside-mobile-ml.json                    # + AI reading, offline (cached)
 node eval/run.mjs eval/outside-product-support.json                     # outside set 4 (product/support wording)
 node eval/ai-reading.mjs eval/outside-product-support.json              # + AI reading, offline (cached)
+node eval/run.mjs eval/outside-games-firmware.json                      # outside set 5 (games/firmware wording)
+node eval/ai-reading.mjs eval/outside-games-firmware.json               # + AI reading, offline (cached)
 ```
