@@ -63,7 +63,8 @@ export function buildBrief(ev, byId, today) {
   if (acked.length) {
     body.push(adf.p(`Acknowledged exceptions: ${acked.map((v) => `${v.decisionId} (${v.dismissed.reason || v.dismissed.kind})`).join('; ')}.`));
   }
-  if (!conflicts.length && !checks.length && !aligned.length) body.push(adf.p('No recorded team decision applies to this work item.'));
+  if (!conflicts.length && !checks.length && !aligned.length)
+    body.push(adf.p(acked.length ? 'No other team decision applies to this work item.' : 'No recorded team decision applies to this work item.'));
   body.push(adf.p('Coding agents: call get-work-brief and check-plan (Tenet MCP tools) before writing code, and pass this work item key.'));
   const panel = adf.panel(conflicts.length ? 'error' : checks.length ? 'warning' : 'info', body);
 
@@ -102,7 +103,9 @@ export function buildReview(ev, byId, { at = new Date(), via = 'assignment', req
       ? `confirm ${plural(checks.length, 'item')} before review`
       : aligned.length
         ? `passed, follows ${plural(aligned.length, 'team decision')}`
-        : 'passed, no recorded team decision applies';
+        : acked.length
+          ? `passed, ${plural(acked.length, 'acknowledged exception')}`
+          : 'passed, no recorded team decision applies';
   const stamp = `${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
   const receipt = [adf.strong('Receipt: '), `${stamp} · ${via === 'mention' ? 'asked by ' : 'assigned by '}`];
   receipt.push(requestedBy ? adf.mention(requestedBy) : via === 'mention' ? 'a comment' : 'an automation or workflow');

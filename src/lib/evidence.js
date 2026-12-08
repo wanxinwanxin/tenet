@@ -63,7 +63,9 @@ export function evidenceDoc(model) {
             ? 'Open'
             : i.conflicts.length
               ? 'Open'
-              : 'No conflict',
+              : i.checks?.length
+                ? `No conflict; to confirm: ${i.checks.map(decLabel).join(', ')}`
+                : 'No conflict',
         i.receipts.length ? i.receipts.map((r) => `${r.agent || r.via} ${r.tool}${r.version ? ` v${r.version}` : ''}: ${r.counts?.conflict ? `${r.counts.conflict} conflict` : 'passed'}`).join('; ') : '—',
       ])
     ),

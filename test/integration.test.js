@@ -591,6 +591,15 @@ test('evidence pack: a dated Confluence page with exceptions, blocks, transition
   for (const needle of ['KPAY-1', 'Exception', 'Security approved a 24h debug window', 'Blocked move to Done', 'In Progress → Done', 'Claude Code', 'not an attestation', 'ADR-007']) {
     assert.ok(body.includes(needle), `missing: ${needle}`);
   }
+  // A check (KPAY-6 needs CAB approval) is named as one, not lumped with aligned work.
+  assert.ok(body.includes('DEC-6 (ADR-006): check'), 'KPAY-6 listed as a check');
+  assert.ok(body.includes('No conflict; to confirm: DEC-6 (ADR-006)'), 'open check shown in Resolution');
+  assert.ok(body.includes('DEC-1 (ADR-001): aligned'), 'KPAY-10 listed as aligned');
+  assert.ok(!body.includes('check or aligned'));
+  // Once its only conflict is acknowledged, the brief does not claim that no decision applies.
+  const desc = JSON.stringify(site.issues.get('KPAY-1').fields.description);
+  assert.match(desc, /No other team decision applies/);
+  assert.doesNotMatch(desc, /No recorded team decision applies/);
   assert.ok(res.totals.workItems >= 13);
   assert.equal(res.totals.exceptions, 1);
   assert.equal(res.totals.gateBlocks, 1);

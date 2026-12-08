@@ -750,6 +750,8 @@ export async function collectEvidence({ projectKey, from = null, to = null, acco
     const ids = [...(p?.decisionIds || []), ...(p?.acknowledgedIds || [])];
     ids.forEach((id) => touched.add(id));
     const conflictIds = p?.conflictIds || [];
+    // The property lists decision ids as conflicts, then checks, then aligned (propertySummary).
+    const checkIds = (p?.decisionIds || []).slice(conflictIds.length, conflictIds.length + (p?.checkCount || 0));
     items.push({
       key: i.key,
       summary: i.fields?.summary || '',
@@ -757,9 +759,10 @@ export async function collectEvidence({ projectKey, from = null, to = null, acco
       url: `${base}/browse/${i.key}`,
       decisions: [...new Set(ids)].map((id) => ({
         id,
-        verdict: conflictIds.includes(id) ? 'conflict' : (p?.acknowledgedIds || []).includes(id) ? 'conflict (acknowledged)' : 'check or aligned',
+        verdict: conflictIds.includes(id) ? 'conflict' : (p?.acknowledgedIds || []).includes(id) ? 'conflict (acknowledged)' : checkIds.includes(id) ? 'check' : 'aligned',
       })),
       conflicts: conflictIds,
+      checks: checkIds,
       openConflicts: p?.openConflictCount ?? conflictIds.length,
       acknowledgements,
       receipts: receipts.filter(inPeriod),
