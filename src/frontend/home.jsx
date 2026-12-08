@@ -520,7 +520,10 @@ function Decisions({ siteUrl }) {
             {d.ruleFrom === 'rovo' ? <Lozenge appearance="new">Rovo's reading</Lozenge> : null}
           </Stack>
         ) : (
-          <Lozenge appearance="moved">No rule yet</Lozenge>
+          <Stack space="space.025">
+            <Lozenge appearance="moved">No rule yet</Lozenge>
+            {d.notEnglish ? <Text size="small" color="color.text.subtle">Tenet reads English decisions: ask Rovo to read it.</Text> : null}
+          </Stack>
         ),
       },
       { key: d.status, content: <StatusLozenge status={d.status} /> },

@@ -46,7 +46,7 @@ export function tryOwn({ decisions = '', work = '', dueDate = null, index = [], 
     checkedCount: pasted.length,
     dueDateIgnored: Boolean(String(dueDate || '').trim()) && !dueDay(String(dueDate).trim()),
     nearest: near,
-    interpreted: pasted.map((d) => ({ id: d.id, statement: d.statement, kind: d.guard.kind, aliases: d.aliases, noRule: !describeGuard(d.guard), guardrail: describeGuard(d.guard) || 'No rule recognised (add “Avoid:” / “Prefer:” lines to an ADR, or phrase it as “We will not …”).' })),
+    interpreted: pasted.map((d) => ({ id: d.id, statement: d.statement, kind: d.guard.kind, aliases: d.aliases, noRule: !describeGuard(d.guard), guardrail: describeGuard(d.guard) || (d.guard.language === 'other' ? 'No rule recognised (Tenet reads English decisions).' : 'No rule recognised (add “Avoid:” / “Prefer:” lines to an ADR, or phrase it as “We will not …”).') })),
     counts: result.counts,
     verdicts: result.verdicts.map((v) => ({
       decisionId: v.decisionId,

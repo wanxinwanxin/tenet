@@ -7,7 +7,7 @@
 // explicitly (ADR "Guardrail" section, the register UI, or an AI agent calling
 // tenet-update-guardrail), so the AI does the understanding once and Tenet enforces it.
 
-import { contentTokens, sentences, uniq, verbKey, verbStem } from './text.js';
+import { contentTokens, sentences, uniq, verbKey, verbStem, isNotEnglish } from './text.js';
 import { findWindow, findDates } from './dates.js';
 import { alternativesFor } from './families.js';
 import { classFor, classWithin, membersFor, expandWithin } from './classes.js';
@@ -419,6 +419,9 @@ function requirementFrom(subjectRaw, verb, objectRaw) {
  * @param {object} [opts.explicit] { avoid: string[], prefer: string[], requires: {when, must}, window, taught: string[] }
  */
 export function deriveGuard(statement, opts = {}) {
+  // The rules read English: a decision in another language gets no rule from its wording ("No
+  // usamos …" is not "no X"). An explicit Guardrail section or a rule from Rovo's reading still applies.
+  if (isNotEnglish(statement)) return { ...deriveGuard('', opts), language: 'other' };
   const avoid = [];
   const prefer = [];
   let requires = null;

@@ -732,3 +732,19 @@ test('freezes and locks by name with a date range; their own words set what they
   // A date is never the thing or the place.
   for (const t of deriveGuard('No new assets or gameplay changes from 2027-01-15 to 2027-02-05.', { refDate: '2026-12-08' }).avoid) assert.doesNotMatch(t.label, /\d{4}/);
 });
+
+test('non-English decisions get no rule from their wording, and the tokenizer keeps letters outside ASCII (mock judge 5)', async () => {
+  const { tokenize } = await import('../src/engine/text.js');
+  assert.ok(tokenize('la lógica de juego en Zürich').includes('lógica'));
+  assert.ok(!tokenize('la lógica de juego').includes('gica'));
+  for (const s of ['No usamos Unreal Blueprints para la lógica de juego; todo va en C++.', 'Wir verwenden kein Redis für Sitzungen in der Produktion.', 'ゲームロジックにBlueprintsは使いません。']) {
+    const g = deriveGuard(s);
+    assert.equal(g.language, 'other', s);
+    assert.equal(g.avoid.length + g.prefer.length, 0, s);
+  }
+  // English stays English, terse or with accented names.
+  assert.notEqual(deriveGuard('Postgres advisory locks replace Redis clusters.').language, 'other');
+  assert.notEqual(deriveGuard('Café payments in Zürich must settle via SEPA, not SWIFT.').language, 'other');
+  const { tryOwn } = await import('../src/lib/tryit.js');
+  assert.equal(tryOwn({ decisions: 'No usamos Unreal Blueprints para la lógica de juego.', work: 'x' }).interpreted[0].guardrail, 'No rule recognised (Tenet reads English decisions).');
+});

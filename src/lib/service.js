@@ -50,6 +50,7 @@ export function decisionView(d, byId = null, scoping = null) {
     status: d.status || 'active',
     kind: d.guard?.kind || 'note',
     guardrail: describeGuard(d.guard),
+    notEnglish: d.guard?.language === 'other',
     ruleFrom: ruleFrom(d),
     avoid: (d.guard?.avoid || []).filter((t) => !t.any).map((t) => t.label),
     prefer: (d.guard?.prefer || []).map((t) => t.label),

@@ -154,18 +154,19 @@ function stem(token) {
 
 // Lowercase a single raw word and map it to its canonical form.
 export function canonical(word) {
-  let w = String(word).toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9.+#-]+$/g, '');
+  let w = String(word).toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}.+#-]+$/gu, '');
   w = w.replace(/\.$/, '');
   if (ALIASES[w]) return ALIASES[w];
   const s = stem(w);
   return ALIASES[s] || s;
 }
 
-// Split text into canonical tokens. Keeps tokens like "date-fns", "oauth2.1", "c#".
+// Split text into canonical tokens. Keeps tokens like "date-fns", "oauth2.1", "c#", and letters
+// outside ASCII ("lógica", "Zürich", "日本語") inside the word.
 // Returns [{ token, start, end }] so callers can cut snippets from the original text.
 export function tokenizeWithOffsets(text) {
   const out = [];
-  const re = /[A-Za-z0-9][A-Za-z0-9.+#-]*[A-Za-z0-9+#]|[A-Za-z0-9]/g;
+  const re = /[\p{L}\p{N}][\p{L}\p{N}.+#-]*[\p{L}\p{N}+#]|[\p{L}\p{N}]/gu;
   let m;
   const src = String(text || '');
   let prevRaw = '';
@@ -200,6 +201,21 @@ export function tokenize(text) {
 // Tokens worth indexing (stopwords removed).
 export function contentTokens(text) {
   return tokenize(text).filter((t) => !STOPWORDS.has(t) && t.length > 1);
+}
+
+// Is this text in a language other than English? Tenet's rules read English only. Not English: mostly
+// words outside the Latin script ("日本語の決定"), or Latin-script text with few English function words
+// and accented letters ("No usamos Unreal Blueprints para la lógica"), or long text with almost none.
+// Terse English ("Postgres advisory locks replace Redis clusters") has no accents and stays English.
+export function isNotEnglish(text) {
+  const letters = String(text || '').match(/\p{L}/gu) || [];
+  const latinLetters = String(text || '').match(/\p{Script=Latin}/gu) || [];
+  if (letters.length >= 6 && latinLetters.length / letters.length < 0.5) return true;
+  const words = String(text || '').match(/\p{L}+/gu) || [];
+  if (words.length < 4) return false;
+  const fn = words.filter((w) => STOPWORDS.has(w.toLowerCase())).length / words.length;
+  const accented = words.some((w) => /[^\x00-\x7f]/.test(w));
+  return (words.length >= 6 && fn < 0.15 && accented) || (words.length >= 12 && fn < 0.08);
 }
 
 export function isStopword(token) {
