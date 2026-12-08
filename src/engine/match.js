@@ -504,6 +504,53 @@ function contradiction(d, g, sents) {
   return null;
 }
 
+// Where the work names a required thing, is it doing it or going without it?
+//   covered: some mention with no negation in its clause ("run the HIL regression suite");
+//   clear:   a mention with a negation right before it or right after it ("without the HIL regression
+//            suite", "skip the CAB approval", "HIL regression suite not needed", "… is waived");
+//   unclear: a negation elsewhere in the mention's clause ("we won't wait for the HIL suite run").
+// A sentence that enforces the rule ("block releases without the HIL report") is doing it.
+const NEG_AFTER = /^\s*(?:(?:is|are|was|were|be|been|isn['’]t|aren['’]t|wasn['’]t)\s+)?(?:(?:not|never)\s+(?:needed|required|necessary|run|done|applicable|happening)|no\s+longer\s+(?:needed|required)|un(?:needed|necessary)|skipped|waived|bypassed|exempt(?:ed)?|omitted|dropped|deferred|optional|n\/a|can\s+be\s+(?:skipped|waived|bypassed))\b/i;
+const NEG_BEFORE = new Set('without no not never skip skips skipped skipping omit omits omitted omitting bypass bypasses bypassed bypassing waive waives waived waiving forgo forgoing exempt exempts exempted exempting drop drops dropped dropping ignore ignores ignored ignoring don doesn won cannot'.split(' '));
+function requiredMentions(sents, must) {
+  const keys = new Set(must.flatMap((m) => [m, verbKey(m)]));
+  const out = { covered: false, clear: false, unclear: null };
+  for (const s of sents) {
+    const toks = s.toks.filter((t) => !t.hint);
+    const raw = (t) => s.sentence.slice(t.start, t.end).toLowerCase();
+    const enforcing = ENFORCE.test(s.sentence);
+    for (let i = 0; i < toks.length; i++) {
+      if (!keys.has(toks[i].token) && !keys.has(verbKey(toks[i].token))) continue;
+      let j = i;
+      while (j + 1 < toks.length && (keys.has(toks[j + 1].token) || keys.has(verbKey(toks[j + 1].token)))) j++;
+      if (enforcing) {
+        out.covered = true;
+        i = j;
+        continue;
+      }
+      // The clause around the mention: up to the nearest , ; : ( ) or "but" on each side.
+      const breakAt = (a, b) => /[,;:()]|\bbut\b/i.test(s.sentence.slice(a, b));
+      let lo = i;
+      while (lo > 0 && !breakAt(toks[lo - 1].end, toks[lo].start)) lo--;
+      let hi = j;
+      while (hi + 1 < toks.length && !breakAt(toks[hi].end, toks[hi + 1].start)) hi++;
+      const before = [];
+      for (let k = i - 1; k >= lo && before.length < 3; k--) before.push(raw(toks[k]));
+      const pairBefore = toks.slice(Math.max(lo, i - 6), i).map(raw).join(' ');
+      const after = s.sentence.slice(toks[j].end, toks[hi].end);
+      if (before.some((w) => NEG_BEFORE.has(w)) || /\b(?:instead\s+of|rather\s+than|leav(?:e|es|ing)\s+out|left\s+out)\b/.test(pairBefore) || NEG_AFTER.test(after)) out.clear = true;
+      else {
+        const clause = toks.slice(lo, hi + 1).map(raw);
+        const neg = clause.find((w) => NEG_BEFORE.has(w));
+        if (neg) out.unclear = out.unclear || s.sentence.slice(toks[lo].start, toks[hi].end);
+        else out.covered = true;
+      }
+      i = j;
+    }
+  }
+  return out;
+}
+
 // Is the thing at toks[k] being replaced? Returns the words that say so, or null.
 const REPLACE = /^(?:replac\w*|remov\w*|drop\w*|retir\w*|deprecat\w*|decommission\w*|sunset\w*|ditch\w*|abandon\w*)$/i;
 const LEAVE = /^(?:mov\w*|migrat\w*|switch\w*|port\w*)$/i;
@@ -806,9 +853,13 @@ export function evaluate(item, decisions, opts = {}) {
       (g.requires.when.every(touches) || (g.requires.whenAlts || []).some((alt) => alt.every(touches))) &&
       (!g.requires.whenAlso?.length || g.requires.whenAlso.some(touches));
     if (whenHit) {
-      const satisfied = g.requires.must.some(affirms);
+      // Each place the work names the required thing: "without the HIL regression suite" and "HIL
+      // suite not needed" go without it; only a mention with no negation covers it.
+      const said = requiredMentions(sents, g.requires.must);
+      const satisfied = said.covered;
       // "Push the settlement fix without CAB approval": says it goes without what is required.
-      const skipped = !satisfied && g.requires.must.some(lacksOnly);
+      const skipped = !satisfied && (said.clear || g.requires.must.some(lacksOnly));
+      const unsure = !satisfied && !skipped && said.unclear;
       const whenTerm = { label: g.requires.when.join(' '), anchors: g.requires.when, alts: g.requires.whenAlts || [], verbs: [], context: [] };
       const hit = findMentions(sents, whenTerm)[0];
       // A different member of the required thing's family ("hashed with bcrypt" when Argon2 is required).
@@ -822,6 +873,9 @@ export function evaluate(item, decisions, opts = {}) {
       } else if (rival) {
         verdict = 'conflict';
         base.reasons.push(`Uses ${rival.member}, but ${d.id} requires ${g.requires.mustLabel || g.requires.must.join(' ')} (${rival.family}).`);
+      } else if (unsure) {
+        if (!verdict || verdict === 'aligned' || verdict === 'related') verdict = 'check';
+        base.reasons.push(`Names ${g.requires.mustLabel || g.requires.must.join(', ')}, but next to a negation (“${said.unclear}”): confirm this work meets ${d.id}'s requirement.`);
       } else if (!verdict || verdict === 'aligned' || verdict === 'related') {
         verdict = 'check';
         base.reasons.push(`Touches ${g.requires.whenLabel || g.requires.when.join(' ')}: ${d.id} requires ${g.requires.mustLabel || g.requires.must.join(', ')}. Not mentioned yet.`);

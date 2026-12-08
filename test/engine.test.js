@@ -690,3 +690,23 @@ test('"X is A, not B": B is ruled out for that subject (outside set 4, A-C3)', (
   assert.equal(deriveGuard('Latency is a symptom, not a cause.').avoid.length, 0);
   assert.equal(deriveGuard('This is a guideline, not a hard rule.').avoid.length, 0);
 });
+
+test('a required thing named next to a negation is never covered (mock judge 5, HIL)', () => {
+  const hil = 'Every firmware release must pass the hardware-in-the-loop (HIL) regression suite before it is flashed to customer devices.';
+  // Clear negation, before or after the required thing: a conflict.
+  for (const t of [
+    'Ship firmware release v2.4.1 to customer devices without the HIL regression suite',
+    'Ship firmware release v2.4.1; HIL regression suite not needed for this hotfix',
+    'Ship firmware release v2.4.1 and skip the HIL regression suite',
+    'Ship firmware release v2.4.1, skipping the HIL regression suite',
+    'Ship firmware release v2.4.1 and bypass the HIL regression suite',
+    'Firmware release v2.4.1: no HIL regression suite this time',
+    'Firmware release v2.4.1 with the HIL regression suite waived',
+    'Firmware release v2.4.1 is exempt from the HIL regression suite',
+  ]) assert.equal(verdictOn(hil, t), 'conflict', t);
+  // A negation elsewhere in the clause: a check, never aligned.
+  assert.equal(verdictOn(hil, "Firmware release v2.4.1: we won't wait for the HIL regression suite results"), 'check');
+  // Doing it, or enforcing it, covers it.
+  assert.equal(verdictOn(hil, 'Run the HIL regression suite on firmware release v2.4.1 and attach the report'), 'aligned');
+  assert.equal(verdictOn(hil, 'Block any firmware release without a passing HIL regression suite report'), 'aligned');
+});
