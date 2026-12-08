@@ -646,3 +646,18 @@ test('analytics SDKs named in a scope match their members; "instead of X" moves 
   assert.notEqual(verdictOn('No analytics SDKs on card pages.', 'Send events to our internal API instead of the Mixpanel approach'), 'conflict');
   assert.notEqual(verdictOn('We will not use Redis.', 'Cache sessions in Postgres rather than Redis'), 'conflict');
 });
+
+test('aligned only when nothing contradicts the decision: another number, the preferred tool replaced or left (outside set 4, B-C2/B-C4)', () => {
+  // Another value in the decision's own slot: a check, never aligned.
+  assert.equal(verdictOn('Only Tier 2 agents and team leads issue refunds in Stripe. Tier 1 escalates refund requests with the "Refund request" macro.', 'Give Tier 1 agents refund access in Stripe'), 'check');
+  assert.equal(verdictOn('Any PR that changes the schema of a PHI table (patients, visits, visit_notes) needs a second approval from a Privacy Guild reviewer before merge.', 'Add amended_at to visit_notes (single approval)', 'Small migration for the note-amendment feature. Merge with the usual one approval.'), 'check');
+  // A limit is met by any value inside it; a number in the decision's reasons is not a slot.
+  assert.equal(verdictOn('All service accounts must be vaulted in CyberArk with automatic rotation at 90 days or less.', 'Vault the gateway service account in CyberArk', 'Move it into CyberArk with automatic 60-day rotation.'), 'aligned');
+  assert.equal(verdictOn("No more Moment.js. It's ~70 KB of our bundle. New code uses date-fns instead.", 'Replace moment.js with date-fns', 'Cuts about 200 KB from the bundle.'), 'aligned');
+  // The preferred place only as the source of a copy, or replaced by something else.
+  assert.equal(verdictOn("Call recordings stay in Aircall and are deleted after 90 days. Don't download them or copy them into Drive, Slack or Notion.", 'Copy best Q3 support calls from Aircall to Google Drive for onboarding'), 'check');
+  assert.equal(verdictOn('Postgres is the default database for every service; everything else lives in Postgres.', 'Move driver session tokens into Redis', 'Auth checks hit Postgres on every request; store driver sessions in Redis instead.'), 'check');
+  // Not contradictions: moving to the preferred thing, people moving through pages.
+  assert.equal(verdictOn('We will not add new Redis clusters; use Postgres advisory locks.', 'Migrate session locks off Redis to Postgres advisory locks'), 'aligned');
+  assert.notEqual(verdictOn('Reports are built in Looker.', 'Funnel report in Looker', 'Show how students move from the Looker home page to the report list.'), 'check');
+});
