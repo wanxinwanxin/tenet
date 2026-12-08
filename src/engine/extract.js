@@ -655,6 +655,17 @@ export function deriveGuard(statement, opts = {}) {
       continue;
     }
 
+    // "Usability testing for onboarding is moderated (Zoom + Lookback), not unmoderated": A, not B,
+    // for that subject (work that names the subject and B conflicts).
+    const isNot = kind !== 'freeze' && /^(.+?)\s+(?:is|are)\s+(?:always\s+)?(.+?),?\s+(?:and\s+|but\s+)?not\s+(?!only\b|just\b|yet\b|allowed\b|permitted\b|required\b|needed\b|optional\b|a\b|an\b|the\b)(.+?)[.!]?$/i.exec(clause);
+    // The subject's scope ("for onboarding") is what work must name; else the subject itself.
+    const isNotScope = isNot && /^.+?\s+(?:for|in|on|within|across)\s+(.+)$/i.exec(isNot[1]);
+    const isNotCtx = isNot ? contextAnchors(isNotScope ? isNotScope[1] : isNot[1]) : [];
+    if (isNot && !/\b(?:not|never|no|this|that|it)\b/i.test(isNot[1]) && isNotCtx.length) {
+      addPrefer(isNot[2]);
+      addAvoid(isNot[3], null, isNotCtx);
+      continue;
+    }
     let matched = false;
     for (const p of PREFER_PATTERNS) {
       const m = p.re.exec(clause);

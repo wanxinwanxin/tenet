@@ -681,3 +681,12 @@ test('gates on changes, "instead of waiting for" goes without, freezes on named 
   // A passive verb is not a thing the decision prefers.
   assert.deepEqual(labels(deriveGuard('Call recordings stay in Aircall and are deleted after 90 days.').prefer), ['Aircall']);
 });
+
+test('"X is A, not B": B is ruled out for that subject (outside set 4, A-C3)', () => {
+  const ut = 'Usability testing for onboarding is moderated (Zoom + Lookback), not unmoderated. Unmoderated Maze tests kept missing why people dropped off.';
+  assert.equal(verdictOn(ut, 'Set up unmoderated Maze test for new onboarding checklist'), 'conflict');
+  assert.equal(verdictOn(ut, 'Run unmoderated preference test on the pricing page icons'), 'none');
+  // Not a rule: "not a …", "not only", and a subject that is just "this".
+  assert.equal(deriveGuard('Latency is a symptom, not a cause.').avoid.length, 0);
+  assert.equal(deriveGuard('This is a guideline, not a hard rule.').avoid.length, 0);
+});
