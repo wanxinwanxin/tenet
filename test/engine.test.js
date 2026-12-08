@@ -710,3 +710,25 @@ test('a required thing named next to a negation is never covered (mock judge 5, 
   assert.equal(verdictOn(hil, 'Run the HIL regression suite on firmware release v2.4.1 and attach the report'), 'aligned');
   assert.equal(verdictOn(hil, 'Block any firmware release without a passing HIL regression suite report'), 'aligned');
 });
+
+test('freezes and locks by name with a date range; their own words set what they cover; dates are never objects (mock judge 5, content lock)', () => {
+  const on = (statement, summary, today = '2026-12-08') => {
+    const d = { id: 'D-1', statement, status: 'active', guard: deriveGuard(statement, { refDate: today }) };
+    return evaluate({ summary, description: '' }, [d], { today, relatedLimit: 0 }).verdicts.find((x) => x.verdict !== 'related')?.verdict || 'none';
+  };
+  const lock = 'Content lock for the console certification submission: no new assets or gameplay changes from 2027-01-15 to 2027-02-05.';
+  assert.equal(on(lock, 'Add the grappling hook weapon with its VFX and animations. Due 2027-01-22.'), 'conflict');
+  assert.equal(on(lock, 'Fix the save corruption crash. Due 2027-01-22.'), 'none');
+  assert.equal(on(lock, 'Add the grappling hook weapon. Due 2027-02-20.'), 'none');
+  assert.equal(on('Change freeze: no new assets or gameplay changes from 2027-01-15 to 2027-02-05.', 'Add the grappling hook weapon. Due 2027-01-22.'), 'conflict');
+  assert.equal(on('Feature freeze from 2027-01-15 to 2027-02-05.', 'Add the grappling hook weapon. Due 2027-01-22.'), 'conflict');
+  assert.match(String(describeGuard(deriveGuard(lock, { refDate: '2026-12-08' }))), /Content lock 2027-01-15 → 2027-02-05 \(on new assets or gameplay changes\)/);
+  // A freeze on releases keeps its release reading: adding a page is not a deploy.
+  assert.equal(on('Change freeze from December 18, 2026 to January 1, 2027: no production deploys.', 'Add a new report page. Due 2026-12-23.'), 'none');
+  // A named lock with only an end date stays a rule that expires.
+  const until = deriveGuard('Shipments DB schema freeze until February 15, 2027 while the upgrade completes: no DDL on the shipments cluster.', { refDate: '2026-12-01' });
+  assert.equal(until.kind, 'prohibition');
+  assert.deepEqual(labels(until.avoid), ['DDL in shipments cluster']);
+  // A date is never the thing or the place.
+  for (const t of deriveGuard('No new assets or gameplay changes from 2027-01-15 to 2027-02-05.', { refDate: '2026-12-08' }).avoid) assert.doesNotMatch(t.label, /\d{4}/);
+});

@@ -224,6 +224,11 @@ function presence(sents) {
   return { has, lacks, touches };
 }
 
+// Acts a freeze on adding or changing things covers, read from the first word of the work's title.
+const ADD_ACT = /^(?:add|adds|adding|create|creates|build|builds|introduce|introduces|implement|implements|new)$/;
+const CHANGE_ACT = /^(?:change|changes|modify|modifies|update|updates|rework|reworks|redesign|redesigns|tweak|tweaks|rebalance|rebalances|adjust|adjusts|replace|replaces|rewrite|rewrites|refactor|refactors|rename|renames|swap|swaps|overhaul|overhauls|retune|retunes)$/;
+// "Due 2027-01-22", "due by Jan 22", "deadline: …": the work's own date, written in its text.
+const DUE_IN_TEXT = /\b(?:due|deadline|target\s+date|needed\s+by|ships?\s+(?:on|by))\b/i;
 const MOVE_OR_COMPARE = /\b(?:from|instead\s+of|rather\s+than|replac\w*|migrat\w*|mov\w*|switch\w*|port\w*|swap\w*|off|away|over|vs\.?|versus|compar\w*|evaluat\w*|benchmark\w*|consolidat\w*)\b/i;
 
 // Talking about a thing is not using it: "reword changelog entries that mention jQuery".
@@ -717,11 +722,20 @@ export function evaluate(item, decisions, opts = {}) {
       const prodTerm = { label: 'production', anchors: ['production'], verbs: [], context: [], any: true };
       let hits = [];
       let releaseWork = false;
-      if (g.window.scope?.length) {
+      if (g.window.scope?.length || g.window.acts?.length) {
         // A freeze on named things ("no changes to Zendesk triggers…"): work that names one of them.
         for (const x of sents) {
-          const alt = g.window.scope.find((a) => a.every((t) => x.set.has(t)));
+          const alt = (g.window.scope || []).find((a) => a.every((t) => x.set.has(t)));
           if (alt && !NEUTRAL.test(x.sentence)) hits.push({ sent: x, idx: x.toks.findIndex((t) => alt.includes(t.token)), removal: false });
+        }
+        // A freeze on adding or changing things ("no new assets or gameplay changes", "feature
+        // freeze"): work whose title adds or changes something. Fixes are not frozen.
+        if (!hits.length && g.window.acts?.length) {
+          for (const x of item.summary ? sents.filter((y) => y.field === 'summary').slice(0, 1) : sents.slice(0, 1)) {
+            const first = x.toks.find((t) => !t.hint);
+            const w = first ? x.sentence.slice(first.start, first.end).toLowerCase() : '';
+            if ((g.window.acts.includes('add') && ADD_ACT.test(w)) || (g.window.acts.includes('change') && CHANGE_ACT.test(w))) hits.push({ sent: x, idx: x.toks.indexOf(first), removal: false });
+          }
         }
         releaseWork = hits.length > 0;
       } else {
@@ -738,16 +752,18 @@ export function evaluate(item, decisions, opts = {}) {
         const field = dueDay(item.dueDate);
         // No due date: a date written in the work's release sentences, or in any sentence that names
         // the release, production or a store.
-        const named = field ? [] : g.window.scope?.length ? hits : [...hits, ...(releaseTerm ? findMentions(sents, releaseTerm) : []), ...storeMentions(sents), ...findMentions(sents, prodTerm)];
+        // A due date written in the work ("Due 2027-01-22.") counts as well.
+        const dueSents = sents.filter((x) => DUE_IN_TEXT.test(x.sentence)).map((x) => ({ sent: x }));
+        const named = field ? [] : g.window.scope?.length || g.window.acts?.length ? [...hits, ...dueSents] : [...hits, ...(releaseTerm ? findMentions(sents, releaseTerm) : []), ...storeMentions(sents), ...findMentions(sents, prodTerm), ...dueSents];
         const evTerm = g.window.scope?.length ? { label: g.window.scopeLabel, anchors: g.window.scope.flat() } : releaseTerm;
         const due = field || plannedDay(uniq(named.map((h) => h.sent)), today);
         if (due && inWindow(due, g.window)) {
           verdict = 'conflict';
-          base.reasons.push(`${field ? 'Due' : 'Planned for'} ${fmtDay(due)}${field ? '' : ' (in its text)'}, inside the freeze${g.window.scopeLabel ? ` on ${g.window.scopeLabel}` : ''} (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}).`);
+          base.reasons.push(`${field ? 'Due' : 'Planned for'} ${fmtDay(due)}${field ? '' : ' (in its text)'}, inside the ${g.window.name || 'freeze'}${g.window.scopeLabel ? ` on ${g.window.scopeLabel}` : ''} (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}).`);
           base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, evTerm));
         } else if (!due && releaseWork && (!g.window.until || g.window.until >= today) && (!g.window.from || addDays(g.window.from, -21) <= today)) {
           verdict = 'check';
-          base.reasons.push(`${g.window.scopeLabel ? `Work on ${g.window.scopeLabel}` : 'Release work'} with no due date while a freeze is near (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}). Set a date outside it.`);
+          base.reasons.push(`${g.window.scopeLabel ? `Work on ${g.window.scopeLabel}` : g.window.acts ? 'Work' : 'Release work'} with no due date while ${g.window.name ? `the ${g.window.name}` : 'a freeze'} is near (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}). Set a date outside it.`);
           base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, evTerm));
         }
       }

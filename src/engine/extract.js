@@ -314,6 +314,14 @@ const REQUIREMENT =
 const DEPRECATE = /\b(?:will\s+|are\s+going\s+to\s+|plan\s+to\s+)?(?:deprecate|sunset|retire|remove|phase\s+out|decommission|drop|kill)\s+(.+)/i;
 
 const FREEZE = /\b(?:change|code|deploy(?:ment)?|release|production|prod|launch|merge|feature|holiday|peak|year[- ]end)\s+freeze\b|\bfreeze\s+(?:on|for)\s+(?:deploy|release|change)/i;
+// Other freezes and locks by name ("content lock", "string freeze", "lockdown"): a freeze only with a
+// date range; "schema freeze until February 15: no DDL on …" stays a rule that expires.
+const LOCK_FREEZE = /\blockdown\b|\b(?:content|asset|art|string|text|scope|design|schema|api|ui|gameplay|locali[sz]ation)\s+(?:freeze|lock)\b/i;
+// The kind a freeze or lock names: "content lock", "feature freeze", "string freeze".
+const LOCK_NAME = /\b(content|code|feature|asset|art|string|text|scope|design|schema|api|ui|gameplay|locali[sz]ation)\s+(?:freeze|lock(?:down)?)\b/i;
+// A freeze on releases: its own words name deploys, releases or production.
+const RELEASE_WORDS = /\b(?:deploy\w*|releas\w*|rollouts?|roll-?outs?|launch\w*|ship\w*|prod|production|go-?lives?|cutovers?)\b/i;
+const CHANGE_WORDS = new Set('change changes edit edits modification modifications tweak tweaks update updates'.split(' '));
 const NO_DEPLOYS = /\b(?:no|zero)\s+(?:production\s+|prod\s+)?(?:deploy|deploys|deployments|releases|changes|launches|rollouts)\b/i;
 // "no web app releases from March 8 through March 12": qualified releases in a bounded window.
 const NO_RELEASES_QUALIFIED = /\b(?:no|zero|don['’]t|do\s+not|never)\s+(?:[\w-]+\s+){1,3}?(?:deploys|deployments|releases|launches|rollouts)\b/i;
@@ -423,6 +431,12 @@ export function deriveGuard(statement, opts = {}) {
   // context ("in …") and a colon list apply to the whole phrase. mode 'item': one explicit item.
   const addAvoid = (raw, verb, extraContext = [], unlessRaw = null, unlessKind = 'scope', mode = 'sentence') => {
     let body = String(raw || '').replace(/\s+[-–—]\s+.*$/, '');
+    // A date is never the thing or the place: "no new assets … from 2027-01-15 to 2027-02-05".
+    const dated = findDates(body, opts.refDate)[0];
+    if (dated) {
+      const pre = /\s+(?:from|between|starting|on|by|until|till|through|before|after|during|in|to|as\s+of)\s+(?:the\s+)?$/i.exec(body.slice(0, dated.index));
+      body = body.slice(0, pre ? pre.index : dated.index).trim();
+    }
     let unlessLabel = unlessRaw ? cleanPhrase(unlessRaw.replace(/\([^)]*\)/g, ' ')) : null;
     let condKind = unlessRaw ? unlessKind : null;
     const cond = CONDITION.exec(body);
@@ -489,7 +503,11 @@ export function deriveGuard(statement, opts = {}) {
   // 1. Freeze windows, one-off ("from March 8 through March 12") or recurring ("on Fridays").
   let recurring = null;
   const qualified = NO_RELEASES_QUALIFIED.test(text) && !FREEZE.test(text) && !NO_DEPLOYS.test(text);
-  if (FREEZE.test(text) || NO_DEPLOYS.test(text) || qualified || /\b(?:no|never|don['’]t|do\s+not)\b[^.]*\b(?:deploy|release|ship)\w*\b[^.]*\bon\s+(?:(?:sun|mon|tues|wednes|thurs|fri|satur)days?|weekends?)\b/i.test(text)) {
+  const lockRange = !FREEZE.test(text) && !NO_DEPLOYS.test(text) && !qualified && LOCK_FREEZE.test(text) && (() => {
+    const w = findWindow(text, opts.refDate);
+    return !!(w?.from && w?.until);
+  })();
+  if (FREEZE.test(text) || NO_DEPLOYS.test(text) || qualified || lockRange || /\b(?:no|never|don['’]t|do\s+not)\b[^.]*\b(?:deploy|release|ship)\w*\b[^.]*\bon\s+(?:(?:sun|mon|tues|wednes|thurs|fri|satur)days?|weekends?)\b/i.test(text)) {
     window = findWindow(text, opts.refDate);
     // A qualified ban with only an end date ("no app-store releases until March 31") is a
     // temporary prohibition, not a freeze on all releases.
@@ -504,6 +522,27 @@ export function deriveGuard(statement, opts = {}) {
       const tg = /\b(?:no|zero)\s+(?:new\s+)?(?:changes?|edits?|updates?|modifications?)\s+(?:to|of|for|on|in)\s+(?!(?:the\s+)?(?:prod|production)\b)(.+?)(?=\s+(?:from|between|during|until|through|starting|after|before|over)\b|[.;:]|$)/i.exec(text);
       const scope = tg ? splitList(tg[1]).map((a) => anchorTokens(a).filter((t) => !GENERIC.has(t))).filter((a) => a.length) : [];
       if (scope.length) window = { ...window, scope, scopeLabel: cleanPhrase(tg[1]) };
+      else {
+        // Otherwise the freeze's own words set what it covers, unless they name releases: "no new
+        // assets or gameplay changes" covers adding things, changing things, and work that names an
+        // asset or gameplay; "Feature freeze from … to …" covers adding and changing.
+        const nl = /\b(?:no|zero)\s+((?:new|more|further|additional)\s+)?(.+?)(?=\s+(?:from|between|during|until|through|starting|after|before|over|in|on)\s+[^.;:]*\d|[.;:]|$)/i.exec(text);
+        const name = LOCK_NAME.exec(text);
+        if (nl && !RELEASE_WORDS.test(nl[2])) {
+          const acts = new Set(nl[1] ? ['add'] : []);
+          const nouns = [];
+          for (const it of splitList(nl[2])) {
+            if (contentTokens(it).some((t) => CHANGE_WORDS.has(t))) acts.add('change');
+            if (/^(?:new|more|additional)\b/i.test(it)) acts.add('add');
+            const a = anchorTokens(it).filter((t) => !GENERIC.has(t) && !CHANGE_WORDS.has(t));
+            if (a.length) nouns.push(a);
+          }
+          if (nouns.length || acts.size) window = { ...window, scope: nouns, acts: [...acts], scopeLabel: `${nl[1] || ''}${nl[2]}`.replace(/[“”"]/g, '').trim(), name: name ? name[0].toLowerCase() : null };
+        } else if (!nl && name) {
+          const a = anchorTokens(name[1]).filter((t) => !GENERIC.has(t));
+          window = { ...window, scope: a.length ? [a] : [], acts: ['add', 'change'], name: name[0].toLowerCase() };
+        }
+      }
     } else if (days || beforeHoliday) {
       kind = 'freeze';
       const names = days ? days[1].toLowerCase().match(/(?:sun|mon|tues|wednes|thurs|fri|satur)day|weekend/g) || [] : [];
@@ -958,7 +997,8 @@ export function describeGuard(g) {
   if (!g) return '';
   const parts = [];
   if (g.kind === 'freeze' && g.window) {
-    parts.push(`Freeze ${g.window.from || '…'} → ${g.window.until || '…'}${g.window.scopeLabel ? ` on ${g.window.scopeLabel}` : ''}${g.window.reversed ? ' (the dates were written end first: check them)' : ''}`);
+    const covers = g.window.scopeLabel ? `on ${g.window.scopeLabel}` : g.window.acts ? 'on adding or changing things' : '';
+    parts.push(`${g.window.name ? `${g.window.name[0].toUpperCase()}${g.window.name.slice(1)}` : 'Freeze'} ${g.window.from || '…'} → ${g.window.until || '…'}${covers ? ` (${covers})` : ''}${g.window.reversed ? ' (the dates were written end first: check them)' : ''}`);
   }
   if (g.kind === 'freeze' && g.recurring) {
     const when = [g.recurring.dayNames?.length ? `on ${g.recurring.dayNames.map((n) => `${n[0].toUpperCase()}${n.slice(1)}s`).join(' or ')}` : null, g.recurring.beforeUsHoliday ? 'the business day before a US bank holiday' : null].filter(Boolean);
