@@ -9,7 +9,7 @@
 // Everything here is deterministic and explainable: each verdict carries the evidence
 // snippet that triggered it. LLM agents (Rovo, Claude, Cursor) reason on top of this.
 
-import { tokenizeWithOffsets, contentTokens, sentences, snippet, verbKey, uniq } from './text.js';
+import { tokenizeWithOffsets, contentTokens, sentences, snippet, verbKey, uniq, isStopword, canonical } from './text.js';
 import { inWindow, addDays, findDates } from './dates.js';
 import { describeGuard } from './extract.js';
 import { sharedFamilies, alternativesFor } from './families.js';
@@ -363,6 +363,177 @@ function fmtDay(iso) {
  * @param {object} [opts] { today: ISO date, relatedLimit: number, index, scoping (scopeContext), links }
  * @returns {{ verdicts: object[], counts: object }}
  */
+// ---------- Aligned only when nothing in the work contradicts it -------------------------
+// The same slot with a different value: "Tier 1 agents" where the decision says "Tier 2 agents",
+// "TLS 1.0" for "TLS 1.2", "v1" for "v2", or the preferred tool named only as where the work takes
+// things from ("copy calls from Aircall to Google Drive"). Such work is a check, never aligned.
+
+const MONTHS = new Set('january february march april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec'.split(' '));
+const NUM = /^\d+(?:\.\d+)*$/;
+// Number words in a slot: "one approval", "a single approval", "a second approval" (two in all).
+const WORD_NUM = { one: '1', single: '1', sole: '1', two: '2', second: '2', double: '2', dual: '2', three: '3', third: '3', triple: '3', four: '4', fourth: '4', five: '5', fifth: '5' };
+
+// Numbers that go with a word: "Tier 2" (after), "5 attempts" (before), "v2", "tier-1", "9-hour".
+function numberSlots(toks, text) {
+  const out = [];
+  const isWord = (t) => t && !t.hint && !/^\d/.test(t.token) && t.token.length > 1 && !isStopword(t.token) && !MONTHS.has(t.token);
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.hint) continue;
+    let m;
+    const one = { numStart: t.start, start: t.start, end: t.end };
+    if ((m = /^([a-z]{1,3})-?(\d+(?:\.\d+)*)$/.exec(t.token)) && !MONTHS.has(m[1])) out.push({ ...one, word: m[1], num: m[2], side: 'after' });
+    else if ((m = /^([a-z]{2,})-(\d+(?:\.\d+)*)$/.exec(t.token))) out.push({ ...one, word: m[1], num: m[2], side: 'after' });
+    else if ((m = /^(\d+(?:\.\d+)*)-([a-z]{2,})$/.exec(t.token))) out.push({ ...one, word: canonical(m[2]), num: m[1], side: 'before' });
+    const prev = toks[i - 1];
+    const next = toks[i + 1];
+    const raw = text.slice(t.start, t.end).toLowerCase();
+    // "30 second timeout": a unit after a number, not a number word.
+    if (WORD_NUM[raw] && !(prev && NUM.test(prev.token))) {
+      if (isWord(next) && !WORD_NUM[text.slice(next.start, next.end).toLowerCase()] && !text.slice(t.end, next.start).trim())
+        out.push({ word: next.token, num: WORD_NUM[raw], side: 'before', numStart: t.start, start: t.start, end: next.end });
+      continue;
+    }
+    // Years belong to dates, not to the word next to them.
+    if (!NUM.test(t.token) || /^(?:19|20)\d\d$/.test(t.token)) continue;
+    if (isWord(prev) && !text.slice(prev.end, t.start).trim()) out.push({ word: prev.token, num: t.token, side: 'after', numStart: t.start, start: prev.start, end: t.end });
+    if (isWord(next) && !text.slice(t.end, next.start).trim()) out.push({ word: next.token, num: t.token, side: 'before', numStart: t.start, start: t.start, end: next.end });
+  }
+  return out.map((x) => ({ ...x, bound: boundOf(text, x) }));
+}
+
+// A number stated as a limit: "at most 5 attempts", "90 days or less" (upper); "TLS 1.2 or higher",
+// "at least two reviewers" (lower). Any value inside the limit fits it.
+function boundOf(text, x) {
+  const before = text.slice(Math.max(0, x.numStart - 24), x.numStart);
+  const after = text.slice(x.end, x.end + 24);
+  if (/(?:at\s+most|up\s+to|no\s+more\s+than|not\s+more\s+than|max(?:imum)?(?:\s+of)?|under|within|less\s+than|fewer\s+than|below|<=?|≤)\s*$/i.test(before)) return 'upper';
+  if (/(?:at\s+least|no\s+less\s+than|not\s+less\s+than|no\s+fewer\s+than|min(?:imum)?(?:\s+of)?|more\s+than|over|above|>=?|≥)\s*$/i.test(before)) return 'lower';
+  if (/^\s*(?:[a-z]+\s+)?or\s+(?:less|fewer|lower|below|under|shorter|earlier|sooner)\b/i.test(after)) return 'upper';
+  if (/^\s*(?:[a-z]+\s+)?or\s+(?:more|higher|above|greater|later|newer|longer|over)\b|^\+/i.test(after)) return 'lower';
+  return null;
+}
+
+// Compare dotted numbers part by part ("1.10" > "1.2").
+function cmpNum(a, b) {
+  const x = a.split('.').map(Number);
+  const y = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+}
+const fitsSlot = (w, v) => (w.bound === 'upper' ? cmpNum(v, w.num) <= 0 : w.bound === 'lower' ? cmpNum(v, w.num) >= 0 : v === w.num);
+
+// Verbs that carry something somewhere: with an object before "from X" ("copy the calls from X"),
+// the work takes that thing out of X. "Students move from the list to submission" has no object.
+const CARRY = /^(?:cop(?:y|ies|ied|ying)|mov(?:e|es|ed|ing)|export\w*|sync\w*|send\w*|sent|transfer\w*|upload\w*|download\w*|replicat\w*|mirror\w*|push\w*|pull\w*|forward\w*|migrat\w*|dump\w*|stream\w*|pip(?:e|es|ed|ing)|ship\w*|shar(?:e|es|ed|ing)|post\w*|archiv\w*|back(?:s|ed|ing)?|save\w*|stor(?:e|es|ed|ing)|put\w*|load\w*|ingest\w*|extract\w*)$/i;
+
+const ALIGNED_REASON = /(?:, as \S+ (?:allows|requires|intends)|, which \S+ prefers)\.$|^Covers \S+ requirement/;
+
+function contradiction(d, g, sents) {
+  // A different number in the decision's own slot, unless the work also names the decision's value.
+  const text = d.statement || '';
+  // Only numbers that are part of the decision's rule ("Tier 2 agents"), not of its reasons ("~70 KB of our bundle").
+  const terms = [...(g.avoid || []), ...(g.prefer || [])].flatMap((t) => [t.label, t.unlessLabel]);
+  const labels = [...terms, g.requires?.whenLabel, g.requires?.mustLabel].filter(Boolean).map((l) => l.toLowerCase());
+  const words = new Set([...(g.avoid || []), ...(g.prefer || [])].flatMap((t) => [...(t.anchors || []), ...(t.unless || [])]).concat(g.requires?.must || [], g.requires?.when || []));
+  const want = numberSlots(tokenizeWithOffsets(text), text).filter((w) => words.has(w.word) || labels.some((l) => l.includes(text.slice(w.start, w.end).toLowerCase())));
+  if (want.length) {
+    const have = sents.flatMap((s) => numberSlots(s.toks, s.sentence).map((h) => ({ ...h, s })));
+    for (const h of have) {
+      const w = want.find((x) => x.word === h.word && x.side === h.side);
+      if (!w || fitsSlot(w, h.num) || have.some((o) => o.word === w.word && o.side === w.side && fitsSlot(w, o.num))) continue;
+      return {
+        reason: `Names “${h.s.sentence.slice(h.start, h.end)}” where ${d.id} says “${text.slice(w.start, w.end)}”: confirm this work fits it.`,
+        evidence: { field: h.s.field, snippet: snippet(h.s.sentence, h.start, h.end), term: text.slice(w.start, w.end) },
+      };
+    }
+  }
+  for (const term of (g.prefer || []).filter((t) => !t.rivalsOnly)) {
+    for (const h of findMentions(sents, term)) {
+      const toks = h.sent.toks.filter((t) => !t.hint);
+      const k = toks.findIndex((t) => t.start === h.sent.toks[h.idx].start);
+      // The preferred thing replaced: "replace X with Y", "move off X", "hits X …; use Y instead".
+      const i = sents.indexOf(h.sent);
+      // Only for a named thing (a tool, a product: "Postgres", "Aircall"), not a common word the rule
+      // happens to contain ("replace the last real PANs" is not replacing "last four").
+      const mention = h.sent.sentence.slice(toks[k].start, toks[k].end);
+      const named = /[A-Z]/.test(mention) || alternativesFor(term.anchors).length > 0;
+      const by = named && replacedBy(h.sent, toks, k, term, sents[i + 1]?.field === h.sent.field ? sents[i + 1] : null);
+      if (by) {
+        return {
+          reason: `Replaces ${term.label} (“${by.text}”), but ${d.id} prefers ${term.label}: confirm this work fits it.`,
+          evidence: { field: h.sent.field, snippet: snippet(h.sent.sentence, by.start, by.end), term: term.label },
+        };
+      }
+      // The preferred thing only as the source: "from X to Y", "out of X into Y", "off X onto Y".
+      const before = toks.slice(Math.max(0, k - 2), k).map((t) => t.token);
+      const p = before.includes('from') ? k - before.length + before.indexOf('from') : before.includes('off') ? k - before.length + before.indexOf('off') : before[0] === 'out' && before[1] === 'of' ? k - 2 : -1;
+      if (p < 0) continue;
+      // The decision keeps things there ("stay in Aircall"), or the work carries something out of it.
+      const esc = term.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const keeps = new RegExp(`\\b(?:stays?|stayed|kept|keeps?|remains?|lives?|stored|held|hosted|resides?)\\s+(?:only\\s+)?(?:in|on|inside|within)\\s+(?:the\\s+)?${esc}\\b`, 'i').test(d.statement || '');
+      const raw = (t) => h.sent.sentence.slice(t.start, t.end);
+      const carried = toks.slice(Math.max(0, p - 8), Math.max(0, p - 1)).some((t) => CARRY.test(raw(t)));
+      if (!keeps && !carried) continue;
+      const after = toks.slice(k + 1);
+      const j = after.findIndex((t) => ['to', 'into', 'onto'].includes(t.token));
+      if (j < 0) continue;
+      const dest = [];
+      for (const t of after.slice(j + 1)) {
+        if (isStopword(t.token) && dest.length) break;
+        if (!isStopword(t.token)) dest.push(t);
+        if (dest.length === 3) break;
+      }
+      if (!dest.length || term.anchors.every((a) => dest.some((t) => t.token === a))) continue;
+      const where = h.sent.sentence.slice(dest[0].start, dest[dest.length - 1].end);
+      return {
+        reason: `Takes it from ${term.label} to ${where}, but ${d.id} prefers ${term.label}: confirm this work fits it.`,
+        evidence: { field: h.sent.field, snippet: snippet(h.sent.sentence, dest[0].start, dest[dest.length - 1].end), term: term.label },
+      };
+    }
+  }
+  return null;
+}
+
+// Is the thing at toks[k] being replaced? Returns the words that say so, or null.
+const REPLACE = /^(?:replac\w*|remov\w*|drop\w*|retir\w*|deprecat\w*|decommission\w*|sunset\w*|ditch\w*|abandon\w*)$/i;
+const LEAVE = /^(?:mov\w*|migrat\w*|switch\w*|port\w*)$/i;
+function replacedBy(sent, toks, k, term, nextSent = null) {
+  const raw = (t) => sent.sentence.slice(t.start, t.end);
+  const span = (a, b) => ({ text: sent.sentence.slice(toks[a].start, toks[b].end), start: toks[a].start, end: toks[b].end });
+  const back = toks.slice(Math.max(0, k - 3), k);
+  const at = Math.max(0, k - 3);
+  for (let i = 0; i + 1 < back.length; i++) {
+    const pair = `${back[i].token} ${back[i + 1].token}`;
+    if (pair === 'instead of' || pair === 'rather than') return span(at + i, k);
+  }
+  // "Replace X with Y" (X right after the verb), "move off X", "migrate away from X".
+  for (let i = back.length - 1; i >= 0; i--) {
+    const w = back[i].token;
+    if (['with', 'to', 'into', 'onto', 'by', 'using', 'via', 'for'].includes(w)) break;
+    if (REPLACE.test(raw(back[i]))) return span(at + i, k);
+    // The work leaving it ("migrate off X"), not someone moving through it ("students move from the list").
+    const v = back[i - 1]?.token === 'away' ? i - 2 : i - 1;
+    const subject = toks[at + v - 1];
+    if ((w === 'off' || w === 'from') && v >= 0 && LEAVE.test(raw(back[v])) && !(subject && !isStopword(subject.token))) return span(at + v, k);
+  }
+  // "Auth checks hit Postgres on every request; store sessions in Redis instead": a later clause (or
+  // the next sentence) says what is used instead, without naming the preferred thing.
+  const insteadOf = (clause) => /\binstead\b(?!\s+of)/i.test(clause) && !term.anchors.some((a) => new RegExp(`\\b${a}`, 'i').test(clause));
+  const cuts = [...sent.sentence.matchAll(/[;,—–]|\bbut\b/g)].map((m) => m.index);
+  const here = toks[k].start;
+  for (const c of cuts.filter((c) => c > here)) {
+    const next = cuts.find((x) => x > c) ?? sent.sentence.length;
+    const clause = sent.sentence.slice(c + 1, next);
+    if (insteadOf(clause)) {
+      const lead = clause.length - clause.trimStart().length;
+      return { text: clause.trim(), start: c + 1 + lead, end: next };
+    }
+  }
+  if (nextSent && insteadOf(nextSent.sentence)) return { text: nextSent.sentence, start: toks[k].start, end: toks[k].end };
+  return null;
+}
+
 // Does the work also do what the decision asks? Its preferred thing in full, its requirement, or
 // (when neither was parsed) a move or switch to at least two of the decision's own words that are
 // not part of what it rules out ("switch the deploy stage to OIDC federation").
@@ -635,6 +806,16 @@ export function evaluate(item, decisions, opts = {}) {
         base.reasons.push(`Touches ${g.requires.whenLabel || g.requires.when.join(' ')}: ${d.id} requires ${g.requires.mustLabel || g.requires.must.join(', ')}. Not mentioned yet.`);
       }
       if (hit) base.evidence.push(hitEvidence(hit.sent, hit.idx, whenTerm));
+    }
+
+    // Aligned only when nothing in the work contradicts the decision (see contradiction()).
+    if (verdict === 'aligned') {
+      const c = contradiction(d, g, sents);
+      if (c) {
+        verdict = 'check';
+        base.reasons = [c.reason, ...base.reasons.filter((r) => !ALIGNED_REASON.test(r))];
+        base.evidence.unshift(c.evidence);
+      }
     }
 
     // A stated exception can at most soften a conflict to a check ("confirm it is covered"); it
