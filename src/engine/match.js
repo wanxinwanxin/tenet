@@ -1036,6 +1036,10 @@ export function nearest(item, decisions, { exclude = [], limit = 3, today = null
   // shows none, and the person still has Rovo's second opinion.
   const picked = ranked.filter((r) => r.close);
   if (fill) picked.push(...ranked.filter((r) => !r.close && r.shares));
+  // A register no bigger than the list (Try your own with a few decisions, a new site): with nothing
+  // flagged, every decision is shown, last, so a miss worded with other words ("doubles in the timer
+  // ISR" against "no floating-point math in interrupt routines") can still be taught or sent to Rovo.
+  if (fill && active.length <= limit) picked.push(...ranked.filter((r) => !r.close && !r.shares));
   return picked
     .slice(0, limit)
     .map(({ d, score, matched, close }) => ({

@@ -559,16 +559,18 @@ test('no dead ends: with nothing flagged, any decision that shares a word is sho
   // Mock judge 4 saw "no decision shares a topic" when both texts said localStorage.
   const ls = D('L-1', 'We will not store session tokens in localStorage.');
   const other = D('L-2', 'Use SQS for async jobs.');
+  // More decisions than the list holds, so only what shares a word is shown (smaller registers show all).
+  const pad = [D('L-3', 'Payments retry at most 5 times.'), D('L-4', 'Use Terraform for infrastructure.')];
   const item = { summary: 'Show localStorage quota usage on the settings page' };
   // The AI reading's filter (no fill) keeps only close decisions.
-  assert.ok(!nearest(item, [ls, other]).some((n) => n.decisionId === 'L-1'));
+  assert.ok(!nearest(item, [ls, other, ...pad]).some((n) => n.decisionId === 'L-1'));
   // The UI (fill): shown, with the word it shares, and marked as not close.
-  const shown = nearest(item, [ls, other], { fill: true });
+  const shown = nearest(item, [ls, other, ...pad], { fill: true });
   assert.deepEqual(shown.map((n) => n.decisionId), ['L-1']);
   assert.ok(shown[0].matched.includes('localstorage'), shown[0].matched.join(','));
   assert.equal(shown[0].close, false);
   // Filler alone ("add", "new", "user") is not a shared word.
-  assert.equal(nearest({ summary: 'Add a new user avatar' }, [ls, other], { fill: true }).length, 0);
+  assert.equal(nearest({ summary: 'Add a new user avatar' }, [ls, other, ...pad], { fill: true }).length, 0);
 });
 
 test('freezes: store submissions, dates in the text, invalid due dates and reversed ranges (outside set 3, C4)', () => {
@@ -747,4 +749,14 @@ test('non-English decisions get no rule from their wording, and the tokenizer ke
   assert.notEqual(deriveGuard('Café payments in Zürich must settle via SEPA, not SWIFT.').language, 'other');
   const { tryOwn } = await import('../src/lib/tryit.js');
   assert.equal(tryOwn({ decisions: 'No usamos Unreal Blueprints para la lógica de juego.', work: 'x' }).interpreted[0].guardrail, 'No rule recognised (Tenet reads English decisions).');
+});
+
+test('with nothing flagged, a register no bigger than the list shows every decision (mock judge 5, ISR)', async () => {
+  const { tryOwn } = await import('../src/lib/tryit.js');
+  const r = tryOwn({ decisions: 'No floating-point math in interrupt service routines.', work: 'Compute the PID output using doubles inside the timer ISR.' });
+  assert.equal(r.counts.conflict + r.counts.check, 0);
+  assert.deepEqual(r.nearest.map((n) => [n.decisionId, n.matched.length]), [['T-1', 0]]);
+  // A bigger register still shows only decisions that share something.
+  const four = ['No floating-point math in interrupt service routines.', 'We will not use Boost.', 'Shaders are compiled offline.', 'Use FreeRTOS for sensor boards.'].join('\n');
+  assert.equal(tryOwn({ decisions: four, work: 'Fix the off-by-one error in the leaderboard pagination.' }).nearest.length, 0);
 });
