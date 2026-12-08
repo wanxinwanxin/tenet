@@ -117,14 +117,14 @@ a city for a region), with negations and keyword traps as controls. Its held-out
 | Before round 2 | 50% / 9% | 65% (random pick of 3: 29%) |
 | **After round 2** (scored once, `2a7be98`) | **69% / 26%** | **74%** (random pick of 3: 43%) |
 | Same commit, with 170 other teams' decisions in the same register | 31% / 26% | 72% (random pick of 3: 27%) |
-| **Current engine** (`93fe254`, 2026-12-07) | **72% / 30%** | **84%** (random pick of 3: 46%) |
+| **Current engine** (`dbb2251`, 2026-12-08; same as `93fe254`) | **72% / 30%** | **84%** (random pick of 3: 46%) |
 | Current engine, 170 other teams' decisions, not scoped | 36% / 30% | 77% (random pick of 3: 31%) |
 | Current engine, every decision scoped to its team (spaces linked to projects) | 72% / 30% | 84% (random pick of 3: 31%) |
 
 \* Flagged as a conflict or check, or shown among the three closest decisions Tenet gave no verdict on (since
 2026-12-07 topped up with any decision that shares a word when nothing is flagged, as the app shows them). A
 conflict shown as *aligned* does not count. Every set with the current engine:
-[eval/README.md](eval/README.md#every-set-current-engine-2026-12-07).
+[eval/README.md](eval/README.md#every-set-current-engine-2026-12-08).
 
 **Payments wording.** A third blind set in payments wording (a PSP's card-acceptance team and a ledger and payouts
 team: 40 decisions, 200 tickets) drove generic fixes: filler words, "X only / no Y" decisions, REST as an API
@@ -140,10 +140,13 @@ style, "without" in a ticket, and no *aligned* verdict when a ticket goes withou
 
 **Outside wording.** Two more outside reviewers wrote 12 pairs each in their own wording: platform, security and
 data engineering (Terraform, IAM keys, masked views, Airflow, EU residency), then mobile/frontend and ML (Moment.js,
-localStorage, an App Store freeze, GPS in training data, Mixpanel). Each set was scored before any change, then after
-the general fixes it prompted (for example: a stated exception is never the rule; "crontab" is cron; a store
-submission is a release; "personal data" covers email addresses and phone numbers). The fixes left every held-out
-set above unchanged or better, so the first-contact numbers are the ones to expect.
+localStorage, an App Store freeze, GPS in training data, Mixpanel). A fresh agent with no access to the engine wrote
+a fourth set in product/design and customer-support wording (a pricing-page limit, a design crit, Zendesk freeze,
+Aircall recordings, Stripe refunds by tier). Each set was scored before any change, then after the general fixes it
+prompted (for example: a stated exception is never the rule; "crontab" is cron; a store submission is a release;
+"personal data" covers email addresses and phone numbers; *Aligned* only when nothing in the ticket contradicts the
+decision, so "Tier 1" against "Tier 2" is a check). The fixes left every held-out set above unchanged or better, so
+the first-contact numbers are the ones to expect.
 
 | Outside sets (8 conflicts, 4 not, each) | Rules only | With the offline AI reading | No-conflict pairs flagged |
 |---|---|---|---|
@@ -151,6 +154,8 @@ set above unchanged or better, so the first-contact numbers are the ones to expe
 | Set 2, after its fixes (since seen) | 4 of 8, no false *Aligned* | 8 of 8 | 0 of 4 |
 | **Set 3, mobile and ML: first contact** | **2 of 8** | 7 of 8, + 1 check (9 calls) | 0 of 4 |
 | Set 3, after its fixes (since seen) | 6 of 8 | 7 of 8, + 1 check | 0 of 4 |
+| **Set 4, product and support: first contact** | **1 of 8**, and two false *Aligned* | 6 of 8 (8 calls) | 0 of 4 |
+| Set 4, after its fixes (since seen) | 4 of 8, + 2 checks, no false *Aligned* | 6 of 8, + 2 checks | 0 of 4 |
 
 None of the dev gain carried over to the held-out half: the rules learn the phrasings they are shown. On earlier
 sets (other industries) the rules now reach 92% / 34% (held out) and 46% / 31%, with no set worse than before; with
@@ -160,7 +165,8 @@ decisions written by an agent (the Rovo-reading path), 51% / 69% (held out). An 
 What this means: the literal rules are right about two times in three and catch about a quarter (21–30%) of reworded
 conflicts in decisions they have never seen. **So most of your own rewordings will not be flagged by the rules**: an
 outside reviewer's first 15 reworded pairs got a verdict on 6 (we tuned on those 15 afterwards, so they no longer
-count as unseen), and two later reviewers' own pairs (platform; mobile and ML) got 2 of 8 each. Tenet never stops at "nothing found": it shows the closest decisions,
+count as unseen), two later reviewers' own pairs (platform; mobile and ML) got 2 of 8 each, and a blind set in
+product and support wording got 1 of 8, with two more read as *aligned*. Tenet never stops at "nothing found": it shows the closest decisions,
 Rovo reads decisions Tenet has no rule for and gives a second opinion, "This should conflict" teaches Tenet the team's
 words, and agents are told to stop and ask a person on a conflict rather than treat it as final.
 
@@ -189,8 +195,8 @@ the MCP tools for Claude Code. Tenet makes no Forge LLM calls.
    when auth fails* and open them: the panel shows a conflict. Or use **Try your own** on the Tenet page with your own
    decisions and tickets. **Expect misses on your own wording:** on reworded tickets it was not tuned on, the rules
    flag about one real conflict in four (21–30% in our held-out tests). When nothing is flagged, the panel shows the
-   closest decisions (in our held-out tests 84–94% of real conflicts are flagged or shown there; three picked at
-   random would get 44–49%), and **This should conflict**
+   closest decisions (in our held-out tests 84–97% of real conflicts are flagged or shown there; three picked at
+   random would get 44–50%), and **This should conflict**
    teaches Tenet the word.
 5. Rovo: in a work item's panel click **Second opinion (Rovo)**, or on the Tenet page click **Ask Tenet in Rovo**.
 6. Review gate (needs a Jira admin and a workflow edit): add the validator *Tenet: no open conflicts* to the `KPAY`

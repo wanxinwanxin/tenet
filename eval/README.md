@@ -3,7 +3,7 @@
 How well does Tenet's deterministic engine flag work items that contradict decisions it has never seen?
 
 Each table gives the numbers at the commit or round it names; they move as the engine changes. The current
-engine's numbers for every set are in [Every set, current engine](#every-set-current-engine-2026-12-07).
+engine's numbers for every set are in [Every set, current engine](#every-set-current-engine-2026-12-08).
 
 ## The data
 
@@ -269,7 +269,7 @@ fixes it prompted (`93fe254`). Every verdict: [`results-outside-mobile-ml.md`](r
 - **Tried and dropped:** "pass" as a send verb (for "Pass the user's email … to Mixpanel"). "A test that fails and
   then passes" made another team's decision flag unrelated tickets (pooled controls 19 → 22 and 57 → 62).
 
-### Every set, current engine (2026-12-07)
+### Every set, engine at `93fe254` (2026-12-07)
 
 Before (`78f3bf7`) → after (`93fe254`), rules only; an arrow marks a change. No held-out number dropped.
 "Surfaced" is now measured on what the app shows: flagged, or among up to three closest decisions, topped up with
@@ -293,18 +293,104 @@ used to be close; the random-pick column is the same three slots filled at rando
 | Outside set 2 (platform pairs) | 100% / 50% | 100% / 50% | 100% (100%) | 0 of 4 | 0 of 8 |
 | Outside set 3 (mobile/ML pairs) | 100% / 25% → 100% / 75% | 100% / 25% → 100% / 75% | 50% (100%) → 100% (100%) | 0 of 4 | 0 of 8 |
 
-- **Real conflicts read as aligned, held out: 2 of 163.** The held-out sets are Set 1's Arclight half (1 of 32),
+- **Real conflicts read as aligned, held out (at `93fe254`): 2 of 163.** The held-out sets are Set 1's Arclight half (1 of 32),
   Set 3 (1 of 55), the reworded test half (0 of 43) and the payments test half (0 of 33): 163 gold conflicts, 2 shown
   as *aligned*: AL-T55 "Move driver session tokens into Redis" × AL-2 (Postgres by default) and RP-T29 "Integrate
   RTU for Cedar Flats solar substation" × RP-12 (new RTU integrations on hold). `node eval/run.mjs --team=Arclight`
   and `node eval/run.mjs eval/heldout-3.json` list them under "Errors".
-- **Surfaced, restated.** On the held-out sets, 84–94% of real conflicts are flagged or among the closest decisions
+- **Surfaced, restated (at `93fe254`).** On the held-out sets, 84–94% of real conflicts are flagged or among the closest decisions
   shown (85% payments, 84% reworded, 87% Set 3, 94% Arclight), against 44–49% for three picked at random; with
   other teams' decisions in the same register, 73–77% (random 31–35%). In **Try your own**, where each check has one or a few
   decisions, "surfaced" only says the decision was shown at all; mock judge 4's own pairs got 4 of 8 at first
   contact, before the change above.
 - Earlier tables in this file give the numbers at the commit or round named there (for example the round-2 pooled
-  row, 31% / 26% and 72%, is the engine at `2a7be98`). The table above is the current engine.
+  row, 31% / 26% and 72%, is the engine at `2a7be98`). The table above is the engine at `93fe254`; the current
+  engine is in [Every set, current engine (2026-12-08)](#every-set-current-engine-2026-12-08).
+
+## Outside set 4: product/design and customer-support wording (2026-12-08)
+
+[`outside-product-support.json`](outside-product-support.json): 12 pairs (8 conflicts, 4 not) in product/design
+and customer-support/operations wording, written by a fresh AI agent that was told only what Tenet does and had no
+access to the engine, the eval files or the repo. Same mix as set 3: eight conflicts of different kinds (a ban, a
+skipped review, a preference, a numeric limit, a freeze, a data-handling rule, a must-include, a role restriction);
+the non-conflicts include one that complies and one inside the decision's stated exception. Each pair is checked on
+its own. Scored at `5ea6252` before any change, then after the general fixes it prompted (`016c237`, `2936371`,
+`dbb2251`). Every verdict: [`results-outside-product-support.md`](results-outside-product-support.md).
+
+| Outside set 4 | Conflicts flagged (of 8) | False *Aligned* | Non-conflicts flagged (of 4) |
+|---|---|---|---|
+| **Rules only, first contact** | **1** | **2** | 0 |
+| Rules + AI reading, first contact (8 calls) | 6 | 2 | 0 |
+| Rules only, after the fixes | 4 + 2 checks (6 flagged) | 0 | 0 |
+| Rules + AI reading, after (5 calls, all cached) | 6 + 2 checks (all 8 flagged) | 0 | 0 |
+
+**1 of 8, with 2 conflicts read as *Aligned*, is this set's first-contact number**; it is now tuned on. The two false
+*Aligned* mattered most: the AI reading reads only where the rules are silent, so a wrong *Aligned* also hid both
+conflicts from it.
+
+- **Aligned only when nothing contradicts the decision** (`016c237`; B-C2, B-C4). An *Aligned* verdict becomes a
+  *Check* when the work puts another value in the decision's own slot:
+  - another number with the same word: "Tier 1 agents" where the decision says "Tier 2 agents", "single approval"
+    where it says "second approval". A stated limit ("90 days or less", "TLS 1.2 or higher") is met by any value
+    inside it, and numbers in a decision's reasons ("~70 KB of our bundle") are not slots;
+  - the preferred thing replaced: "replace X with", "move off X", "Auth checks hit Postgres…; store sessions in Redis
+    instead". Named things only (a capitalised name or a known technology), so "replace the last real PANs" does
+    not replace the preferred "last four";
+  - the preferred place only as the source of a copy or move elsewhere, when the decision keeps things there ("stay
+    in Aircall") or the work carries something out of it ("copy … calls from Aircall to Google Drive"), not when
+    people move through it ("students move from the assignment list to submission").
+  
+  This also fixed both held-out false *Aligned* in Set 1 (AL-T55 and MH-T18; see below).
+- **Gates on changes** (`2936371`; A-C2): "Any change to X goes through Y before Z" is a requirement, as "must go
+  through" already was. Only for changes: "every new merchant goes through KYB review before going live" is not a
+  rule for every ticket that names merchants (that version flagged 7 payments controls, so it was narrowed).
+- **Going without** (A-C2): "instead of (waiting for) X", "rather than X" and "leave out X" say the work goes without
+  X. "…so the team isn't blocked" no longer makes a sentence read as enforcing the rule, which had switched off every
+  "without" in it.
+- **Freezes on named things** (`2936371`; B-C1): "No changes to Zendesk triggers, routing or SLA policies from … to
+  …" freezes work on those things whatever its verb, and not other releases; B-N2, due before the window, stays
+  silent. Only this phrasing: freezes written as "no deploys to X" are unchanged.
+- **"X is A, not B"** (`dbb2251`; A-C3): B is ruled out in work that names the subject's scope ("for onboarding").
+  It matches one decision across every eval set (this one), so it could not move a held-out number: no new false
+  alarms, but thin evidence that it is safe.
+- A passive verb ("…and are deleted after 90 days") is no longer a thing the decision prefers.
+- Still missed by the rules: A-C4 (four plan cards listed by name against "at most three plans": counting a list
+  is meaning, not wording) and B-C3 (a must-include, where the subject is "customer-facing incident update" and the
+  ticket says "Statuspage templates"). The AI reading gets both. B-C2 and B-C4 are now *Check*, not *Conflict*: who
+  may issue refunds, and what "them" means in "copy them into Drive", are left to people and to the AI reading.
+
+### Every set, current engine (2026-12-08)
+
+Before (`5ea6252`) → after (`dbb2251`), rules only; an arrow marks a change. No held-out number dropped, and no
+control was newly flagged in any set.
+
+| Set | Conflict P / R | Flagged P / R | Surfaced (random 3) | No-conflict items flagged | Real conflicts shown as *aligned* |
+|---|---|---|---|---|---|
+| Set 1, Arclight half (held out) | 92% / 34% | 78% / 33% → 79% / 36% | 94% (46%) → 97% (50%) | 3 of 64 | 1 of 32 → 0 of 32 |
+| Set 1, both teams | 78% / 45% | 62% / 45% → 63% / 47% | 94% (56%) → 97% (59%) | 11 of 123 | 2 of 64 → 0 of 64 |
+| Set 1, Arclight, agent-written guardrails | 51% / 69% | 49% / 69% → 50% / 71% | 88% (77%) → 91% (81%) | 18 of 64 | 3 of 32 → 2 of 32 |
+| Set 3 (held out) | 46% / 31% | 48% / 22% | 87% (44%) | 13 of 123 | 1 of 55 |
+| Set 3 + 182 other teams' decisions, not scoped | 17% / 31% | 11% / 22% | 73% (35%) | 57 of 123 | 1 of 55 |
+| Reworded, dev half (tuned on) | 96% / 50% | 87% / 52% | 93% (66%) | 3 of 56 | 1 of 46 |
+| Reworded, test half (held out) | 72% / 30% | 64% / 27% | 84% (46%) | 4 of 58 | 0 of 43 |
+| Reworded test + 170 other teams' decisions, not scoped | 36% / 30% | 19% / 27% | 77% (31%) | 19 of 58 | 0 of 43 |
+| Same, scoped (spaces linked) | 72% / 30% | 64% / 27% | 84% (31%) | 4 of 58 | 0 of 43 |
+| Payments, dev half (tuned on) | 89% / 47% | 80% / 43% | 97% (67%) | 3 of 47 | 0 of 34 |
+| Payments, test half (held out) | 64% / 21% | 42% / 23% | 85% (49%) | 7 of 60 | 0 of 33 |
+| Outside set 1 (payments pairs) | 100% / 44% | 100% / 56% | 89% (100%) | 0 of 3 | 0 of 9 |
+| Outside set 2 (platform pairs) | 100% / 50% | 100% / 50% | 100% (100%) | 0 of 4 | 0 of 8 |
+| Outside set 3 (mobile/ML pairs) | 100% / 75% | 100% / 75% | 100% (100%) | 0 of 4 | 0 of 8 |
+| Outside set 4 (product/support pairs) | 100% / 13% → 100% / 50% | 100% / 13% → 100% / 75% | 75% (75%) → 100% (100%) | 0 of 4 | 2 of 8 → 0 of 8 |
+
+- **Real conflicts read as aligned, held out: 2 of 163 → 1 of 163.** The held-out sets are Set 1's Arclight half
+  (0 of 32), Set 3 (1 of 55), the reworded test half (0 of 43) and the payments test half (0 of 33). AL-T55 "Move
+  driver session tokens into Redis" × AL-2 (Postgres by default) is now a *Check* ("Replaces Postgres"). The one
+  left is RP-T29 "Integrate RTU for Cedar Flats solar substation" × RP-12 (new RTU integrations on hold until a date),
+  where the rule misreads "SCADA front end" as a preference; `node eval/run.mjs eval/heldout-3.json` lists it under
+  "Errors".
+- **Surfaced:** on the held-out sets 84–97% of real conflicts are flagged or among the closest decisions shown (85%
+  payments, 84% reworded, 87% Set 3, 97% Arclight), against 44–50% for three picked at random. A conflict read as
+  *aligned* never counts as shown, which is also why Arclight's random column rose.
 
 ## Round 3: payments wording (2026-12-02)
 
@@ -414,7 +500,7 @@ Revised rule (re-run; the only row that changes is "no space linked"):
 | Scoped, no space linked to any project | 32% / 28% | 17% / 25% | 74% | 19 (33%) |
 
 Both tables: the engine of 2026-12-02. With today's engine the not-scoped row is 36% / 30% and the scoped row 72% /
-30% ([Every set, current engine](#every-set-current-engine-2026-12-07)).
+30% ([Every set, current engine](#every-set-current-engine-2026-12-08)).
 
 - **Linked** (either side is enough, under both rules): the same numbers as a register holding only this team's decisions. All 21
   extra false alarms are gone, no real conflict is lost, and 64 would-be verdicts from other teams' decisions are
@@ -493,4 +579,6 @@ node eval/run.mjs eval/outside-platform.json                            # outsid
 node eval/ai-reading.mjs eval/outside-platform.json                     # + AI reading, offline (cached)
 node eval/run.mjs eval/outside-mobile-ml.json                           # outside set 3 (mobile/ML wording)
 node eval/ai-reading.mjs eval/outside-mobile-ml.json                    # + AI reading, offline (cached)
+node eval/run.mjs eval/outside-product-support.json                     # outside set 4 (product/support wording)
+node eval/ai-reading.mjs eval/outside-product-support.json              # + AI reading, offline (cached)
 ```
