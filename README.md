@@ -6,7 +6,7 @@ Payments teams work under decisions with consequences: "never log card data" is 
 change-board (CAB) approval" is a SOX control. They live in architecture decision records (ADRs) and meeting notes,
 and weeks later a ticket does the opposite, more and more often a ticket handed to an AI coding agent. Tenet, a Forge
 app for Jira and Confluence, reads those decisions where they already live and checks every work item against them.
-It flags the conflict on the ticket, holds the release at review until someone logs an exception, writes the
+It flags the conflict on the ticket, holds the release at review until someone acknowledges it, writes the
 change-control evidence, and gives the same rules to Rovo and to coding agents over MCP.
 
 Built for [Codegeist 2026](https://codegeist2026.devpost.com/) (Apps for Specialized Industries; bonus prizes: Best
@@ -18,8 +18,8 @@ app with Atlassian MCP, Best Agents). Installation link and demo video: _added a
    in the Jira project `KPAY`, all checked.
 2. `KPAY-1` (*Log full card payload on gateway timeouts*): a red **Conflict** with *Never log cardholder data*,
    quoting "card payload" and linking to where it was decided.
-3. With the review gate on the workflow, `KPAY-2` cannot move to *Done* until someone logs an exception with a
-   reason. **Evidence** then writes the dated record to Confluence.
+3. With the review gate on the workflow, `KPAY-2` is blocked from *Done*; an exception with a reason lets it
+   through, and **Evidence** writes the dated record to Confluence.
 4. Ask Claude Code to "implement KPAY-14" through Tenet's MCP tools: its brief names the ADR-007 conflict before any
    code exists.
 
