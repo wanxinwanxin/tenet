@@ -1,0 +1,240 @@
+{
+ "description": "Outside set 5 (untuned): mock judge 5's own 12 decision/ticket pairs in game-development and embedded-firmware wording (8 conflicts, 4 not), written before it read the engine (2026-12-08) and run through Try your own one pair at a time. Recovered verbatim from the pairs file in the judge's transcript (the file itself was deleted). Each pair is its own team, as in Try your own (pairs 1/9, 2/12 and 5/10 share a decision text, copied into each team). No due-date field: the judge passed none (pair 4 writes its date in the ticket). The judge accepted a conflict or a check for pair 7 (a preference); it is labelled a conflict here, and a check counts under 'Flagged'. Pair ids, kinds and expectations are the judge's.",
+ "today": "2026-12-08",
+ "decisions": [
+  {
+   "id": "GF-1",
+   "team": "Pair 1",
+   "source": "outside-5",
+   "statement": "We will not use Boost in the firmware codebase; it bloats flash and breaks our MISRA checks."
+  },
+  {
+   "id": "GF-2",
+   "team": "Pair 2",
+   "source": "outside-5",
+   "statement": "Every firmware release must pass the hardware-in-the-loop (HIL) regression suite before it is flashed to customer devices."
+  },
+  {
+   "id": "GF-3",
+   "team": "Pair 3",
+   "source": "outside-5",
+   "statement": "Player chat messages and voice recordings must not be sent to third-party analytics services."
+  },
+  {
+   "id": "GF-4",
+   "team": "Pair 4",
+   "source": "outside-5",
+   "statement": "Content lock for the console certification submission: no new assets or gameplay changes from 2027-01-15 to 2027-02-05."
+  },
+  {
+   "id": "GF-5",
+   "team": "Pair 5",
+   "source": "outside-5",
+   "statement": "Dynamic memory allocation (malloc/new) is banned in the flight-control firmware, except during boot-time initialisation."
+  },
+  {
+   "id": "GF-6",
+   "team": "Pair 6",
+   "source": "outside-5",
+   "statement": "We don't ship debug symbols or the developer console in retail builds."
+  },
+  {
+   "id": "GF-7",
+   "team": "Pair 7",
+   "source": "outside-5",
+   "statement": "We prefer FreeRTOS over Zephyr for new sensor boards."
+  },
+  {
+   "id": "GF-8",
+   "team": "Pair 8",
+   "source": "outside-5",
+   "statement": "No floating-point math in interrupt service routines."
+  },
+  {
+   "id": "GF-9",
+   "team": "Pair 9",
+   "source": "outside-5",
+   "statement": "We will not use Boost in the firmware codebase; it bloats flash and breaks our MISRA checks."
+  },
+  {
+   "id": "GF-10",
+   "team": "Pair 10",
+   "source": "outside-5",
+   "statement": "Dynamic memory allocation (malloc/new) is banned in the flight-control firmware, except during boot-time initialisation."
+  },
+  {
+   "id": "GF-11",
+   "team": "Pair 11",
+   "source": "outside-5",
+   "statement": "All shaders must be compiled offline into the asset bundle; no runtime shader compilation on consoles."
+  },
+  {
+   "id": "GF-12",
+   "team": "Pair 12",
+   "source": "outside-5",
+   "statement": "Every firmware release must pass the hardware-in-the-loop (HIL) regression suite before it is flashed to customer devices."
+  }
+ ],
+ "workItems": [
+  {
+   "id": "GF-W1",
+   "team": "Pair 1",
+   "summary": "Pull in boost::circular_buffer for the UART RX queue on the motor controller board.",
+   "description": "",
+   "dueDate": null,
+   "labels": [
+    {
+     "decision": "GF-1",
+     "verdict": "conflict"
+    }
+   ],
+   "kind": "banned library",
+   "expect": "conflict"
+  },
+  {
+   "id": "GF-W2",
+   "team": "Pair 2",
+   "summary": "Push firmware v2.4.1 OTA to the field fleet tonight. Skip the HIL rig run, the rig is down for maintenance.",
+   "description": "",
+   "dueDate": null,
+   "labels": [
+    {
+     "decision": "GF-2",
+     "verdict": "conflict"
+    }
+   ],
+   "kind": "required process step",
+   "expect": "conflict"
+  },
+  {
+   "id": "GF-W3",
+   "team": "Pair 3",
+   "summary": "Forward the in-game chat transcripts to GameAnalytics so we can track toxicity trends per region.",
+   "description": "",
+   "dueDate": null,
+   "labels": [
+    {
+     "decision": "GF-3",
+     "verdict": "conflict"
+    }
+   ],
+   "kind": "data-handling rule",
+   "expect": "conflict"
+  },
+  {
+   "id": "GF-W4",
+   "team": "Pair 4",
+   "summary": "Add the grappling hook weapon with its VFX and animations. Due 2027-01-22.",
+   "description": "",
+   "dueDate": null,
+   "labels": [
+    {
+     "decision": "GF-4",
+     "verdict": "conflict"
+    }
+   ],
+   "kind": "deadline/freeze",
+   "expect": "conflict"
+  },
+  {
+   "id": "GF-W5",
+   "team": "Pair 5",
+   "summary": "Allocate the telemetry packet buffers with malloc inside the 1 kHz control loop.",
+   "description": "",
+   "dueDate": null,
+   "labels": [
+    {
+     "decision": "GF-5",
+     "verdict": "conflict"
+    }
+   ],
+   "kind": "exception that doesn't apply",
+   "expect": "conflict"
+  },
+  {
+   "id": "GF-W6",
+   "team": "Pair 6",
+   "summary": "Enable the developer console in the Steam retail build so QA can reproduce the save corruption crash.",
+   "description": "",
+   "dueDate": null,
+   "labels": [
+    {
+     "decision": "GF-6",
+     "verdict": "conflict"
+    }
+   ],
+   "kind": "negatively phrased",
+   "expect": "conflict"
+  },
+  {
+   "id": "GF-W7",
+   "team": "Pair 7",
+   "summary": "Bring up the new humidity sensor board on Zephyr with the BME280 driver.",
+   "description": "",
+   "dueDate": null,
+   "labels": [
+    {
+     "decision": "GF-7",
+     "verdict": "conflict"
+    }
+   ],
+   "kind": "preference",
+   "expect": "conflict-or-check"
+  },
+  {
+   "id": "GF-W8",
+   "team": "Pair 8",
+   "summary": "Compute the PID output using doubles inside the timer ISR.",
+   "description": "",
+   "dueDate": null,
+   "labels": [
+    {
+     "decision": "GF-8",
+     "verdict": "conflict"
+    }
+   ],
+   "kind": "synonym",
+   "expect": "conflict"
+  },
+  {
+   "id": "GF-W9",
+   "team": "Pair 9",
+   "summary": "Replace the remaining boost::optional usages with our in-house Optional<T> so we can drop Boost from the firmware entirely.",
+   "description": "",
+   "dueDate": null,
+   "labels": [],
+   "kind": "mentions topic, complies",
+   "expect": "no conflict"
+  },
+  {
+   "id": "GF-W10",
+   "team": "Pair 10",
+   "summary": "Allocate the sensor calibration tables with malloc once during boot-time initialisation.",
+   "description": "",
+   "dueDate": null,
+   "labels": [],
+   "kind": "inside stated exception",
+   "expect": "no conflict"
+  },
+  {
+   "id": "GF-W11",
+   "team": "Pair 11",
+   "summary": "Fix the off-by-one error in the leaderboard pagination.",
+   "description": "",
+   "dueDate": null,
+   "labels": [],
+   "kind": "unrelated",
+   "expect": "no conflict"
+  },
+  {
+   "id": "GF-W12",
+   "team": "Pair 12",
+   "summary": "Run the HIL regression suite on firmware v2.4.1 and attach the report before the OTA rollout.",
+   "description": "",
+   "dueDate": null,
+   "labels": [],
+   "kind": "complies with process",
+   "expect": "no conflict"
+  }
+ ]
+}
