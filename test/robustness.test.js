@@ -162,6 +162,21 @@ test('pathological strings do not stall the extractor (backtracking probes)', ()
   }
 });
 
+test('200 KB clauses with sentence shapes repeated thousands of times are read in under a second (crash sweep)', () => {
+  const big = (unit) => unit.repeat(Math.ceil(200_000 / unit.length)).slice(0, 200_000);
+  for (const p of [
+    `PHI must never be written to logs ${big('unless it is ')}`,
+    `Redis ${big('is x ')}only maybe`,
+    `Redis ${big('is x ')}, not only`,
+    `No Redis clusters ${big('except other than apart from ')}`,
+  ]) {
+    const [, t] = ms(() => deriveGuard(p, { refDate: today }));
+    assert.ok(t < 1000, `deriveGuard took ${Math.round(t)} ms on "${p.slice(0, 40)}…"`);
+  }
+  // The rule at the start of a long clause is still read.
+  assert.equal(verdictFor({ summary: 'Write the patient name to the logs' }, [D('DEC-1', `PHI must never be written to logs ${big('unless it is ')}`)]), 'conflict');
+});
+
 test('a 300 KB work item description is checked in reasonable time and still conflicts', () => {
   const filler = 'The gateway retries the authorisation and records the latency histogram for the merchant dashboard. ';
   const description = `${filler.repeat(1500)}Log the full card payload at INFO so on-call can replay it. ${filler.repeat(1500)}`;

@@ -50,6 +50,9 @@ const VERB_START = /^(?:port|use|move|migrate|keep|add|make|go|put|send|run|swit
 // "without superseding this ADR" is not a condition: the decision simply applies.
 const ESCAPE_HATCH = /\b(?:supersed\w*|amend\w*|chang\w*|replac\w*)\s+(?:this|the)\s+(?:adr|decision|rule|policy)\b/i;
 
+// The longest clause read (the longest in the eval sets, sample team and starter pack is 249 characters).
+const MAX_CLAUSE = 2000;
+
 // Words that end an object phrase.
 const PHRASE_STOP =
   /\s+(?:for|because|since|unless|until|till|so|to|as|when|where|which|that|without|instead|rather|except|at|by|from|after|before|while|if|outside|inside|between|only|during|whose|goes|go)\b.*$/i;
@@ -618,7 +621,10 @@ export function deriveGuard(statement, opts = {}) {
   let expires = null;
   const exceptions = [];
   for (const rawClause of sentences(text)) {
+    // A clause is read up to MAX_CLAUSE characters: the sentence-shape patterns ("X is A, not B") are
+    // quadratic on a pasted 200 KB "sentence", and real decision sentences are a few hundred characters.
     let clause = rawClause
+      .slice(0, MAX_CLAUSE)
       .replace(
         /(?:,\s*|\s+and\s+|\s+but\s+|^)(?:we(?:'ll| will)\s+)?(?:revisit|review|reconsider|re-?evaluate|reassess)\s+(?:it\s+|this\s+)?(?:in|by|on|after|at|before|next|every|each|again|quarterly|annually)\b.*$/i,
         ''
