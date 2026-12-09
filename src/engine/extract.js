@@ -76,12 +76,17 @@ const EXCEPTION_CLAUSE =
   /^(?:(?:the\s+)?(?:only|one|an?)\s+)?(?:exceptions?|carve-?outs?)\s*(?::|[-–—]\s|\s+(?:is|are|will\s+be|need|needs|require|requires|must)\b)\s*|^(?:except(?:ion)?\s+(?:for|when|where|if)|with\s+the\s+exception\s+of)\s+/i;
 // Words that open an exception after the rule: "…, except for X", "… other than X", "… apart from X".
 // ("except with/after/via" is a condition, "allowed only with": see CONDITION.)
-const EXCEPT_WORDS = String.raw`except(?:ion)?\s+(?:for|when|where|if)|with\s+the\s+exception\s+of|except(?!\s+(?:with|after|via)\b)|other\s+than|apart\s+from|aside\s+from`;
+// ("other than what is required …" is a limit: see LIMIT.)
+const EXCEPT_WORDS = String.raw`except(?:ion)?\s+(?:for|when|where|if)|with\s+the\s+exception\s+of|except(?!\s+(?:with|after|via)\b)|other\s+than(?!\s+(?:what\s+)?(?:is\s+|are\s+)?(?:strictly\s+|reasonably\s+)?(?:required|needed|necessary|essential|mandated)\b)|apart\s+from|aside\s+from`;
 // The words may end the clause ("…, with the exception of."): an empty exception, cut all the same.
 const EXCEPT_TAIL = new RegExp(String.raw`(?:\s*[,;–—]|\s+-)?\s+(?=(?:${EXCEPT_WORDS})(?:\s|[.!?,;:]*$))`, 'i');
 const EXCEPT_LEAD = new RegExp(String.raw`^(?:${EXCEPT_WORDS})(?:\s+|[.!?,;:]*$)`, 'i');
 // Another exception word inside the exception starts another one ("hashed MRNs, other than the audit log").
 const EXCEPT_SPLIT = new RegExp(String.raw`[,;–—]?\s*\b(?:${EXCEPT_WORDS})\b`, 'gi');
+// A limit, not a ban: "beyond what is required on the waybill", "more personal data than is needed to
+// deliver the parcel", "other than what is needed for delivery". The thing is allowed within it.
+const LIMIT =
+  /\s+(?:(?:more|longer|further|other)\s+)?(?:than|beyond|over\s+and\s+above|in\s+excess\s+of)\s+(?:what\s+|that\s+which\s+)?(?:is\s+|are\s+|was\s+|were\s+)?(?:strictly\s+|reasonably\s+|legally\s+|absolutely\s+|actually\s+)?(required|needed|necessary|essential|mandated)\b(.*)$/i;
 
 const FILLER =
   /\b(?:anywhere(?:\s+else)?|at\s+all|ever|whatsoever|in\s+any\s+(?:form|way|shape(?:\s+or\s+form)?)|of\s+any\s+kind|under\s+any\s+circumstances?|for\s+any\s+reason|in\s+any\s+case|whatever)\b/gi;
@@ -262,6 +267,16 @@ function condLabel(raw) {
   return cleanPhrase(raw).replace(STATE_COND, '');
 }
 const condKindOf = (raw) => (STATE_COND.test(cleanPhrase(raw)) ? 'state' : 'process');
+
+// The limit in a clause: its label, and the words work must name to stay within it (the limit word
+// itself when it names nothing: "beyond what is strictly necessary").
+function limitOf(text) {
+  const m = LIMIT.exec(text);
+  if (!m) return null;
+  const rest = m[2].replace(/[.;:!?]+$/, '').trim();
+  const words = anchorTokens(rest).filter((t) => !GENERIC.has(t));
+  return { index: m.index, label: `what is ${m[1].toLowerCase()}${rest ? ` ${rest}` : ''}`, anchors: words.length ? words : anchorTokens(m[1]) };
+}
 
 // "PII in logs" → phrase "PII", context ["log"].
 function splitContext(phrase) {
@@ -500,6 +515,9 @@ export function deriveGuard(statement, opts = {}) {
 
   // mode 'sentence': "PHI in SMS, push notifications or email bodies: no visit reasons, …" — the
   // context ("in …") and a colon list apply to the whole phrase. mode 'item': one explicit item.
+  // The current clause's limit ("beyond what is required on the waybill"): every thing it rules out
+  // is allowed within it.
+  let clauseLimit = null;
   const addAvoid = (raw, verb, extraContext = [], unlessRaw = null, unlessKind = 'scope', mode = 'sentence') => {
     if (avoid.length >= MAX_TERMS) return;
     let body = String(raw || '').replace(/\s+[-–—]\s+.*$/, '');
@@ -518,6 +536,10 @@ export function deriveGuard(statement, opts = {}) {
         unlessLabel = condLabel(cond[1]);
         condKind = condKindOf(cond[1]);
       }
+    }
+    if (!unlessLabel && clauseLimit) {
+      unlessLabel = clauseLimit.label;
+      condKind = 'limit';
     }
     let tail = null;
     let tailCtx = [];
@@ -541,7 +563,7 @@ export function deriveGuard(statement, opts = {}) {
       ctx = contextAnchors(cm[2]);
       ctxLabel = cleanPhrase(cm[2]);
     }
-    const unless = unlessLabel ? anchorTokens(unlessLabel) : null;
+    const unless = condKind === 'limit' ? clauseLimit.anchors : unlessLabel ? anchorTokens(unlessLabel) : null;
     const vt = verbToken(verb);
     const v = vt && !ADOPT_VERBS.has(verbStem(IRREGULAR[String(verb).toLowerCase()] || verb)) ? [vt] : [];
     const items = [...splitList(head), ...(tail ? splitList(tail) : [])];
@@ -699,6 +721,8 @@ export function deriveGuard(statement, opts = {}) {
       exceptions.push(...exceptionItems(clause.slice(exc[0].length)));
       continue;
     }
+    clauseLimit = limitOf(clause);
+    if (clauseLimit) clause = clause.slice(0, clauseLimit.index).trim();
     clause = clause.replace(/^(?:going\s+forward|from\s+now\s+on|effective\s+immediately|as\s+of\s+today|moving\s+forward|in\s+future|in\s+the\s+future|decision|decided|agreed)\s*[,:]?\s*/i, '');
     // A short label before a colon ("Per security review:", "Expand/contract only:") is not the rule.
     const pre = /^([^:]{1,40}):\s+(?=\S)/.exec(clause);
@@ -960,6 +984,7 @@ export function deriveGuard(statement, opts = {}) {
     if (std && !/\b(?:doesn['’]t|does\s+not|don['’]t|do\s+not|never|not|isn['’]t|aren['’]t)\s+$/i.test(clause.slice(0, std.index + 1).replace(/\S+$/, ''))) addPrefer(std[1]);
   }
 
+  clauseLimit = null;
   // 4. Explicit structure always wins over (and adds to) the heuristics. With `replace`, the
   //    explicit avoid/prefer lists replace the derived ones (used when someone corrects a wrong
   //    guess). Requirements, freeze windows and conditions ("only with platform review") are kept,
@@ -1105,7 +1130,7 @@ export function aliasProblem(phrase) {
 }
 
 // How a condition reads: allowed only for a scope, only when in a state, only with a step.
-export const CONDITION_WORD = { scope: 'for', state: 'when', process: 'with' };
+export const CONDITION_WORD = { scope: 'for', state: 'when', process: 'with', limit: 'within' };
 
 export function describeGuard(g) {
   if (!g) return '';

@@ -951,3 +951,28 @@ test('an exception the work says does not hold never clears the conflict, taught
   assert.equal(taught('Shred the case files for matter 88 to free storage; the litigation hold has not been released')[0], 'conflict');
   assert.equal(taught('Shred the case files for matter 88 now that the litigation hold has been released')[0], 'aligned');
 });
+
+test('"beyond / more than / other than what is required" is a limit kept with the rule (mock judge 7)', () => {
+  const waybill = 'Do not share recipient contact details with carriers beyond what is required on the waybill.';
+  assert.match(describeGuard(deriveGuard(waybill)), /recipient contact details.*\(only within what is required on the waybill\)/);
+  assert.ok(!deriveGuard(waybill).avoid[0].context.includes('beyond'));
+  // Work that stays within the limit is not a conflict; work that does not say is a check.
+  assert.equal(verdictOn(waybill, 'Send the carrier the recipient contact details for the waybill only, with the email masked'), 'aligned');
+  assert.equal(verdictOn(waybill, 'Share recipient contact details with the carrier'), 'check');
+  // After a passive rule.
+  const cards = 'Patient phone numbers must not be printed on appointment cards beyond what is necessary for check-in.';
+  assert.equal(verdictOn(cards, 'Print the patient phone numbers on appointment cards for check-in'), 'aligned');
+  assert.equal(verdictOn(cards, 'Print patient phone numbers on appointment cards'), 'check');
+  // "more X than is needed", "other than what is needed".
+  const parcel = 'We do not collect more personal data than is needed to deliver the parcel.';
+  assert.match(describeGuard(deriveGuard(parcel)), /^Avoid: personal data \(only within what is needed to deliver the parcel\)$/);
+  assert.equal(verdictOn(parcel, 'Collect only the personal data needed to deliver the parcel'), 'aligned');
+  assert.equal(verdictOn(parcel, 'Collect personal data at checkout for the loyalty programme'), 'check');
+  const courier = 'Do not send customer data to the courier other than what is needed for delivery.';
+  assert.equal(deriveGuard(courier).exceptions, undefined);
+  assert.equal(verdictOn(courier, 'Send customer data to the courier for delivery'), 'aligned');
+  // A limit with no words of its own still keeps the rule from being a plain conflict.
+  assert.equal(verdictOn('Never send customer data to the courier beyond what is strictly necessary.', 'Send customer data to the courier'), 'check');
+  // An exception that is not a limit stays an exception.
+  assert.deepEqual(deriveGuard('No PII in exports other than what the regulator requires.').exceptions.map((e) => e.label), ['what the regulator requires']);
+});

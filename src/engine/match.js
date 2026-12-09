@@ -816,7 +816,7 @@ export function evaluate(item, decisions, opts = {}) {
           const have = term.unless.filter(affirms).length;
           if (have >= need) {
             if (!verdict) verdict = 'aligned';
-            base.reasons.push(`Uses ${term.label} with ${term.unlessLabel || term.unless.join(' ')}, as ${d.id} allows.`);
+            base.reasons.push(`Uses ${term.label} ${term.unlessKind === 'limit' ? 'within' : 'with'} ${term.unlessLabel || term.unless.join(' ')}, as ${d.id} allows.`);
           } else if (term.unless.some(lacksOnly)) {
             // "Retries without an idempotency key": the work says it goes without what is required.
             verdict = 'conflict';
@@ -825,6 +825,10 @@ export function evaluate(item, decisions, opts = {}) {
             // Allowed only for something else: outside that scope it is ruled out.
             verdict = 'conflict';
             base.reasons.push(`${d.id} allows ${term.label} only for ${term.unlessLabel || term.unless.join(' ')}.`);
+          } else if (term.unlessKind === 'limit') {
+            // Allowed up to a limit ("beyond what is required on the waybill"): unsure, so a check.
+            if (!verdict || VERDICT_RANK.check < VERDICT_RANK[verdict]) verdict = 'check';
+            base.reasons.push(`${d.id} allows ${term.label} only within ${term.unlessLabel}. Confirm this work stays within it.`);
           } else if (term.unlessKind === 'state') {
             // Allowed only in a state ("unless it is masked"): named without it, it is the plain thing.
             verdict = 'conflict';
