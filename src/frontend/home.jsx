@@ -748,6 +748,7 @@ function TryOwn() {
               <Text>The due date is not a YYYY-MM-DD date, so it was not used: the work was checked as if it had no due date.</Text>
             </SectionMessage>
           ) : null}
+          {!res.interpreted.length ? <Text color="color.text.subtle">No decisions pasted.</Text> : null}
           {res.interpreted.map((d) => (
             <Row key={d.id}>
               <Lozenge appearance="information">{d.kind}</Lozenge>
@@ -757,7 +758,7 @@ function TryOwn() {
               ))}
             </Row>
           ))}
-          {res.interpreted.some((d) => d.noRule) || !res.verdicts.some((v) => v.verdict === 'conflict' || v.verdict === 'check') ? (
+          {res.interpreted.length && (res.interpreted.some((d) => d.noRule) || !res.verdicts.some((v) => v.verdict === 'conflict' || v.verdict === 'check')) ? (
             <Inline space="space.100" alignBlock="center">
               <Button
                 spacing="compact"
@@ -794,7 +795,7 @@ function TryOwn() {
               </Card>
             ))
           ) : (
-            <Text color="color.text.subtle">{res.nearest?.length ? 'Not flagged.' : 'Not flagged, and no decision shares a word with this text (common words such as “add” or “new” aside).'}</Text>
+            <Text color="color.text.subtle">{res.notFlaggedNote}</Text>
           )}
           <NearMisses
             items={res.nearest}

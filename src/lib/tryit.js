@@ -46,6 +46,15 @@ export function tryOwn({ decisions = '', work = '', dueDate = null, index = [], 
     checkedCount: pasted.length,
     dueDateIgnored: Boolean(String(dueDate || '').trim()) && !dueDay(String(dueDate).trim()),
     nearest: near,
+    // What the Verdicts section says when nothing is flagged (null when something is): with no
+    // decisions at all, that there was nothing to check, not that no decision shares a word.
+    notFlaggedNote: result.verdicts.length
+      ? null
+      : !all.length
+        ? 'No decisions to check: paste your team\'s decisions above, one per line, or turn on “Also check against this site\'s decisions”.'
+        : near.length
+          ? 'Not flagged.'
+          : 'Not flagged, and no decision shares a word with this text (common words such as “add” or “new” aside).',
     interpreted: pasted.map((d) => ({ id: d.id, statement: d.statement, kind: d.guard.kind, aliases: d.aliases, noRule: !describeGuard(d.guard), guardrail: describeGuard(d.guard) || (d.guard.language === 'other' ? 'No rule recognised (Tenet reads English decisions).' : 'No rule recognised (add “Avoid:” / “Prefer:” lines to an ADR, or phrase it as “We will not …”).') })),
     counts: result.counts,
     verdicts: result.verdicts.map((v) => ({

@@ -525,6 +525,16 @@ test('every name of a class is a member of it: an abbreviation matches its long 
   assert.equal(verdictOn('Never send PHI to third-party chatbots.', 'Send release notes to the vendor chatbot'), 'none');
 });
 
+test('Try your own with no decisions says so, not "no decision shares a word" (mock judge 6)', async () => {
+  const { tryOwn } = await import('../src/lib/tryit.js');
+  const none = tryOwn({ decisions: '', work: 'Copy the nightly export to a USB stick' });
+  assert.equal(none.pastedCount, 0);
+  assert.match(none.notFlaggedNote, /^No decisions to check: paste/);
+  // With decisions, the usual notes.
+  assert.equal(tryOwn({ decisions: 'We will not use Redis.', work: 'Add a cache with Redis' }).notFlaggedNote, null);
+  assert.equal(tryOwn({ decisions: 'We will not use Redis.', work: 'Rename the billing tab' }).notFlaggedNote, 'Not flagged.');
+});
+
 test('word forms: modifier roots, closed compounds and hosts', () => {
   // Outside set 2, C7.
   const cron = 'Batch jobs are orchestrated in Airflow. Avoid cron-scheduled scripts on individual hosts.';
