@@ -916,3 +916,12 @@ test('with nothing flagged, a register no bigger than the list shows every decis
   const four = ['No floating-point math in interrupt service routines.', 'We will not use Boost.', 'Shaders are compiled offline.', 'Use FreeRTOS for sensor boards.'].join('\n');
   assert.equal(tryOwn({ decisions: four, work: 'Fix the off-by-one error in the leaderboard pagination.' }).nearest.length, 0);
 });
+
+test('a rule against deleting or disabling something: doing it is the conflict, not a move away (mock judge 7)', () => {
+  assert.equal(verdictOn('Do not delete audit logs.', 'Delete the audit logs older than 90 days'), 'conflict');
+  assert.equal(verdictOn('Never disable MFA for admin accounts.', 'Disable MFA for the admin accounts during the migration'), 'conflict');
+  assert.equal(verdictOn('We must not remove the fraud check from the payout flow.', 'Remove the fraud check from the payout flow'), 'conflict');
+  assert.equal(verdictOn('We must not remove the fraud check from the payout flow.', 'Payout flow: fraud check removed to cut latency'), 'conflict');
+  // A rule against using something still reads removing it as moving away.
+  assert.equal(verdictOn('We will not use Redis.', 'Remove Redis from the session service'), 'aligned');
+});

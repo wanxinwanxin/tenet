@@ -128,14 +128,16 @@ function isRemoval(sent, idx, prefer = [], term = null) {
   }
   // "Move the PIN out of application.properties into Vault", "get card numbers out of the logs".
   if (/\b(?:mov\w*|tak\w*|pull\w*|get\w*|keep\w*|rip\w*)\b[^.]*\bout\s+of\b/i.test(sent.sentence)) return true;
+  // "Do not delete audit logs": deleting them is the act ruled out, not a move away from them.
+  const ownAct = (raw) => term?.verbs?.length > 0 && term.verbs.includes(verbKey(raw));
   for (let i = Math.max(0, idx - 6); i < idx; i++) {
     const raw = sent.sentence.slice(sent.toks[i].start, sent.toks[i].end).toLowerCase();
     if (NEGATIONS.has(raw)) return 'negation';
-    if (REMOVAL_CUES.has(raw)) return true;
+    if (REMOVAL_CUES.has(raw) && !ownAct(raw)) return true;
   }
   for (let i = idx + 1; i < Math.min(sent.toks.length, idx + 4); i++) {
     const raw = sent.sentence.slice(sent.toks[i].start, sent.toks[i].end).toLowerCase();
-    if (AFTER_CUES.has(raw)) return true;
+    if (AFTER_CUES.has(raw) && !ownAct(raw)) return true;
   }
   // "… to our events API instead of the Mixpanel approach", "rather than Redis": not X, whatever replaces it.
   const back = sent.toks.slice(Math.max(0, idx - 4), idx).map((t) => t.token);
