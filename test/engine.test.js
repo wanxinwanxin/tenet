@@ -580,6 +580,17 @@ test('a thing the work leaves untouched is mentioned, not used (mock judge 6)', 
   assert.equal(verdictOn('We will not use Redis.', 'Add Redis as is required by the vendor SDK'), 'conflict');
 });
 
+test('a taught word with punctuation or an article stays a taught word (crash sweep)', () => {
+  const stmt = 'No new Jenkins pipelines; new builds go in GitHub Actions.';
+  for (const a of ['Jenkinsfile stage', 'the Jenkinsfile stage', 'Jenkinsfile stage!!!']) {
+    const d = { id: 'D-1', statement: stmt, status: 'active', guard: deriveGuard(stmt, { explicit: { avoid: [a], taught: [a] } }) };
+    const verdict = (summary) => evaluate({ summary, description: '' }, [d], { today: '2026-12-02', relatedLimit: 3 }).verdicts[0]?.verdict || 'none';
+    // Work that names the taught word but follows the decision is not a conflict; using it still is.
+    assert.equal(verdict('Move the Jenkinsfile stage to GitHub Actions'), 'related', a);
+    assert.equal(verdict('Add a Jenkinsfile stage for the release build'), 'conflict', a);
+  }
+});
+
 test('word forms: modifier roots, closed compounds and hosts', () => {
   // Outside set 2, C7.
   const cron = 'Batch jobs are orchestrated in Airflow. Avoid cron-scheduled scripts on individual hosts.';

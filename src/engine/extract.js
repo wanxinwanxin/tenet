@@ -995,6 +995,8 @@ export function deriveGuard(statement, opts = {}) {
     const before = avoid.length;
     addAvoid(a, null, [], null, 'scope', 'item');
     for (const t of avoid.slice(before)) {
+      // Marked here, from the word as taught: its label may be cleaned ("the X!!!" → "X").
+      if (taught.has(norm(a))) t.taught = true;
       if (!t.context.length && parsedCtx.length) t.context = parsedCtx;
       if (!t.verbs.length && parsedVerbs.length && !taught.has(norm(a))) {
         t.verbs = parsedVerbs;
