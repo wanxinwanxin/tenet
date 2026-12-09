@@ -623,7 +623,8 @@ function followsDecision(g, d, sents, affirms) {
   if (g.requires?.must?.some(affirms)) return true;
   if (g.prefer?.length || g.requires) return false;
   // The rule's own place ("on shared drives") is where it applies; naming it is not following it.
-  const ruled = new Set((g.avoid || []).flatMap((t) => [...t.anchors, ...(t.context || [])]));
+  // Nor is naming its exception ("except where the hold is released"): that is for the exception check.
+  const ruled = new Set([...(g.avoid || []).flatMap((t) => [...t.anchors, ...(t.context || [])]), ...(g.exceptions || []).flatMap((e) => e.anchors)]);
   const own = contentTokens(d.statement || '').filter((t) => !ruled.has(t) && !WEAK.has(t));
   const moving = sents.some((x) => MOVE_OR_COMPARE.test(x.sentence) || /\b(?:to|via|using|through)\b/i.test(x.sentence));
   return moving && uniq(own.filter(affirms)).length >= 2;
@@ -935,13 +936,19 @@ export function evaluate(item, decisions, opts = {}) {
     }
 
     // A stated exception: work that names everything in it (none of it said to be missing) is
-    // covered, not a conflict. Work that names part of it is a check ("confirm it is covered").
+    // covered, not a conflict. Work that says it does not hold ("the hold is not released") stays a
+    // conflict. Work that names part of it, or says it both ways, is a check ("confirm it is covered").
     if (verdict === 'conflict' && g.exceptions?.length) {
-      const covered = g.exceptions.find((e) => e.anchors.every(affirms));
-      const ex = covered || g.exceptions.find((e) => e.anchors.filter((t) => allTokens.has(t)).length >= Math.min(2, e.anchors.length));
+      const lacks = (t) => said.lacks.has(t) || said.lacks.has(verbKey(t));
+      const named = (e) => e.anchors.filter((t) => allTokens.has(t)).length >= Math.min(2, e.anchors.length);
+      const covered = g.exceptions.find((e) => e.anchors.every((t) => affirms(t) && !lacks(t)));
+      const denied = !covered && g.exceptions.find((e) => named(e) && e.anchors.some(lacksOnly));
+      const ex = covered || g.exceptions.find(named);
       if (covered) {
         verdict = 'aligned';
         base.reasons = [`Inside ${d.id}'s exception (“${covered.label}”): ${d.id} allows it.`];
+      } else if (denied) {
+        base.reasons.push(`${d.id}'s exception (“${denied.label}”) does not apply: this work says it does not hold.`);
       } else if (ex) {
         verdict = 'check';
         base.reasons.push(`${d.id} states an exception (“${ex.label}”). Confirm this work is covered by it.`);

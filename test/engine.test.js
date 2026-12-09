@@ -925,3 +925,29 @@ test('a rule against deleting or disabling something: doing it is the conflict, 
   // A rule against using something still reads removing it as moving away.
   assert.equal(verdictOn('We will not use Redis.', 'Remove Redis from the session service'), 'aligned');
 });
+
+test('an exception the work says does not hold never clears the conflict, taught words included (mock judge 7)', () => {
+  const contracts = 'Never purge customer contracts except where the legal hold is released.';
+  assert.equal(verdictOn(contracts, 'Purge customer contracts for account 4411 after the legal hold was released'), 'aligned');
+  // Said not to hold: still a conflict, and it says why.
+  assert.equal(verdictOn(contracts, 'Purge customer contracts for account 4411; the legal hold is not released yet'), 'conflict');
+  const v = evaluate({ summary: 'Purge customer contracts for account 4411; the legal hold has not been released', description: '' }, [{ id: 'D-1', statement: contracts, status: 'active', guard: deriveGuard(contracts) }], { today: '2026-12-02', relatedLimit: 0 }).verdicts[0];
+  assert.match(v.reasons.join(' '), /exception .* does not apply/);
+  // Named in part, or both ways: unsure, so a check, never silence.
+  assert.equal(verdictOn(contracts, 'Purge customer contracts for account 4411, still under an active legal hold'), 'check');
+  assert.equal(verdictOn(contracts, 'Purge customer contracts once the legal hold is released; for account 4411 it is not released yet'), 'check');
+  // A taught word: naming the exception is not following the decision.
+  const stmt = 'Case files must not be destroyed except where the litigation hold has been released.';
+  const taught = (summary) => {
+    const d = { id: 'D-1', statement: stmt, status: 'active', guard: deriveGuard(stmt, { explicit: { avoid: ['shred'], taught: ['shred'] } }) };
+    const r = evaluate({ summary, description: '' }, [d], { today: '2026-12-02', relatedLimit: 3 }).verdicts[0];
+    return r ? [r.verdict, r.reasons.join(' ')] : ['none', ''];
+  };
+  for (const s of ['Shred the case files for matter 88 to free storage; the litigation hold has not been released', 'Shred the case files for matter 88 to free storage, still under an active litigation hold']) {
+    const [verdict, reasons] = taught(s);
+    assert.ok(['conflict', 'check'].includes(verdict), `${s}: ${verdict}`);
+    assert.doesNotMatch(reasons, /also follows/);
+  }
+  assert.equal(taught('Shred the case files for matter 88 to free storage; the litigation hold has not been released')[0], 'conflict');
+  assert.equal(taught('Shred the case files for matter 88 now that the litigation hold has been released')[0], 'aligned');
+});
