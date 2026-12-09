@@ -602,7 +602,8 @@ function followsDecision(g, d, sents, affirms) {
   if ((g.prefer || []).some((p) => p.anchors.length && p.anchors.every(affirms))) return true;
   if (g.requires?.must?.some(affirms)) return true;
   if (g.prefer?.length || g.requires) return false;
-  const ruled = new Set((g.avoid || []).flatMap((t) => t.anchors));
+  // The rule's own place ("on shared drives") is where it applies; naming it is not following it.
+  const ruled = new Set((g.avoid || []).flatMap((t) => [...t.anchors, ...(t.context || [])]));
   const own = contentTokens(d.statement || '').filter((t) => !ruled.has(t) && !WEAK.has(t));
   const moving = sents.some((x) => MOVE_OR_COMPARE.test(x.sentence) || /\b(?:to|via|using|through)\b/i.test(x.sentence));
   return moving && uniq(own.filter(affirms)).length >= 2;

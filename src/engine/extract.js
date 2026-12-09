@@ -929,13 +929,16 @@ export function deriveGuard(statement, opts = {}) {
   const parsedCtx = uniq(avoid.filter((t) => !t.any).flatMap((t) => t.context || []));
   const parsedVerbs = uniq(avoid.filter((t) => !t.any).flatMap((t) => t.verbs || []));
   const parsedUnless = avoid.find((t) => t.unless);
+  // Words a team taught ("This should conflict") came from a ticket that conflicts in its own words:
+  // they keep the decision's place but not its verb ("store" taught "ID photos"; "upload ID photos").
+  const taught = new Set((ex.taught || []).map(norm));
   for (const a of ex.avoid || []) {
     if (haveAvoid.has(norm(a))) continue;
     const before = avoid.length;
     addAvoid(a, null, [], null, 'scope', 'item');
     for (const t of avoid.slice(before)) {
       if (!t.context.length && parsedCtx.length) t.context = parsedCtx;
-      if (!t.verbs.length && parsedVerbs.length) {
+      if (!t.verbs.length && parsedVerbs.length && !taught.has(norm(a))) {
         t.verbs = parsedVerbs;
         t.verbWords = avoid.find((x) => x.verbWords)?.verbWords;
       }
@@ -946,9 +949,8 @@ export function deriveGuard(statement, opts = {}) {
       }
     }
   }
-  // Words a team taught ("This should conflict") are marked, so a taught word never flags work that
-  // also follows the decision (see match.js).
-  const taught = new Set((ex.taught || []).map(norm));
+  // Taught words are marked, so a taught word never flags work that also follows the decision
+  // (see match.js).
   if (taught.size) for (const t of avoid) if (taught.has(norm(t.label))) t.taught = true;
   for (const p of ex.prefer || []) if (!havePrefer.has(norm(p))) addPrefer(p);
   if (ex.requires && ex.requires.when && ex.requires.must) {

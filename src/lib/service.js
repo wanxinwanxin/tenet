@@ -598,7 +598,7 @@ async function refreshBriefIfPresent(key, ev) {
 
 /**
  * "This should conflict": teach a decision the team's own wording. The phrase becomes part of the
- * decision's guardrail (it inherits the decision's context, e.g. "in logs"), and the change is
+ * decision's guardrail (it inherits the decision's context, e.g. "in logs", but not its verb), and the change is
  * audit-logged on the decision, in the activity feed and on the work item.
  */
 export async function addAlias(decisionId, phrase, { accountId = null, via = 'Tenet', issueKey = null } = {}) {

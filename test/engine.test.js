@@ -500,6 +500,22 @@ test('a condition after a passive rule is the condition, not the place (mock jud
   assert.ok(!deriveGuard(cust).avoid[0].context.includes('approved'));
 });
 
+test('"This should conflict": a taught word matches with any verb, in the decision\'s place (mock judge 6)', () => {
+  const stmt = 'We never store passport scans on shared drives.';
+  const taught = (summary) => {
+    const d = { id: 'D-1', statement: stmt, status: 'active', guard: deriveGuard(stmt, { refDate: '2026-12-02', explicit: { avoid: ['ID photos'], taught: ['ID photos'] } }) };
+    const v = evaluate({ summary, description: '' }, [d], { today: '2026-12-02', relatedLimit: 0 }).verdicts.find((x) => x.verdict !== 'related');
+    return v?.verdict || 'none';
+  };
+  // The decision's verb is "store"; the team's ticket says "upload".
+  assert.equal(taught('Upload the ID photos to the shared drive for the review team'), 'conflict');
+  // The place still counts: ID photos elsewhere are not this decision's business.
+  assert.equal(taught('Show the ID photos on the verification screen'), 'none');
+  // A word from a Guardrail section (not taught) still takes the decision's verb.
+  const g = deriveGuard(stmt, { explicit: { avoid: ['ID photos'] } });
+  assert.deepEqual(g.avoid.find((t) => t.label === 'ID photos').verbs, g.avoid[0].verbs);
+});
+
 test('word forms: modifier roots, closed compounds and hosts', () => {
   // Outside set 2, C7.
   const cron = 'Batch jobs are orchestrated in Airflow. Avoid cron-scheduled scripts on individual hosts.';
