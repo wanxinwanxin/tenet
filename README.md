@@ -1,16 +1,20 @@
 # Tenet
 
-**Tenet checks every Jira ticket, and the plans coding agents send it, against your team's decisions, before code exists.**
+**Change control for regulated payments engineering.** Tenet checks every Jira ticket, and every plan a coding agent
+sends, against a payments team's own PCI DSS, SOX change-control and architecture decisions, before code exists.
 
-Payments teams work under decisions with consequences: "never log card data" is PCI DSS; "settlement changes need
-change-board (CAB) approval" is a SOX control. They live in architecture decision records (ADRs) and meeting notes,
-and weeks later a ticket does the opposite, more and more often a ticket handed to an AI coding agent. Tenet, a Forge
-app for Jira and Confluence, reads those decisions where they already live and checks every work item against them.
-It flags the conflict on the ticket, holds the release at review until someone acknowledges it, writes the
-change-control evidence, and gives the same rules to Rovo and to coding agents over MCP.
+Card processors, issuers and payment platforms work under decisions with consequences: "never log card data" is PCI
+DSS (the card industry's data security standard); "settlement changes need change-board (CAB) approval" is a SOX
+control (the Sarbanes-Oxley Act's controls over systems that feed financial reporting). They live in architecture
+decision records (ADRs) and meeting notes, and weeks later a ticket does the opposite, more and more often a ticket
+handed to an AI coding agent. Tenet, a Forge app for Jira and Confluence, reads those decisions where they already
+live and checks every work item against them. It flags the conflict on the ticket, holds the release at review until
+someone acknowledges it, writes the change-control evidence, and gives the same rules to Rovo and to coding agents
+over MCP.
 
-Built for [Codegeist 2026](https://codegeist2026.devpost.com/) (Apps for Specialized Industries; bonus prizes: Best
-app with Atlassian MCP, Best Agents). Installation link and demo video: _added at submission_.
+Built for [Codegeist 2026](https://codegeist2026.devpost.com/), category Apps for Specialized Industries (financial
+services); bonus prizes: Best app with Atlassian MCP, Best Agents. Installation link and demo video: _added at
+submission_.
 
 ## The one-minute path
 
