@@ -5,7 +5,7 @@ import * as store from './store.js';
 import * as jira from './jira.js';
 import * as confluence from './confluence.js';
 import * as sync from './sync.js';
-import { evaluate, search as searchDecisions, isActive, nearest, suggestAlias } from '../engine/match.js';
+import { evaluate, search as searchDecisions, isActive, nearest, suggestAlias, taughtButQuiet } from '../engine/match.js';
 import { aliasProblem, describeGuard, deriveGuard } from '../engine/extract.js';
 import { toRecord, scopeFrom, mergeExplicit } from '../engine/records.js';
 import { scopeContext, scopeLabel } from '../engine/scope.js';
@@ -638,6 +638,13 @@ export async function addAlias(decisionId, phrase, { accountId = null, via = 'Te
     }
   }
   return decisionView(d);
+}
+
+/** After "This should conflict": why the decision still does not flag the work item, or null. */
+export async function aliasNote(item, decisionId, phrase) {
+  const { decisions, scoping } = await register();
+  const d = decisions.find((x) => x.id === decisionId);
+  return d ? taughtButQuiet(item, d, String(phrase || '').trim(), { today: today(), scoping }) : null;
 }
 
 /** Record that an agent checked this work item (shown in the panel as an "agent receipt"). */

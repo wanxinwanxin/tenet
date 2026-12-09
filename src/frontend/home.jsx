@@ -671,11 +671,11 @@ function TryOwn() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [aliases, setAliases] = useState({});
-  const run = async (d = decisions, w = work, due = dueDate, al = aliases) => {
+  const run = async (d = decisions, w = work, due = dueDate, al = aliases, taughtNow = null) => {
     setBusy(true);
     setError(null);
     try {
-      setRes(await call('tryit', { decisions: d, work: w, dueDate: due || null, useIndex, aliases: al }));
+      setRes(await call('tryit', { decisions: d, work: w, dueDate: due || null, useIndex, aliases: al, taughtNow }));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -779,6 +779,11 @@ function TryOwn() {
               <Text size="small" color="color.text.subtle">Uses your site's Rovo. Tenet's own checks are literal.</Text>
             </Inline>
           ) : null}
+          {res.taughtNote ? (
+            <SectionMessage appearance="warning">
+              <Text>{res.taughtNote}</Text>
+            </SectionMessage>
+          ) : null}
           <Heading size="xsmall">Verdicts</Heading>
           {res.verdicts.length ? (
             res.verdicts.map((v) => (
@@ -811,11 +816,11 @@ function TryOwn() {
                 // A pasted decision: the alias lives in this session and is applied straight away.
                 const next = { ...aliases, [decisionId]: [...(aliases[decisionId] || []), phrase] };
                 setAliases(next);
-                await run(decisions, work, dueDate, next);
+                await run(decisions, work, dueDate, next, { decisionId, phrase });
               } else {
                 // A decision on this site: saved to its guardrail (owner or admin), audit-logged.
                 await call('decision.alias', { decisionId, phrase });
-                await run();
+                await run(decisions, work, dueDate, aliases, { decisionId, phrase });
               }
             }}
           />

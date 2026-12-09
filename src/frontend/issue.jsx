@@ -353,7 +353,7 @@ const App = () => {
     try {
       const res = await call('decision.alias', { decisionId, phrase, issueKey });
       setData(res.panel);
-      setNotice(`Learned “${phrase}” for ${decisionId}. Logged on this work item.`);
+      setNotice(`Learned “${phrase}” for ${decisionId}. Logged on this work item.${res.note ? ` ${res.note}` : ''}`);
     } finally {
       setBusy(false);
     }

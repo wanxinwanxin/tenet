@@ -11,7 +11,7 @@
 
 import { tokenizeWithOffsets, contentTokens, sentences, snippet, verbKey, uniq, isStopword, canonical } from './text.js';
 import { inWindow, addDays, findDates } from './dates.js';
-import { describeGuard, CONDITION_WORD } from './extract.js';
+import { anchorTokens, describeGuard, CONDITION_WORD } from './extract.js';
 import { sharedFamilies, alternativesFor } from './families.js';
 import { findPlaces, isBusinessDayBeforeUsHoliday } from './geo.js';
 import { appliesTo, scopeContext, scopeLabel } from './scope.js';
@@ -1092,6 +1092,33 @@ export function nearest(item, decisions, { exclude = [], limit = 3, today = null
     }));
 }
 
+/**
+ * "This should conflict" taught `phrase` to `decision`: when the decision still does not flag the work
+ * (no Conflict or Check), why, in words; null when it does. A taught word is never silently useless.
+ */
+export function taughtButQuiet(item, decision, phrase, { today = null, scoping = null } = {}) {
+  const day = today || new Date().toISOString().slice(0, 10);
+  const v = evaluate(item, [decision], { today: day, relatedLimit: 1, scopedLimit: 1, scoping }).verdicts.find((x) => x.decisionId === decision.id);
+  if (v && (v.verdict === 'conflict' || v.verdict === 'check') && !v.scoped) return null;
+  const not = `${decision.id} still does not flag this work`;
+  if (v?.scoped) return `${not}: ${v.reasons[0]}`;
+  if (v && v.verdict === 'aligned') return `${not}, it reads as following it: ${v.reasons[0]}`;
+  const follows = v?.reasons.find((r) => /also follows/.test(r));
+  if (follows) return `${not}: ${follows}`;
+  if (DOC_TICKET.test(item.summary || '')) return `${not}: the work item reads as a document about decisions (its title starts with “${(item.summary || '').trim().split(/\s+/)[0]}”), and documents get no verdict.`;
+  const want = anchorTokens(String(phrase || '')).join(' ');
+  const term = (decision.guard?.avoid || []).find((t) => t.taught && t.anchors.join(' ') === want) || (decision.guard?.avoid || []).find((t) => t.taught && t.anchors.every((a) => want.split(' ').includes(a)));
+  if (!term) return `${not}: Tenet could not read “${phrase}” as a word to match.`;
+  const sents = analyse(item);
+  if (!term.anchors.every((a) => sents.some((x) => hasTok(x, a)))) {
+    return `${not}: the work item does not contain “${phrase}” as written. Tenet matches whole words: teach the words exactly as the work item writes them.`;
+  }
+  if (term.context?.length && !term.context.some((c) => sents.some((x) => x.set.has(c) || x.verbs.has(verbKey(c))))) {
+    return `${not}: its rule counts “${term.label}” only together with ${listJoin(term.context.map((c) => `“${c}”`), 'or')} (where the decision applies), and the work item names none of them.`;
+  }
+  return `${not}: the work item names “${term.label}”, but not in a way its rule counts (${v ? v.reasons[0] : 'no rule fired'}).`;
+}
+
 // "INV-221": an issue key is never a word to teach.
 const ISSUE_KEY = /^[A-Z][A-Z0-9]{1,9}-\d+$/;
 // A product or vendor name as written: "GitHub", "Snowflake", "Valkey" (not an acronym like "IAM").
@@ -1108,6 +1135,15 @@ export function suggestAlias(item, decision, limit = 3) {
   const g = decision?.guard || {};
   const statement = String(decision?.statement || '');
   const own = new Set(contentTokens(`${statement} ${(g.avoid || []).map((t) => t.label).join(' ')}`));
+  // Only for a decision the work has something to do with (a shared word, the same kind of thing, a
+  // member of a class it names): for one shown only because the register is small, a word from the
+  // work would be a guess unrelated to the decision. The person types the word instead.
+  const workTokens = new Set(contentTokens(fieldsOf(item).map((f) => f.text).join(' ')));
+  const related =
+    [...own].some((t) => workTokens.has(t) && !WEAK.has(t)) ||
+    sharedFamilies(new Set([...own, ...[...(g.avoid || []), ...(g.prefer || [])].flatMap((t) => t.anchors || [])]), workTokens).length > 0 ||
+    (g.avoid || []).some((t) => t.alts?.some((alt) => alt.every((a) => workTokens.has(a))));
+  if (!related) return [];
   const ruleText = [...(g.avoid || []), ...(g.prefer || [])].map((t) => t.label).join(' ');
   const firstWord = statement.split(/\s+/)[0];
   const aboutProducts = Boolean(g.alternatives?.length) || (ruleText.match(/[A-Za-z][A-Za-z0-9.+#-]*/g) || []).some((w) => PRODUCT_NAME.test(w) && w !== firstWord);

@@ -133,8 +133,8 @@ define('seed.index', async () => {
 });
 
 // "Try your own": pure check of pasted decisions against a pasted ticket or plan. Writes nothing.
-define('tryit', async ({ decisions, work, dueDate, useIndex, aliases }) =>
-  tryOwn({ decisions, work, dueDate, aliases: aliases || {}, index: useIndex ? await store.listDecisions() : [] })
+define('tryit', async ({ decisions, work, dueDate, useIndex, aliases, taughtNow }) =>
+  tryOwn({ decisions, work, dueDate, aliases: aliases || {}, taughtNow: taughtNow || null, index: useIndex ? await store.listDecisions() : [] })
 );
 
 // "This should conflict": save the work item's wording as a team alias on a stored decision.
@@ -142,7 +142,7 @@ define('decision.alias', async ({ decisionId, phrase, issueKey }, ctx) => {
   const view = await service.addAlias(decisionId, phrase, { accountId: ctx.accountId, via: issueKey ? 'Jira' : 'Try your own', issueKey: issueKey || null });
   if (!issueKey) return { decision: view };
   const ev = await service.evaluateIssue(issueKey, { as: 'user', accountId: ctx.accountId });
-  return { decision: view, panel: await panelView(ev, issueKey) };
+  return { decision: view, panel: await panelView(ev, issueKey), note: await service.aliasNote(ev.item, decisionId, phrase) };
 });
 
 define('evidence.generate', async ({ projectKey, from, to, spaceKey }, ctx) =>

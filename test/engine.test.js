@@ -1010,3 +1010,29 @@ test('"decided against X", "ruled out X", "rejected the proposal to use X" rule 
   assert.deepEqual(scans.avoid[0].verbs, ['store']);
   assert.equal(describeGuard(deriveGuard('After review, the committee rejected the proposal to use Snowflake.')), 'Avoid: Snowflake');
 });
+
+test('"This should conflict": when a taught word still cannot fire, Tenet says why; suggestions only from a related decision (mock judge 7)', async () => {
+  const { taughtButQuiet } = await import('../src/engine/match.js');
+  const teach = (stmt, phrase) => ({ id: 'D-1', statement: stmt, status: 'active', guard: deriveGuard(stmt, { explicit: { avoid: [phrase], taught: [phrase] } }) });
+  const opts = { today: '2026-12-02' };
+  const scans = teach('We never store passport scans on shared drives.', 'ID photos');
+  // Flagged now: nothing to explain.
+  assert.equal(taughtButQuiet({ summary: 'Upload the ID photos to the shared drive' }, scans, 'ID photos', opts), null);
+  // The decision's place is not named.
+  assert.match(taughtButQuiet({ summary: 'Show the ID photos on the verification screen' }, scans, 'ID photos', opts), /^D-1 still does not flag this work: .*only together with .*“shared”.*“drive”/);
+  // The word is not in the work as written.
+  assert.match(taughtButQuiet({ summary: 'Upload the identity photos to the shared drive' }, scans, 'ID photos', opts), /does not contain “ID photos”/);
+  // The work also follows the decision.
+  const ci = teach('No new Jenkins pipelines; new builds go in GitHub Actions.', 'Jenkinsfile stage');
+  assert.match(taughtButQuiet({ summary: 'Move the Jenkinsfile stage to GitHub Actions' }, ci, 'Jenkinsfile stage', opts), /also follows/);
+  // Try your own says it after teaching.
+  const { tryOwn } = await import('../src/lib/tryit.js');
+  const r = tryOwn({ decisions: 'We never store passport scans on shared drives.', work: 'Show the ID photos on the verification screen', aliases: { 'T-1': ['ID photos'] }, taughtNow: { decisionId: 'T-1', phrase: 'ID photos' } });
+  assert.match(r.taughtNote, /^T-1 still does not flag this work: /);
+  assert.equal(tryOwn({ decisions: 'We never store passport scans on shared drives.', work: 'Upload the ID photos to the shared drive', aliases: { 'T-1': ['ID photos'] }, taughtNow: { decisionId: 'T-1', phrase: 'ID photos' } }).taughtNote, null);
+  // A decision shown only because the register is small shares nothing with the work: no suggested
+  // words from the work (they would have nothing to do with it), only the field to type one.
+  const far = tryOwn({ decisions: 'Tariff codes on commercial invoices come from the customs master list.', work: 'Book a dock appointment for trailer 17 on Friday' });
+  assert.equal(far.nearest[0].decisionId, 'T-1');
+  assert.deepEqual(far.nearest[0].suggest, []);
+});

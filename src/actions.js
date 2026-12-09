@@ -242,7 +242,18 @@ export const updateGuardrail = wrap('update-guardrail', async (p, w) => {
 export const addAlias = wrap('add-alias', async (p, w) => {
   const issueKey = issueKeyFrom(p.issueKey, w.issueKey);
   const view = await service.addAlias(p.decisionId, p.phrase, { accountId: w.accountId, via: w.via === 'Rovo' ? 'Rovo' : 'MCP', issueKey });
-  return { learned: p.phrase, decision: view.id, guardrail: view.guardrail, loggedOn: issueKey || null };
+  // With a work item the caller can see: whether the decision now flags it, and if not, why.
+  let stillQuiet = null;
+  if (issueKey) {
+    try {
+      const { issue } = await service.readIssueFor(issueKey, w.accountId);
+      const ev = await service.evaluateIssue(issueKey, { issue, persist: false });
+      stillQuiet = await service.aliasNote(ev.item, view.id, p.phrase);
+    } catch (e) {
+      console.log(`alias note ${issueKey}: ${e.message}`);
+    }
+  }
+  return { learned: p.phrase, decision: view.id, guardrail: view.guardrail, loggedOn: issueKey || null, ...(stillQuiet ? { stillNotFlagged: stillQuiet } : {}) };
 });
 
 export const generateEvidence = wrap('generate-evidence', async (p, w) => {

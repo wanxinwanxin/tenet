@@ -2,7 +2,7 @@
 // the engine on their own words in a minute. Pure: nothing is stored or written.
 
 import { aliasProblem, deriveGuard, describeGuard } from '../engine/extract.js';
-import { dueDay, evaluate, nearest, suggestAlias } from '../engine/match.js';
+import { dueDay, evaluate, nearest, suggestAlias, taughtButQuiet } from '../engine/match.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -17,7 +17,7 @@ export function splitDecisions(text) {
     .filter((l) => l.length >= 6);
 }
 
-export function tryOwn({ decisions = '', work = '', dueDate = null, index = [], aliases = {} }) {
+export function tryOwn({ decisions = '', work = '', dueDate = null, index = [], aliases = {}, taughtNow = null }) {
   const t = today();
   const lines = splitDecisions(decisions);
   const pasted = lines.slice(0, MAX_DECISIONS).map((statement, i) => {
@@ -45,7 +45,11 @@ export function tryOwn({ decisions = '', work = '', dueDate = null, index = [], 
   const near = item.summary
     ? nearest(item, all, { exclude: flagged, limit: 3, today: t, fill }).map((n) => ({ ...n, fromIndex: !n.decisionId.startsWith('T-'), suggest: suggestAlias(item, byId.get(n.decisionId)) }))
     : [];
+  // "This should conflict" just taught a word: if the decision still does not flag the work, say why.
+  const taughtDecision = taughtNow?.decisionId ? byId.get(taughtNow.decisionId) : null;
+  const taughtNote = taughtDecision && item.summary ? taughtButQuiet(item, taughtDecision, String(taughtNow.phrase || ''), { today: t }) : null;
   return {
+    taughtNote,
     // Said in the UI, never silent: how many decisions were pasted and checked, and a due date
     // that is not a real YYYY-MM-DD day (it is then treated as no due date).
     pastedCount: lines.length,

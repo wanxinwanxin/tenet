@@ -502,6 +502,11 @@ test('no dead ends: nearest decisions, and "this should conflict" teaches an ali
   assert.equal(ev.verdicts.find((v) => v.decisionId === target.id)?.verdict, 'conflict');
   assert.match(commentsText(created.key), /Tenet learned a team alias/);
   assert.equal((await storeMod.getDecision(target.id)).aliasLog.at(-1).phrase, 'Aerospike');
+  // Flagged now: nothing to explain. A word the work item does not contain: said why (mock judge 7).
+  assert.equal(await service.aliasNote(ev.item, target.id, 'Aerospike'), null);
+  const other = (await storeMod.listDecisions()).find((d) => d.id !== target.id && !ev.verdicts.some((v) => v.decisionId === d.id && ['conflict', 'check'].includes(v.verdict)));
+  const quiet = await actions.addAlias({ decisionId: other.id, phrase: 'Cassandra', issueKey: created.key, context: { accountId: site.me } });
+  assert.match(quiet.stillNotFlagged, /does not contain “Cassandra”/);
   site.userIsAdmin = false;
   await assert.rejects(service.addAlias(target.id, 'Mongo', { accountId: 'someone-else' }), /owner/);
 });
