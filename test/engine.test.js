@@ -463,6 +463,43 @@ test('a stated exception narrows a rule; it is never the rule and never makes wo
   assert.equal(deriveGuard('Vendors need an AOC on file before integration. No exceptions for pilots.').exceptions, undefined);
 });
 
+test('exceptions: "except", "other than" and "apart from" are an allow-list; work that names all of one is covered (mock judge 6)', () => {
+  // The exception is kept apart; its words are not part of the rule's place.
+  const phi = 'No PHI in the reporting warehouse, except de-identified extracts approved by the privacy board.';
+  const g = deriveGuard(phi);
+  assert.equal(describeGuard(g), 'Avoid: PHI in reporting warehouse · Exception: de-identified extracts approved by the privacy board');
+  assert.ok(!g.avoid[0].context.includes('de-identified') && !g.avoid[0].context.includes('except'));
+  // Work that names everything in the exception is covered: not a conflict.
+  assert.equal(verdictOn(phi, 'Load the de-identified PHI extract approved by the privacy board into the reporting warehouse'), 'aligned');
+  // Work outside it still conflicts; work that says it lacks part of it is never covered.
+  assert.equal(verdictOn(phi, 'Load raw PHI into the reporting warehouse'), 'conflict');
+  assert.notEqual(verdictOn(phi, 'Load the PHI extract approved by the privacy board into the reporting warehouse; it is not de-identified yet'), 'aligned');
+  // "other than" and "apart from" are exceptions too; a list of names is one exception each.
+  const kafka = 'No Kafka topics for new services other than the audit stream.';
+  assert.equal(describeGuard(deriveGuard(kafka)), 'Avoid: Kafka topics · Exception: audit stream');
+  assert.equal(verdictOn(kafka, 'Add a Kafka topic for the audit stream'), 'aligned');
+  assert.equal(verdictOn(kafka, 'Add a Kafka topic for order events'), 'conflict');
+  const langs = 'We will not add programming languages to the backend apart from Go and Kotlin.';
+  assert.deepEqual(deriveGuard(langs).exceptions.map((e) => e.label), ['Go', 'Kotlin']);
+  // "except with/after/via" stays a condition ("allowed only with").
+  assert.equal(deriveGuard('No new microservices except with a platform review.').exceptions, undefined);
+});
+
+test('a condition after a passive rule is the condition, not the place (mock judge 6)', () => {
+  const rec = 'Patient records must never be exported to the research cluster unless they have been de-identified.';
+  const t = deriveGuard(rec).avoid[0];
+  assert.deepEqual(t.unless, ['de-identified']);
+  assert.equal(describeGuard(deriveGuard(rec)), 'Avoid: Patient records (only when de-identified)');
+  assert.equal(verdictOn(rec, 'Export the de-identified patient records to the research cluster'), 'aligned');
+  // "unless they have been de-identified" is a state of the records: named without it, they are raw.
+  assert.equal(verdictOn(rec, 'Export patient records to the research cluster'), 'conflict');
+  // A step someone else takes ("unless security approves") is a check until the work names it.
+  assert.equal(verdictOn('Patient records must never be exported to the research cluster unless the privacy office approves the export.', 'Export patient records to the research cluster'), 'check');
+  // Its words never become required context.
+  const cust = 'Customer data must not be copied into staging, unless it is masked and approved by security.';
+  assert.ok(!deriveGuard(cust).avoid[0].context.includes('approved'));
+});
+
 test('word forms: modifier roots, closed compounds and hosts', () => {
   // Outside set 2, C7.
   const cron = 'Batch jobs are orchestrated in Airflow. Avoid cron-scheduled scripts on individual hosts.';

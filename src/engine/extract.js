@@ -62,17 +62,22 @@ const CONDITION = /\s+(?:without|unless|except\s+(?:with|after|via)|absent)\s+(.
 // …"): it narrows the rule; it is never the rule. ("No exceptions for pilots" is not one.)
 const EXCEPTION_CLAUSE =
   /^(?:(?:the\s+)?(?:only|one|an?)\s+)?(?:exceptions?|carve-?outs?)\s*(?::|[-–—]\s|\s+(?:is|are|will\s+be|need|needs|require|requires|must)\b)\s*|^(?:except(?:ion)?\s+(?:for|when|where|if)|with\s+the\s+exception\s+of)\s+/i;
+// Words that open an exception after the rule: "…, except for X", "… other than X", "… apart from X".
+// ("except with/after/via" is a condition, "allowed only with": see CONDITION.)
+const EXCEPT_WORDS = String.raw`except(?:ion)?\s+(?:for|when|where|if)|with\s+the\s+exception\s+of|except(?!\s+(?:with|after|via)\b)|other\s+than|apart\s+from|aside\s+from`;
+const EXCEPT_TAIL = new RegExp(String.raw`(?:\s*[,;–—]|\s+-)?\s+(?=(?:${EXCEPT_WORDS})\s)`, 'i');
+const EXCEPT_LEAD = new RegExp(String.raw`^(?:${EXCEPT_WORDS})\s+`, 'i');
 
 const FILLER =
   /\b(?:anywhere(?:\s+else)?|at\s+all|ever|whatsoever|in\s+any\s+(?:form|way|shape(?:\s+or\s+form)?)|of\s+any\s+kind|under\s+any\s+circumstances?|for\s+any\s+reason|in\s+any\s+case|whatever)\b/gi;
 
-function cleanPhrase(raw) {
+function cleanPhrase(raw, stop = PHRASE_STOP) {
   let p = String(raw || '')
     .replace(/[“”"'`]/g, '')
     .replace(/[.;:!?]+$/g, '')
     .trim();
   // Cutting at "except …" or "for …" can leave the comma before it: "localStorage, except for".
-  p = p.replace(PHRASE_STOP, '').replace(/[\s,;:–—-]+$/g, '').trim();
+  p = p.replace(stop, '').replace(/[\s,;:–—-]+$/g, '').trim();
   // Emphasis is not part of the thing: "raw PANs anywhere", "CVVs at all", "card data of any kind".
   p = p.replace(FILLER, ' ').replace(/\s+/g, ' ').trim();
   let prev;
@@ -115,6 +120,16 @@ function splitList(raw) {
     out.push(c);
   }
   return uniq(out);
+}
+
+// An exception runs to the end of its clause: "de-identified extracts approved by the privacy board"
+// keeps who approves them. A list of short names ("Go and Kotlin") is one exception each.
+const EXCEPT_STOP = new RegExp(PHRASE_STOP.source.replace('|by|', '|'), 'i');
+function exceptionItems(raw) {
+  const whole = cleanPhrase(String(raw || '').replace(/\.$/, ''), EXCEPT_STOP);
+  const parts = whole.split(LIST_SPLIT).map((p) => cleanPhrase(p, EXCEPT_STOP)).filter(Boolean);
+  const names = parts.length > 1 && parts.every((p) => p.split(/\s+/).length <= 2);
+  return (names ? parts : [whole]).map((label) => ({ label, anchors: anchorTokens(label).filter((t) => !GENERIC.has(t)) })).filter((e) => e.anchors.length);
 }
 
 // The tokens that must appear for a phrase to count as mentioned. Generic heads are
@@ -201,6 +216,26 @@ function scopeSplit(text) {
   }
   return null;
 }
+
+// "…into the research cluster unless they have been de-identified": the place, and the condition
+// kept apart (its words are never required context).
+function placeAndCondition(rest) {
+  const text = String(rest || '');
+  const c = CONDITION.exec(text);
+  const place = c ? text.slice(0, c.index) : text;
+  const where = /^\s*(?:to|into|in|on|from|with|via|inside|within)\s+(.+)$/i.exec(place);
+  const cond = c && !ESCAPE_HATCH.test(c[1]) ? c[1] : null;
+  return { ctx: where ? contextAnchors(where[1]) : [], cond, kind: cond ? condKindOf(cond) : 'process' };
+}
+
+// "unless they have been de-identified" → "de-identified": the pronoun and its auxiliary say nothing.
+// Such a condition is a state of the thing itself ("unless it is masked"): work that names the
+// thing without the state is outside it. Other conditions are steps ("unless security approves").
+const STATE_COND = /^(?:it|they|this|that|these|those)\s+(?:is|are|was|were|has|have|had)\s+(?:been\s+)?/i;
+function condLabel(raw) {
+  return cleanPhrase(raw).replace(STATE_COND, '');
+}
+const condKindOf = (raw) => (STATE_COND.test(cleanPhrase(raw)) ? 'state' : 'process');
 
 // "PII in logs" → phrase "PII", context ["log"].
 function splitContext(phrase) {
@@ -440,14 +475,14 @@ export function deriveGuard(statement, opts = {}) {
       const pre = /\s+(?:from|between|starting|on|by|until|till|through|before|after|during|in|to|as\s+of)\s+(?:the\s+)?$/i.exec(body.slice(0, dated.index));
       body = body.slice(0, pre ? pre.index : dated.index).trim();
     }
-    let unlessLabel = unlessRaw ? cleanPhrase(unlessRaw.replace(/\([^)]*\)/g, ' ')) : null;
+    let unlessLabel = unlessRaw ? condLabel(unlessRaw.replace(/\([^)]*\)/g, ' ')) : null;
     let condKind = unlessRaw ? unlessKind : null;
     const cond = CONDITION.exec(body);
     if (cond) {
       body = body.slice(0, cond.index);
       if (!ESCAPE_HATCH.test(cond[1])) {
-        unlessLabel = cleanPhrase(cond[1]);
-        condKind = 'process';
+        unlessLabel = condLabel(cond[1]);
+        condKind = condKindOf(cond[1]);
       }
     }
     let tail = null;
@@ -592,22 +627,20 @@ export function deriveGuard(statement, opts = {}) {
     if (!clause) continue;
     // "…in localStorage, except for the user's language preference": the rule before, the
     // exception after, kept apart as if it were its own sentence.
-    const mid = /(?:\s*[,;–—]|\s+-)?\s+(?=(?:except(?:ion)?\s+(?:for|when|where|if)|with\s+the\s+exception\s+of)\s)/i.exec(clause);
+    // "… other than the audit stream", "… apart from Go and Kotlin": the same.
+    const mid = EXCEPT_TAIL.exec(clause);
     if (mid && mid.index > 0) {
       const tail = clause.slice(mid.index + mid[0].length);
-      const e = EXCEPTION_CLAUSE.exec(tail);
-      const body = e ? cleanPhrase(tail.slice(e[0].length).replace(/\.$/, '')) : '';
-      const anchors = anchorTokens(body).filter((t) => !GENERIC.has(t));
-      if (anchors.length) {
-        exceptions.push({ label: body, anchors });
+      const e = EXCEPT_LEAD.exec(tail);
+      const items = e ? exceptionItems(tail.slice(e[0].length)) : [];
+      if (items.length) {
+        exceptions.push(...items);
         clause = clause.slice(0, mid.index).trim();
       }
     }
     const exc = EXCEPTION_CLAUSE.exec(clause);
     if (exc) {
-      const body = cleanPhrase(clause.slice(exc[0].length).replace(/\.$/, ''));
-      const anchors = anchorTokens(body).filter((t) => !GENERIC.has(t));
-      if (anchors.length) exceptions.push({ label: body, anchors });
+      exceptions.push(...exceptionItems(clause.slice(exc[0].length)));
       continue;
     }
     clause = clause.replace(/^(?:going\s+forward|from\s+now\s+on|effective\s+immediately|as\s+of\s+today|moving\s+forward|in\s+future|in\s+the\s+future|decision|decided|agreed)\s*[,:]?\s*/i, '');
@@ -772,14 +805,14 @@ export function deriveGuard(statement, opts = {}) {
       }
       const nc = NO_CIRCUMSTANCES.exec(clause);
       if (nc) {
-        const where = /^\s*(?:to|into|in|on|from|with|via|inside|within)\s+(.+)$/i.exec(nc[3]);
-        addAvoid(nc[1], baseVerb(nc[2]), where ? contextAnchors(where[1]) : []);
+        const pc = placeAndCondition(nc[3]);
+        addAvoid(nc[1], baseVerb(nc[2]), pc.ctx, pc.cond, pc.kind);
         continue;
       }
       const pas = PASSIVE.exec(clause);
       if (pas && /(?:ed|en|wn|t)$/i.test(pas[2]) && !/^(?:we|i|you|they|it|he|she|teams?)$/i.test(pas[1].trim())) {
-        const where = /^\s*(?:to|into|in|on|from|with|via|inside|within)\s+(.+)$/i.exec(pas[3]);
-        addAvoid(pas[1], baseVerb(pas[2]), where ? contextAnchors(where[1]) : []);
+        const pc = placeAndCondition(pas[3]);
+        addAvoid(pas[1], baseVerb(pas[2]), pc.ctx, pc.cond, pc.kind);
         continue;
       }
       // "The full key … is never stored, logged, or emailed": any of those acts.
@@ -996,6 +1029,9 @@ export function deriveGuard(statement, opts = {}) {
 }
 
 // One-line human summary of a guardrail, used in UI and agent responses.
+// How a condition reads: allowed only for a scope, only when in a state, only with a step.
+export const CONDITION_WORD = { scope: 'for', state: 'when', process: 'with' };
+
 export function describeGuard(g) {
   if (!g) return '';
   const parts = [];
@@ -1011,7 +1047,7 @@ export function describeGuard(g) {
   if (g.avoid?.length && g.kind !== 'freeze') {
     parts.push(
       `Avoid: ${g.avoid
-        .map((t) => (t.unless ? `${t.label} (only ${t.unlessKind === 'scope' ? 'for' : 'with'} ${t.unlessLabel || t.unless.join(' ')})` : t.label))
+        .map((t) => (t.unless ? `${t.label} (only ${CONDITION_WORD[t.unlessKind] || 'with'} ${t.unlessLabel || t.unless.join(' ')})` : t.label))
         .join(', ')}`
     );
   }

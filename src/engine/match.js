@@ -11,7 +11,7 @@
 
 import { tokenizeWithOffsets, contentTokens, sentences, snippet, verbKey, uniq, isStopword, canonical } from './text.js';
 import { inWindow, addDays, findDates } from './dates.js';
-import { describeGuard } from './extract.js';
+import { describeGuard, CONDITION_WORD } from './extract.js';
 import { sharedFamilies, alternativesFor } from './families.js';
 import { findPlaces, isBusinessDayBeforeUsHoliday } from './geo.js';
 import { appliesTo, scopeContext, scopeLabel } from './scope.js';
@@ -798,11 +798,15 @@ export function evaluate(item, decisions, opts = {}) {
           } else if (term.unless.some(lacksOnly)) {
             // "Retries without an idempotency key": the work says it goes without what is required.
             verdict = 'conflict';
-            base.reasons.push(`${d.id} allows ${term.label} only ${term.unlessKind === 'scope' ? 'for' : 'with'} ${term.unlessLabel || term.unless.join(' ')}; this work says it goes without.`);
+            base.reasons.push(`${d.id} allows ${term.label} only ${CONDITION_WORD[term.unlessKind] || 'with'} ${term.unlessLabel || term.unless.join(' ')}; this work says it goes without.`);
           } else if (term.unlessKind === 'scope') {
             // Allowed only for something else: outside that scope it is ruled out.
             verdict = 'conflict';
             base.reasons.push(`${d.id} allows ${term.label} only for ${term.unlessLabel || term.unless.join(' ')}.`);
+          } else if (term.unlessKind === 'state') {
+            // Allowed only in a state ("unless it is masked"): named without it, it is the plain thing.
+            verdict = 'conflict';
+            base.reasons.push(`${d.id} allows ${term.label} only when ${term.unlessLabel || term.unless.join(' ')}; this work does not say so.`);
           } else {
             if (!verdict || VERDICT_RANK.check < VERDICT_RANK[verdict]) verdict = 'check';
             base.reasons.push(`${d.id} allows ${term.label} only with ${term.unlessLabel || term.unless.join(' ')}. Not mentioned yet.`);
@@ -909,11 +913,15 @@ export function evaluate(item, decisions, opts = {}) {
       }
     }
 
-    // A stated exception can at most soften a conflict to a check ("confirm it is covered"); it
-    // never makes the work aligned.
+    // A stated exception: work that names everything in it (none of it said to be missing) is
+    // covered, not a conflict. Work that names part of it is a check ("confirm it is covered").
     if (verdict === 'conflict' && g.exceptions?.length) {
-      const ex = g.exceptions.find((e) => e.anchors.filter((t) => allTokens.has(t)).length >= Math.min(2, e.anchors.length));
-      if (ex) {
+      const covered = g.exceptions.find((e) => e.anchors.every(affirms));
+      const ex = covered || g.exceptions.find((e) => e.anchors.filter((t) => allTokens.has(t)).length >= Math.min(2, e.anchors.length));
+      if (covered) {
+        verdict = 'aligned';
+        base.reasons = [`Inside ${d.id}'s exception (“${covered.label}”): ${d.id} allows it.`];
+      } else if (ex) {
         verdict = 'check';
         base.reasons.push(`${d.id} states an exception (“${ex.label}”). Confirm this work is covered by it.`);
       }
