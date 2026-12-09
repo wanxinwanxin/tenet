@@ -535,6 +535,17 @@ test('Try your own with no decisions says so, not "no decision shares a word" (m
   assert.equal(tryOwn({ decisions: 'We will not use Redis.', work: 'Rename the billing tab' }).notFlaggedNote, 'Not flagged.');
 });
 
+test('a thing the work leaves untouched is mentioned, not used (mock judge 6)', () => {
+  const ci = 'No new Jenkins pipelines; new builds go in GitHub Actions.';
+  assert.equal(verdictOn(ci, 'Add the release build to GitHub Actions; the legacy Jenkins pipeline stays untouched.'), 'aligned');
+  assert.equal(verdictOn(ci, 'Leave the Jenkins pipeline as is and add the release build in GitHub Actions'), 'aligned');
+  assert.equal(verdictOn(ci, 'Move the release build to GitHub Actions, leaving the Jenkins pipeline alone'), 'aligned');
+  // Using it is still a conflict, and "untouched" about something else does not excuse it.
+  assert.equal(verdictOn(ci, 'Add a Jenkins pipeline for the release build'), 'conflict');
+  assert.notEqual(verdictOn(ci, 'Add a Jenkins pipeline for the release build; the GitHub Actions workflow stays unchanged'), 'aligned');
+  assert.equal(verdictOn('We will not use Redis.', 'Add Redis as is required by the vendor SDK'), 'conflict');
+});
+
 test('word forms: modifier roots, closed compounds and hosts', () => {
   // Outside set 2, C7.
   const cron = 'Batch jobs are orchestrated in Airflow. Avoid cron-scheduled scripts on individual hosts.';

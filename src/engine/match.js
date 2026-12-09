@@ -265,11 +265,29 @@ function plannedDay(hitSents, today) {
   return days[0] || null;
 }
 
+// "the old Airflow DAG stays untouched", "leave the Jenkins pipeline as is": named, not acted on.
+const LEFT_ALONE = new Set('untouched unchanged unmodified intact alone'.split(' '));
+function leftAlone(sent, idx) {
+  for (let i = idx + 1; i < Math.min(sent.toks.length, idx + 7); i++) {
+    // Only within the same clause: "…; the GitHub Actions workflow stays unchanged" is about that.
+    if (/[,;:()]/.test(sent.sentence.slice(sent.toks[i - 1].end, sent.toks[i].start))) return false;
+    const raw = sent.sentence.slice(sent.toks[i].start, sent.toks[i].end).toLowerCase();
+    if (CLAUSE_WORDS.has(raw)) return false;
+    if (LEFT_ALONE.has(raw)) return true;
+    // "as is" / "as-is" at the end of a clause ("as is required by" is not one).
+    if (raw === 'is' && /\bas[\s-]$/i.test(sent.sentence.slice(0, sent.toks[i].start))) {
+      const next = sent.toks[i + 1];
+      if (!next || /[,;:.()]/.test(sent.sentence.slice(sent.toks[i].end, next.start)) || CLAUSE_WORDS.has(sent.sentence.slice(next.start, next.end).toLowerCase())) return true;
+    }
+  }
+  return false;
+}
+
 function findMentions(sents, term, prefer = []) {
   const hits = [];
   for (const s of sents) {
     const idx = mentionIndex(s, term);
-    if (idx < 0 || NEUTRAL.test(s.sentence)) continue;
+    if (idx < 0 || NEUTRAL.test(s.sentence) || leftAlone(s, idx)) continue;
     // "another APM" is not broken by the team's own choice ("Datadog APM" when Datadog is it).
     if (term.other && prefer.some((p) => p.anchors.every((a) => s.set.has(a)))) continue;
     hits.push({ sent: s, idx, removal: isRemoval(s, idx, prefer, term) });
