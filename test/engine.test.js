@@ -956,21 +956,29 @@ test('"beyond / more than / other than what is required" is a limit kept with th
   const waybill = 'Do not share recipient contact details with carriers beyond what is required on the waybill.';
   assert.match(describeGuard(deriveGuard(waybill)), /recipient contact details.*\(only within what is required on the waybill\)/);
   assert.ok(!deriveGuard(waybill).avoid[0].context.includes('beyond'));
-  // Work that stays within the limit is not a conflict; work that does not say is a check.
-  assert.equal(verdictOn(waybill, 'Send the carrier the recipient contact details for the waybill only, with the email masked'), 'aligned');
+  // Never a plain conflict, and never Aligned: naming the limit does not show the work stays within it, so
+  // both are a check, and the reason says which.
+  const reasons = (summary) => {
+    const d = { id: 'D-1', statement: waybill, status: 'active', guard: deriveGuard(waybill) };
+    return evaluate({ summary, description: '' }, [d], { today: '2026-12-02', relatedLimit: 0 }).verdicts[0].reasons.join(' ');
+  };
+  const within = 'Send the carrier the recipient contact details for the waybill only, with the email masked';
+  assert.equal(verdictOn(waybill, within), 'check');
+  assert.match(reasons(within), /names it: confirm it stays within what is required on the waybill/);
   assert.equal(verdictOn(waybill, 'Share recipient contact details with the carrier'), 'check');
+  assert.match(reasons('Share recipient contact details with the carrier'), /Confirm this work stays within it/);
   // After a passive rule.
   const cards = 'Patient phone numbers must not be printed on appointment cards beyond what is necessary for check-in.';
-  assert.equal(verdictOn(cards, 'Print the patient phone numbers on appointment cards for check-in'), 'aligned');
+  assert.equal(verdictOn(cards, 'Print the patient phone numbers on appointment cards for check-in'), 'check');
   assert.equal(verdictOn(cards, 'Print patient phone numbers on appointment cards'), 'check');
   // "more X than is needed", "other than what is needed".
   const parcel = 'We do not collect more personal data than is needed to deliver the parcel.';
   assert.match(describeGuard(deriveGuard(parcel)), /^Avoid: personal data \(only within what is needed to deliver the parcel\)$/);
-  assert.equal(verdictOn(parcel, 'Collect only the personal data needed to deliver the parcel'), 'aligned');
+  assert.equal(verdictOn(parcel, 'Collect only the personal data needed to deliver the parcel'), 'check');
   assert.equal(verdictOn(parcel, 'Collect personal data at checkout for the loyalty programme'), 'check');
   const courier = 'Do not send customer data to the courier other than what is needed for delivery.';
   assert.equal(deriveGuard(courier).exceptions, undefined);
-  assert.equal(verdictOn(courier, 'Send customer data to the courier for delivery'), 'aligned');
+  assert.equal(verdictOn(courier, 'Send customer data to the courier for delivery'), 'check');
   // A limit with no words of its own still keeps the rule from being a plain conflict.
   assert.equal(verdictOn('Never send customer data to the courier beyond what is strictly necessary.', 'Send customer data to the courier'), 'check');
   // An exception that is not a limit stays an exception.

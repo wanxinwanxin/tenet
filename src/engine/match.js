@@ -833,9 +833,13 @@ export function evaluate(item, decisions, opts = {}) {
           // Conditional: allowed only with/for something. Check whether the work says so.
           const need = Math.min(2, Math.ceil(term.unless.length / 2));
           const have = term.unless.filter(affirms).length;
-          if (have >= need) {
+          if (have >= need && term.unlessKind === 'limit') {
+            // Naming the limit ("for the waybill") does not show the work stays within it: a check, never Aligned.
+            if (!verdict || VERDICT_RANK.check < VERDICT_RANK[verdict]) verdict = 'check';
+            base.reasons.push(`${d.id} allows ${term.label} only within ${term.unlessLabel}. This work names it: confirm it stays within ${term.unlessLabel}.`);
+          } else if (have >= need) {
             if (!verdict) verdict = 'aligned';
-            base.reasons.push(`Uses ${term.label} ${term.unlessKind === 'limit' ? 'within' : 'with'} ${term.unlessLabel || term.unless.join(' ')}, as ${d.id} allows.`);
+            base.reasons.push(`Uses ${term.label} with ${term.unlessLabel || term.unless.join(' ')}, as ${d.id} allows.`);
           } else if (term.unless.some(lacksOnly)) {
             // "Retries without an idempotency key": the work says it goes without what is required.
             verdict = 'conflict';
