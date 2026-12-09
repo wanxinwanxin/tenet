@@ -1036,3 +1036,18 @@ test('"This should conflict": when a taught word still cannot fire, Tenet says w
   assert.equal(far.nearest[0].decisionId, 'T-1');
   assert.deepEqual(far.nearest[0].suggest, []);
 });
+
+test('a guardrail needs a real word: regex-like junk is no rule, and setting it is refused (mock judge 7)', async () => {
+  for (const s of ['No a+)+)+)+)+)+).', 'We will not use ^(a+)+$.', 'No (a+)+)+)+)+$.']) assert.equal(describeGuard(deriveGuard(s)), '', s);
+  assert.ok(!deriveGuard('No [a-z]+ or \\d+.').avoid.some((t) => t.label === '\\d+'));
+  // Short real names stay.
+  assert.equal(describeGuard(deriveGuard('We will not add C++.')), 'Avoid: C++');
+  assert.equal(describeGuard(deriveGuard('No F# code.')), 'Avoid: F# code');
+  assert.equal(describeGuard(deriveGuard('No X11 forwarding.')), 'Avoid: X11 forwarding');
+  const { guardrailProblem } = await import('../src/engine/extract.js');
+  assert.match(guardrailProblem('+)+)+)'), /^Tenet cannot match “\+\)\+\)\+\)”/);
+  assert.match(guardrailProblem('a+)+)+)', 'prefer'), /cannot match/);
+  assert.equal(guardrailProblem('Redis'), null);
+  assert.equal(guardrailProblem('card numbers'), null);
+  assert.equal(guardrailProblem('Postgres advisory locks', 'prefer'), null);
+});

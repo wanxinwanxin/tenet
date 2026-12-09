@@ -6,7 +6,7 @@ import * as jira from './jira.js';
 import * as confluence from './confluence.js';
 import * as sync from './sync.js';
 import { evaluate, search as searchDecisions, isActive, nearest, suggestAlias, taughtButQuiet } from '../engine/match.js';
-import { aliasProblem, describeGuard, deriveGuard } from '../engine/extract.js';
+import { aliasProblem, describeGuard, deriveGuard, guardrailProblem } from '../engine/extract.js';
 import { toRecord, scopeFrom, mergeExplicit } from '../engine/records.js';
 import { scopeContext, scopeLabel } from '../engine/scope.js';
 import { adf, normaliseRef } from '../engine/adf.js';
@@ -347,9 +347,20 @@ export async function conflicts({ projectKey = null, includeChecks = true, max =
  * Record a decision made in Jira, in Rovo chat, or by a coding agent. It is written back to
  * where people will see it: the Confluence decision log (if any) and the Jira work item.
  */
+// A guardrail item Tenet could never match ("+)+)+)") is refused with a reason, never silently dropped.
+function refuseUnmatchable(input) {
+  for (const side of ['avoid', 'prefer']) {
+    for (const item of csv(input[side])) {
+      const problem = guardrailProblem(item, side);
+      if (problem) throw new Error(problem);
+    }
+  }
+}
+
 export async function recordDecision(input, { accountId = null, via = 'Tenet' } = {}) {
   const statement = String(input.statement || '').trim();
   if (statement.length < 8) throw new Error('A decision needs a statement, e.g. "We will use date-fns for all date formatting."');
+  refuseUnmatchable(input);
   const settings = await store.getSettings();
   const supersedes = csv(input.supersedes).map(normaliseRef);
   const decidedAt = today();
@@ -449,6 +460,7 @@ export async function updateGuardrail(id, input, { accountId = null, via = 'Tene
   const d = await store.getDecision(id);
   if (!d) throw new Error(`No decision ${id}.`);
   if (!(await canManage(d, accountId))) throw new Error(`Only the owner of ${d.id} or a Jira admin can change how it is enforced.`);
+  refuseUnmatchable(input);
   const mg = { ...(d.manualGuard || {}) };
   if (input.avoid !== undefined) mg.avoid = csv(input.avoid);
   if (input.prefer !== undefined) mg.prefer = csv(input.prefer);

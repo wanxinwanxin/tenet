@@ -212,6 +212,10 @@ test('a taught word Tenet cannot match is refused with a reason, not silently ke
   }
   // Punctuation and emoji around a word are fine.
   for (const phrase of ['thumb-drive!!!', 'ID 🪪 photos']) await assert.doesNotReject(() => service.addAlias('DEC-1', phrase, { accountId: site.me }), phrase);
+  // A guardrail with no real words is refused too, and says which item (mock judge 7).
+  await assert.rejects(() => service.updateGuardrail('DEC-1', { avoid: 'Redis, +)+)+)' }, { accountId: site.me }), /cannot match “\+\)\+\)\+\)”/);
+  await assert.rejects(() => service.recordDecision({ statement: 'We will not add new message brokers.', avoid: 'a+)+)+)' }, { accountId: site.me }), /cannot match/);
+  await assert.doesNotReject(() => service.updateGuardrail('DEC-1', { avoid: 'Redis, Valkey' }, { accountId: site.me }));
   // Try your own drops it from the rule and says why.
   const r = tryOwn({ decisions: 'We never store passport scans on shared drives.', work: 'Upload 🔥🔥 to the shared drive', aliases: { 'T-1': ['🔥🔥', 'ID photos'] } });
   assert.deepEqual(r.interpreted[0].aliases, ['ID photos']);

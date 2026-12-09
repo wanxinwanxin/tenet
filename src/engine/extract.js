@@ -180,9 +180,15 @@ export function anchorTokens(phrase) {
   return specific.length ? specific : toks;
 }
 
+// A thing to rule out has a real word in it: two letters or digits with a letter ("X11", "k8s"), or a
+// one-letter name as written ("C++", "F#"). "a+)+)+)" or "\d+" is not a rule.
+const ONE_LETTER_NAME = /(?:^|[^\p{L}\p{N}])[A-Z](?:\+\+|#)(?![\p{L}\p{N}])/u;
+const realWord = (a) => /\p{L}/u.test(a) && (a.match(/[\p{L}\p{N}]/gu) || []).length >= 2;
+
 function makeTerm(phrase, verbs = [], context = [], unless = null, unlessLabel = null) {
   const anchors = anchorTokens(phrase);
   if (!anchors.length) return null;
+  if (!anchors.some(realWord) && !ONE_LETTER_NAME.test(String(phrase))) return null;
   // A bare generic word ("renames", "work") is not a rule unless a verb or context narrows it.
   if (anchors.every((a) => GENERIC.has(a)) && !verbs.length && !context.length) return null;
   // A term's own words are not its context ("screens in Flutter … Android screens").
@@ -609,7 +615,7 @@ export function deriveGuard(statement, opts = {}) {
       // "…stay in Aircall and are deleted after 90 days": a passive verb is not a thing to prefer.
       if (/^(?:is|are|was|were|be|been|being|gets?|got)\s+\w+(?:ed|en)\b/i.test(item)) continue;
       const toks = contentTokens(item).filter((t) => !/^[0-9.]+$/.test(t));
-      if (toks.length) prefer.push({ label: item, anchors: uniq(toks), verbs: [], context: [] });
+      if (toks.length && (toks.some(realWord) || ONE_LETTER_NAME.test(item))) prefer.push({ label: item, anchors: uniq(toks), verbs: [], context: [] });
     }
   };
 
@@ -1163,6 +1169,17 @@ export function aliasProblem(phrase) {
   const p = String(phrase || '').trim();
   if (deriveGuard('', { explicit: { avoid: [p], taught: [p] } }).avoid.length) return null;
   return `Tenet cannot match “${p}”: an alias needs a specific word from the work item, such as “thumb drive” or “ID photos”.`;
+}
+
+/**
+ * Why an item of a guardrail someone sets ("Avoid: …", "Prefer: …", in Tenet or through an agent)
+ * could never match, or null when it can: "+)+)+)" has no word in it.
+ */
+export function guardrailProblem(phrase, side = 'avoid') {
+  const p = String(phrase || '').trim();
+  const g = deriveGuard('', { explicit: side === 'prefer' ? { prefer: [p] } : { avoid: [p] } });
+  if ((side === 'prefer' ? g.prefer : g.avoid).length) return null;
+  return `Tenet cannot match “${p}”: each ${side === 'prefer' ? 'preferred' : 'ruled-out'} item needs a specific word, such as a product, a kind of data or a place (“Redis”, “card numbers”, “shared drives”).`;
 }
 
 // How a condition reads: allowed only for a scope, only when in a state, only with a step.
