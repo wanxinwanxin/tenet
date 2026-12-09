@@ -50,8 +50,17 @@ const VERB_START = /^(?:port|use|move|migrate|keep|add|make|go|put|send|run|swit
 // "without superseding this ADR" is not a condition: the decision simply applies.
 const ESCAPE_HATCH = /\b(?:supersed\w*|amend\w*|chang\w*|replac\w*)\s+(?:this|the)\s+(?:adr|decision|rule|policy)\b/i;
 
+const uniqBy = (xs, key) => [...new Map(xs.map((x) => [key(x), x])).values()];
+
 // The longest clause read (the longest in the eval sets, sample team and starter pack is 249 characters).
 const MAX_CLAUSE = 2000;
+// Bounds on one rule, so a pasted 200 KB decision still stores (Forge storage holds 240 KB a value):
+// a thing's name up to 200 characters (longest real one: 104), at most 20 exceptions (real: 1), and
+// at most 50 terms read from the sentences (real: 9), leaving room for Guardrail items and taught words.
+const MAX_PHRASE = 200;
+const MAX_EXCEPTIONS = 20;
+const MAX_PARSED_TERMS = 50;
+const MAX_TERMS = 150;
 
 // Words that end an object phrase.
 const PHRASE_STOP =
@@ -118,7 +127,7 @@ function splitList(raw) {
   const out = [];
   for (const p of parts) {
     const c = cleanPhrase(p);
-    if (!c || c.split(/\s+/).length > 8 || STOP_OBJECTS.has(c.toLowerCase()) || VERB_START.test(c)) continue;
+    if (!c || c.length > MAX_PHRASE || c.split(/\s+/).length > 8 || STOP_OBJECTS.has(c.toLowerCase()) || VERB_START.test(c)) continue;
     rawLabelFor.set(c, String(p).trim());
     out.push(c);
   }
@@ -132,7 +141,10 @@ function exceptionItems(raw) {
   const whole = cleanPhrase(String(raw || '').replace(/\.$/, ''), EXCEPT_STOP);
   const parts = whole.split(LIST_SPLIT).map((p) => cleanPhrase(p, EXCEPT_STOP)).filter(Boolean);
   const names = parts.length > 1 && parts.every((p) => p.split(/\s+/).length <= 2);
-  return (names ? parts : [whole]).map((label) => ({ label, anchors: anchorTokens(label).filter((t) => !GENERIC.has(t)) })).filter((e) => e.anchors.length);
+  return (names ? parts : [whole])
+    .filter((label) => label.length <= MAX_PHRASE)
+    .map((label) => ({ label, anchors: anchorTokens(label).filter((t) => !GENERIC.has(t)) }))
+    .filter((e) => e.anchors.length);
 }
 
 // The tokens that must appear for a phrase to count as mentioned. Generic heads are
@@ -471,6 +483,7 @@ export function deriveGuard(statement, opts = {}) {
   // mode 'sentence': "PHI in SMS, push notifications or email bodies: no visit reasons, …" — the
   // context ("in …") and a colon list apply to the whole phrase. mode 'item': one explicit item.
   const addAvoid = (raw, verb, extraContext = [], unlessRaw = null, unlessKind = 'scope', mode = 'sentence') => {
+    if (avoid.length >= MAX_TERMS) return;
     let body = String(raw || '').replace(/\s+[-–—]\s+.*$/, '');
     // A date is never the thing or the place: "no new assets … from 2027-01-15 to 2027-02-05".
     const dated = findDates(body, opts.refDate)[0];
@@ -531,6 +544,7 @@ export function deriveGuard(statement, opts = {}) {
   };
   // Preferred things must be named in full ("platform flag service", not just "flag").
   const addPrefer = (raw) => {
+    if (prefer.length >= MAX_TERMS) return;
     // "Postgres for every datastore and cache in the CDE": the qualifier is not a second preference.
     const body = String(raw || '').replace(PHRASE_STOP, '').replace(PREFER_SCOPE, '');
     for (const item of splitList(body)) {
@@ -914,6 +928,8 @@ export function deriveGuard(statement, opts = {}) {
   //    explicit avoid/prefer lists replace the derived ones (used when someone corrects a wrong
   //    guess). Requirements, freeze windows and conditions ("only with platform review") are kept,
   //    as are derived terms whose label is still in the explicit list.
+  avoid.splice(MAX_PARSED_TERMS);
+  prefer.splice(MAX_PARSED_TERMS);
   const ex = opts.explicit || {};
   const norm = (x) => String(x || '').trim().toLowerCase();
   if (ex.replace) {
@@ -1030,9 +1046,11 @@ export function deriveGuard(statement, opts = {}) {
     recurring,
     residency,
     altSubject: altSubject.length ? altSubject : undefined,
-    exceptions: exceptions.length ? exceptions : undefined,
+    // The same exception said twice is one.
+    exceptions: exceptions.length ? uniqBy(exceptions, (e) => e.label.toLowerCase()).slice(0, MAX_EXCEPTIONS) : undefined,
     reviewBy,
-    topics: uniq(contentTokens(text)).slice(0, 24),
+    // Words, not a pasted 200 KB run of letters.
+    topics: uniq(contentTokens(text).filter((t) => t.length <= 40)).slice(0, 24),
   };
 }
 

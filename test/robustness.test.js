@@ -16,6 +16,7 @@ import * as sync from '../src/lib/sync.js';
 import * as seed from '../src/lib/seed.js';
 import * as actions from '../src/actions.js';
 import * as confluenceMod from '../src/lib/confluence.js';
+import * as jiraMod from '../src/lib/jira.js';
 import { onIssueEvent, onCommentEvent, reviewGate, sweep } from '../src/triggers.js';
 
 beforeEach(() => {
@@ -175,6 +176,30 @@ test('200 KB clauses with sentence shapes repeated thousands of times are read i
   }
   // The rule at the start of a long clause is still read.
   assert.equal(verdictFor({ summary: 'Write the patient name to the logs' }, [D('DEC-1', `PHI must never be written to logs ${big('unless it is ')}`)]), 'conflict');
+});
+
+test('a 200 KB decision keeps a small rule and can be recorded, checked and gated (crash sweep)', async () => {
+  const big = (unit) => unit.repeat(Math.ceil(200_000 / unit.length)).slice(0, 200_000);
+  const repeated = big('No PHI in logs, except hashed MRNs. ');
+  const oneWord = `No Redis, except ${big('x')}`;
+  const distinct = Array.from({ length: 20000 }, (_, i) => `No lib${i}.`).join(' ').slice(0, 200_000);
+  for (const s of [repeated, oneWord, distinct]) {
+    const g = deriveGuard(s, { refDate: today });
+    assert.ok(JSON.stringify(g).length < 20_000, `rule of ${Math.round(JSON.stringify(g).length / 1024)} KB for "${s.slice(0, 30)}…"`);
+  }
+  // The same exception said again is one exception.
+  assert.equal(deriveGuard(repeated).exceptions.length, 1);
+  // A taught word still finds room in a rule that is full.
+  assert.ok(deriveGuard(distinct, { explicit: { avoid: ['thumb drive'], taught: ['thumb drive'] } }).avoid.some((t) => t.label === 'thumb drive'));
+  await seedAll();
+  for (const statement of [repeated, oneWord, distinct]) {
+    await assert.doesNotReject(() => service.recordDecision({ statement }, { accountId: site.me }), statement.slice(0, 30));
+  }
+  const key = (await jiraMod.createIssue({ projectKey: 'KPAY', issueTypeId: '10001', summary: 'Write the patient name to the logs', description: adf.doc([adf.p('')]), labels: [] }, 'user')).key;
+  const ev = await service.evaluateIssue(key);
+  assert.ok(ev.verdicts.some((v) => v.verdict === 'conflict'));
+  const gate = await reviewGate({ issue: { key }, transition: { to: { id: '10002' } }, user: { accountId: site.me } });
+  assert.equal(gate.result, false, 'the open conflict holds the move');
 });
 
 test('a 300 KB work item description is checked in reasonable time and still conflicts', () => {
