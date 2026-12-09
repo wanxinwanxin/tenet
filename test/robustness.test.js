@@ -170,6 +170,9 @@ test('200 KB clauses with sentence shapes repeated thousands of times are read i
     `Redis ${big('is x ')}only maybe`,
     `Redis ${big('is x ')}, not only`,
     `No Redis clusters ${big('except other than apart from ')}`,
+    `Except for ${big('a, ')}`,
+    `Except for x, ${big('no Redis, ')}`,
+    big('except a, '),
   ]) {
     const [, t] = ms(() => deriveGuard(p, { refDate: today }));
     assert.ok(t < 1000, `deriveGuard took ${Math.round(t)} ms on "${p.slice(0, 40)}…"`);

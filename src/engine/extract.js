@@ -387,6 +387,11 @@ const NO_DEPLOYS = /\b(?:no|zero)\s+(?:production\s+|prod\s+)?(?:deploy|deploys|
 // "no web app releases from March 8 through March 12": qualified releases in a bounded window.
 const NO_RELEASES_QUALIFIED = /\b(?:no|zero|don['’]t|do\s+not|never)\s+(?:[\w-]+\s+){1,3}?(?:deploys|deployments|releases|launches|rollouts)\b/i;
 // Recurring windows: "no deploys on Fridays", "…or on the business day before a US bank holiday".
+// "Never deploy payments on Fridays". It cannot cross a period, so it is read period by period, each
+// up to MAX_CLAUSE characters: on one 200 KB run with no period it is quadratic.
+const NO_RELEASE_ON_DAYS = /\b(?:no|never|don['’]t|do\s+not)\b[^.]*\b(?:deploy|release|ship)\w*\b[^.]*\bon\s+(?:(?:sun|mon|tues|wednes|thurs|fri|satur)days?|weekends?)\b/i;
+const noReleaseOnDays = (text) =>
+  /(?:sun|mon|tues|wednes|thurs|fri|satur)days?|weekends?/i.test(text) && text.split('.').some((p) => NO_RELEASE_ON_DAYS.test(p.slice(0, MAX_CLAUSE)));
 const WEEKDAYS = { sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 };
 const ON_DAYS = /\b(?:on|over)\s+(?:a\s+|the\s+)?((?:(?:sun|mon|tues|wednes|thurs|fri|satur)days?|weekends?)(?:\s*(?:,|or|and|\/)\s*(?:(?:sun|mon|tues|wednes|thurs|fri|satur)days?|weekends?))*)/i;
 const BEFORE_HOLIDAY = /\b(?:business\s+|working\s+)?day\s+before\s+(?:a\s+|any\s+|the\s+)?(?:us\s+|u\.s\.\s+|federal\s+|bank\s+|public\s+)*(?:bank\s+)?holidays?\b/i;
@@ -573,7 +578,7 @@ export function deriveGuard(statement, opts = {}) {
     const w = findWindow(text, opts.refDate);
     return !!(w?.from && w?.until);
   })();
-  if (FREEZE.test(text) || NO_DEPLOYS.test(text) || qualified || lockRange || /\b(?:no|never|don['’]t|do\s+not)\b[^.]*\b(?:deploy|release|ship)\w*\b[^.]*\bon\s+(?:(?:sun|mon|tues|wednes|thurs|fri|satur)days?|weekends?)\b/i.test(text)) {
+  if (FREEZE.test(text) || NO_DEPLOYS.test(text) || qualified || lockRange || noReleaseOnDays(text)) {
     window = findWindow(text, opts.refDate);
     // A qualified ban with only an end date ("no app-store releases until March 31") is a
     // temporary prohibition, not a freeze on all releases.
