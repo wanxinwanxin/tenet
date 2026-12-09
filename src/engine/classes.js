@@ -176,10 +176,20 @@ const RAW = [
 
 const key = (s) => tokenize(s).join(' ');
 
+// The class's other names are members too ("PHI" ↔ "protected health information", "health data" ↔
+// "clinical data"): every name of two or more words, and a one-word name only when it is the initials
+// of another name ("PHI", "PII"). Other one-word names ("location", "analytics") are too broad to
+// stand for the class in work items.
+function namesAsMembers(keys) {
+  const long = keys.filter((k) => k.includes(' '));
+  const initials = new Set(long.map((k) => k.split(/[\s-]+/).map((w) => w[0]).join('')));
+  return keys.filter((k) => k.includes(' ') || initials.has(k));
+}
+
 export const CLASSES = RAW.map((c) => ({
   name: c.name,
   keys: new Set(c.keys.map(key)),
-  members: [...new Set(c.members.map(key))].map((m) => m.split(' ')),
+  members: [...new Set([...c.members.map(key), ...namesAsMembers(c.keys.map(key))])].map((m) => m.split(' ')),
 }));
 
 /** The class whose abstract name is exactly this phrase (canonical anchors), if any. */

@@ -516,6 +516,15 @@ test('"This should conflict": a taught word matches with any verb, in the decisi
   assert.deepEqual(g.avoid.find((t) => t.label === 'ID photos').verbs, g.avoid[0].verbs);
 });
 
+test('every name of a class is a member of it: an abbreviation matches its long form and back (mock judge 6)', () => {
+  assert.equal(verdictOn('Never send PHI to third-party chatbots.', 'Send protected health information to the vendor chatbot for triage'), 'conflict');
+  assert.equal(verdictOn('Never send protected health information to third-party chatbots.', 'Send the PHI summary to the vendor chatbot'), 'conflict');
+  assert.equal(verdictOn('No health data in the marketing warehouse.', 'Load clinical data into the marketing warehouse for segmentation'), 'conflict');
+  assert.equal(verdictOn('No PII in application logs.', 'Write personally identifiable information to the application logs on failed sign-in'), 'conflict');
+  // Unrelated work stays unflagged.
+  assert.equal(verdictOn('Never send PHI to third-party chatbots.', 'Send release notes to the vendor chatbot'), 'none');
+});
+
 test('word forms: modifier roots, closed compounds and hosts', () => {
   // Outside set 2, C7.
   const cron = 'Batch jobs are orchestrated in Airflow. Avoid cron-scheduled scripts on individual hosts.';
