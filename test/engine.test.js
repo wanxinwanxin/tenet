@@ -991,3 +991,22 @@ test('a purpose clause ("to cut …", "in order to", "so that") is never the rul
   assert.equal(describeGuard(deriveGuard('Do not copy production data to staging.')), 'Avoid: production data in staging');
   assert.equal(describeGuard(deriveGuard('We prefer to keep customer data in the EU.')), 'Prefer: customer data in the EU');
 });
+
+test('"decided against X", "ruled out X", "rejected the proposal to use X" rule X out (mock judge 7)', () => {
+  assert.equal(describeGuard(deriveGuard('We decided against Snowflake for the analytics warehouse.')), 'Avoid: Snowflake');
+  assert.equal(verdictOn('We decided against Snowflake for the analytics warehouse.', 'Load the finance dashboards into Snowflake'), 'conflict');
+  assert.equal(describeGuard(deriveGuard('We decided against Snowflake and went with BigQuery.')), 'Avoid: Snowflake · Prefer: BigQuery');
+  assert.equal(describeGuard(deriveGuard('We decided against Snowflake in favour of BigQuery.')), 'Avoid: Snowflake · Prefer: BigQuery');
+  assert.equal(describeGuard(deriveGuard('The team decided against using spot-market carriers.')), 'Avoid: spot-market carriers');
+  assert.equal(describeGuard(deriveGuard('Decided against: MongoDB.')), 'Avoid: MongoDB');
+  assert.equal(describeGuard(deriveGuard('The board voted against offshore data processing.')), 'Avoid: offshore data processing');
+  assert.equal(describeGuard(deriveGuard('We ruled out offshore call centres for the Nordics.')), 'Avoid: offshore call centres');
+  assert.equal(describeGuard(deriveGuard('Snowflake was rejected.')), 'Avoid: Snowflake');
+  // What a system rejects is not a decision against it.
+  assert.equal(deriveGuard('Posts without a key are rejected.').avoid.length, 0);
+  // What was proposed, not "the proposal", and its act.
+  const scans = deriveGuard('We rejected the request to store passport scans on shared drives.');
+  assert.deepEqual(scans.avoid.map((t) => t.label), ['passport scans in shared drives']);
+  assert.deepEqual(scans.avoid[0].verbs, ['store']);
+  assert.equal(describeGuard(deriveGuard('After review, the committee rejected the proposal to use Snowflake.')), 'Avoid: Snowflake');
+});

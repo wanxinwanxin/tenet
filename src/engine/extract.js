@@ -325,6 +325,15 @@ const PROHIBITIONS = [
   // do not / don't / never / no longer <verb> X
   /\b(?:do\s+not|don['’]t|never|no\s+longer|stop|cease)\s+(\w+)(?:\s+(?:up|in|on|out))?\s+(.+)/i,
 ];
+// "We decided against Snowflake", "voted against …", "ruled out X", "rejected the proposal to use X":
+// what was turned down is ruled out. Group 1 is the word before a proposal's act ("to store …").
+const DECIDED_AGAINST =
+  /\b(?:(?:decided|decides?|voted?|opted|opts?|chose|argued|came\s+down|went|recommend(?:s|ed)?|advised?)\s+against|rul(?:e|es|ed)\s+out|(?:rejected|declined|turned\s+down|vetoed)\s+(?:the\s+|a\s+|an\s+|our\s+|their\s+)?(?:proposals?|ideas?|options?|plans?|requests?|suggestions?|rfcs?|pitch(?:es)?|motions?)\s+(to|of|for))\s*:?\s+(.+)$/i;
+// Past tense only: "Posts without a key are rejected" is what a system does, not a decision.
+const X_REJECTED = /^(.+?)\s+(?:was|were|has\s+been|have\s+been)\s+(?:rejected|ruled\s+out|turned\s+down|voted\s+down)\b/i;
+// "… and went with BigQuery", "… in favour of BigQuery": what was picked instead.
+const PICKED_INSTEAD =
+  /\s*,?\s+(?:in\s+favou?r\s+of|and\s+(?:instead\s+)?(?:will\s+)?(?:went|go|chose|choose|picked|pick|use|used|adopted|adopt|stay(?:ed)?|stick|stuck|kept|keep|buy|bought|build|built)\s+(?:with\s+|on\s+)?)(.+)$/i;
 const NO_X = /\b(?:no|zero)\s+(?:new\s+|more\s+|additional\s+|further\s+|extra\s+)?(.+)/i;
 // "The full key is displayed once and is never stored, logged, or emailed."
 const NEVER_PASSIVE = /^(.+?)\s+(?:is|are)\s+never\s+((?:\w+(?:ed|en)|sent|kept|written|put|shared)(?:\s*(?:,\s*(?:or\s+|and\s+)?|\s+or\s+|\s+and\s+)(?:\w+(?:ed|en)|sent|kept|written|put|shared))*)\b/i;
@@ -734,11 +743,11 @@ export function deriveGuard(statement, opts = {}) {
     if (purpose && purpose.index > 0) clause = clause.slice(0, purpose.index).trim();
     clauseLimit = limitOf(clause);
     if (clauseLimit) clause = clause.slice(0, clauseLimit.index).trim();
-    clause = clause.replace(/^(?:going\s+forward|from\s+now\s+on|effective\s+immediately|as\s+of\s+today|moving\s+forward|in\s+future|in\s+the\s+future|decision|decided|agreed)\s*[,:]?\s*/i, '');
+    clause = clause.replace(/^(?:going\s+forward|from\s+now\s+on|effective\s+immediately|as\s+of\s+today|moving\s+forward|in\s+future|in\s+the\s+future|decision|decided(?!\s+(?:against|not)\b)|agreed)\s*[,:]?\s*/i, '');
     // A short label before a colon ("Per security review:", "Expand/contract only:") is not the rule.
     const pre = /^([^:]{1,40}):\s+(?=\S)/.exec(clause);
     // A rule before the colon ("Never log cardholder data: no card numbers, CVV …") is kept.
-    if (pre && pre[1].trim().split(/\s+/).length <= 6 && !/^(?:avoid|prefer|requires?|applies)\b/i.test(pre[1]) && !/\b(?:never|no|not|don['’]t|avoid|ban|must|only|stop)\b/i.test(pre[1]) && !X_IS_BANNED.test(pre[1]) && !X_GOES_AWAY.test(pre[1]) && !STANDARD_DECL.test(pre[1])) clause = clause.slice(pre[0].length);
+    if (pre && pre[1].trim().split(/\s+/).length <= 6 && !/^(?:avoid|prefer|requires?|applies)\b/i.test(pre[1]) && !/\b(?:never|no|not|don['’]t|avoid|ban|must|only|stop|against|rejected|ruled\s+out)\b/i.test(pre[1]) && !X_IS_BANNED.test(pre[1]) && !X_GOES_AWAY.test(pre[1]) && !STANDARD_DECL.test(pre[1])) clause = clause.slice(pre[0].length);
     // "until April 15, 2027, no new third-party scripts…": the rule expires.
     const until = /\buntil\s+([^,;]+)/i.exec(clause);
     if (until && kind !== 'freeze') {
@@ -812,6 +821,22 @@ export function deriveGuard(statement, opts = {}) {
       continue;
     }
 
+    // "We decided against Snowflake and went with BigQuery": Snowflake ruled out, BigQuery preferred.
+    const against = kind !== 'freeze' ? DECIDED_AGAINST.exec(clause) : null;
+    const rejected = kind !== 'freeze' && !against ? X_REJECTED.exec(clause) : null;
+    if (against || rejected) {
+      let rest = against ? against[2] : rejected[1];
+      const instead = PICKED_INSTEAD.exec(rest);
+      if (instead) {
+        addPrefer(instead[1]);
+        rest = rest.slice(0, instead.index);
+      }
+      // The act turned down: "the proposal to store passport scans …", "against using X".
+      const act = against?.[1] === 'to' ? /^(\w+)\s+(.+)$/.exec(rest) : /^(\w+ing)\s+(.+)$/i.exec(rest);
+      if (act) addAvoid(act[2], act[1]);
+      else addAvoid(rest);
+      continue;
+    }
     // "X is only sent over Y": Y is the standard for X; other channels conflict when X is named.
     const via = ONLY_VIA.exec(clause);
     if (via) {
