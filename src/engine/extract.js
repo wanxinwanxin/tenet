@@ -1092,6 +1092,16 @@ export function deriveGuard(statement, opts = {}) {
 }
 
 // One-line human summary of a guardrail, used in UI and agent responses.
+/**
+ * Why a word taught to a decision ("This should conflict") could never match, or null when it can:
+ * "🔥🔥", "(((", "the of and" have no word Tenet matches on.
+ */
+export function aliasProblem(phrase) {
+  const p = String(phrase || '').trim();
+  if (deriveGuard('', { explicit: { avoid: [p], taught: [p] } }).avoid.length) return null;
+  return `Tenet cannot match “${p}”: an alias needs a specific word from the work item, such as “thumb drive” or “ID photos”.`;
+}
+
 // How a condition reads: allowed only for a scope, only when in a state, only with a step.
 export const CONDITION_WORD = { scope: 'for', state: 'when', process: 'with' };
 

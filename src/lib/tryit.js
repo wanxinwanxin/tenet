@@ -1,7 +1,7 @@
 // "Try your own": check pasted decisions against a pasted work item or plan, so anyone can test
 // the engine on their own words in a minute. Pure: nothing is stored or written.
 
-import { deriveGuard, describeGuard } from '../engine/extract.js';
+import { aliasProblem, deriveGuard, describeGuard } from '../engine/extract.js';
 import { dueDay, evaluate, nearest, suggestAlias } from '../engine/match.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -20,15 +20,21 @@ export function splitDecisions(text) {
 export function tryOwn({ decisions = '', work = '', dueDate = null, index = [], aliases = {} }) {
   const t = today();
   const lines = splitDecisions(decisions);
-  const pasted = lines.slice(0, MAX_DECISIONS).map((statement, i) => ({
-    id: `T-${i + 1}`,
-    statement,
-    title: statement,
-    status: 'active',
-    // Aliases taught in this session ("This should conflict") join the pasted decision's guardrail.
-    guard: deriveGuard(statement, { refDate: t, explicit: aliases[`T-${i + 1}`]?.length ? { avoid: aliases[`T-${i + 1}`], taught: aliases[`T-${i + 1}`] } : undefined }),
-    aliases: aliases[`T-${i + 1}`] || [],
-  }));
+  const pasted = lines.slice(0, MAX_DECISIONS).map((statement, i) => {
+    // Aliases taught in this session ("This should conflict") join the pasted decision's guardrail;
+    // one Tenet could never match is left out and said so.
+    const taught = aliases[`T-${i + 1}`] || [];
+    const good = taught.filter((a) => !aliasProblem(a));
+    return {
+      id: `T-${i + 1}`,
+      statement,
+      title: statement,
+      status: 'active',
+      guard: deriveGuard(statement, { refDate: t, explicit: good.length ? { avoid: good, taught: good } : undefined }),
+      aliases: good,
+      aliasProblems: taught.map(aliasProblem).filter(Boolean),
+    };
+  });
   const workLines = String(work || '').trim().split(/\n+/);
   const item = { summary: workLines[0] || '', description: workLines.slice(1).join('\n'), dueDate: dueDate ? String(dueDate).trim() : null };
   const all = [...pasted, ...index];
@@ -55,7 +61,7 @@ export function tryOwn({ decisions = '', work = '', dueDate = null, index = [], 
         : near.length
           ? 'Not flagged.'
           : 'Not flagged, and no decision shares a word with this text (common words such as “add” or “new” aside).',
-    interpreted: pasted.map((d) => ({ id: d.id, statement: d.statement, kind: d.guard.kind, aliases: d.aliases, noRule: !describeGuard(d.guard), guardrail: describeGuard(d.guard) ? `${describeGuard(d.guard)}${d.guard.otherLanguage ? ` (${d.guard.otherLanguage} sentence${d.guard.otherLanguage > 1 ? 's' : ''} not in English ${d.guard.otherLanguage > 1 ? 'were' : 'was'} not read)` : ''}` : (d.guard.language === 'other' ? 'No rule recognised (Tenet reads English decisions).' : 'No rule recognised (add “Avoid:” / “Prefer:” lines to an ADR, or phrase it as “We will not …”).') })),
+    interpreted: pasted.map((d) => ({ id: d.id, statement: d.statement, kind: d.guard.kind, aliases: d.aliases, aliasProblems: d.aliasProblems, noRule: !describeGuard(d.guard), guardrail: describeGuard(d.guard) ? `${describeGuard(d.guard)}${d.guard.otherLanguage ? ` (${d.guard.otherLanguage} sentence${d.guard.otherLanguage > 1 ? 's' : ''} not in English ${d.guard.otherLanguage > 1 ? 'were' : 'was'} not read)` : ''}` : (d.guard.language === 'other' ? 'No rule recognised (Tenet reads English decisions).' : 'No rule recognised (add “Avoid:” / “Prefer:” lines to an ADR, or phrase it as “We will not …”).') })),
     counts: result.counts,
     verdicts: result.verdicts.map((v) => ({
       decisionId: v.decisionId,

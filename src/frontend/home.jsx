@@ -756,6 +756,11 @@ function TryOwn() {
               {(d.aliases || []).map((a) => (
                 <Lozenge key={a} appearance="new">{`team alias: ${a}`}</Lozenge>
               ))}
+              {(d.aliasProblems || []).map((p) => (
+                <Text key={p} size="small" color="color.text.danger">
+                  {p}
+                </Text>
+              ))}
             </Row>
           ))}
           {res.interpreted.length && (res.interpreted.some((d) => d.noRule) || !res.verdicts.some((v) => v.verdict === 'conflict' || v.verdict === 'check')) ? (

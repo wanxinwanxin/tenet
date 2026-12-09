@@ -6,7 +6,7 @@ import * as jira from './jira.js';
 import * as confluence from './confluence.js';
 import * as sync from './sync.js';
 import { evaluate, search as searchDecisions, isActive, nearest, suggestAlias } from '../engine/match.js';
-import { describeGuard, deriveGuard } from '../engine/extract.js';
+import { aliasProblem, describeGuard, deriveGuard } from '../engine/extract.js';
 import { toRecord, scopeFrom, mergeExplicit } from '../engine/records.js';
 import { scopeContext, scopeLabel } from '../engine/scope.js';
 import { adf, normaliseRef } from '../engine/adf.js';
@@ -604,6 +604,8 @@ async function refreshBriefIfPresent(key, ev) {
 export async function addAlias(decisionId, phrase, { accountId = null, via = 'Tenet', issueKey = null } = {}) {
   const words = String(phrase || '').trim().replace(/\s+/g, ' ');
   if (words.length < 2 || words.length > 60) throw new Error('An alias is a word or short phrase (2–60 characters).');
+  const problem = aliasProblem(words);
+  if (problem) throw new Error(problem);
   const d = await store.getDecision(decisionId);
   if (!d) throw new Error(`No decision ${decisionId}.`);
   if (!(await canManage(d, accountId))) throw new Error(`Only the owner of ${d.id} or a Jira admin can teach it new words.`);

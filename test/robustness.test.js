@@ -205,6 +205,19 @@ test('a 200 KB decision keeps a small rule and can be recorded, checked and gate
   assert.equal(gate.result, false, 'the open conflict holds the move');
 });
 
+test('a taught word Tenet cannot match is refused with a reason, not silently kept (crash sweep)', async () => {
+  await seedAll();
+  for (const phrase of ['🔥🔥', '(((', 'the of and']) {
+    await assert.rejects(() => service.addAlias('DEC-1', phrase, { accountId: site.me }), /cannot match/, phrase);
+  }
+  // Punctuation and emoji around a word are fine.
+  for (const phrase of ['thumb-drive!!!', 'ID 🪪 photos']) await assert.doesNotReject(() => service.addAlias('DEC-1', phrase, { accountId: site.me }), phrase);
+  // Try your own drops it from the rule and says why.
+  const r = tryOwn({ decisions: 'We never store passport scans on shared drives.', work: 'Upload 🔥🔥 to the shared drive', aliases: { 'T-1': ['🔥🔥', 'ID photos'] } });
+  assert.deepEqual(r.interpreted[0].aliases, ['ID photos']);
+  assert.match(r.interpreted[0].aliasProblems[0], /cannot match “🔥🔥”/);
+});
+
 test('a 300 KB work item description is checked in reasonable time and still conflicts', () => {
   const filler = 'The gateway retries the authorisation and records the latency histogram for the merchant dashboard. ';
   const description = `${filler.repeat(1500)}Log the full card payload at INFO so on-call can replay it. ${filler.repeat(1500)}`;
