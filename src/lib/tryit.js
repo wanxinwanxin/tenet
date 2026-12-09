@@ -55,7 +55,7 @@ export function tryOwn({ decisions = '', work = '', dueDate = null, index = [], 
         : near.length
           ? 'Not flagged.'
           : 'Not flagged, and no decision shares a word with this text (common words such as “add” or “new” aside).',
-    interpreted: pasted.map((d) => ({ id: d.id, statement: d.statement, kind: d.guard.kind, aliases: d.aliases, noRule: !describeGuard(d.guard), guardrail: describeGuard(d.guard) || (d.guard.language === 'other' ? 'No rule recognised (Tenet reads English decisions).' : 'No rule recognised (add “Avoid:” / “Prefer:” lines to an ADR, or phrase it as “We will not …”).') })),
+    interpreted: pasted.map((d) => ({ id: d.id, statement: d.statement, kind: d.guard.kind, aliases: d.aliases, noRule: !describeGuard(d.guard), guardrail: describeGuard(d.guard) ? `${describeGuard(d.guard)}${d.guard.otherLanguage ? ` (${d.guard.otherLanguage} sentence${d.guard.otherLanguage > 1 ? 's' : ''} not in English ${d.guard.otherLanguage > 1 ? 'were' : 'was'} not read)` : ''}` : (d.guard.language === 'other' ? 'No rule recognised (Tenet reads English decisions).' : 'No rule recognised (add “Avoid:” / “Prefer:” lines to an ADR, or phrase it as “We will not …”).') })),
     counts: result.counts,
     verdicts: result.verdicts.map((v) => ({
       decisionId: v.decisionId,

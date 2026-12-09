@@ -885,6 +885,17 @@ test('non-English decisions without accents, and mixed with English product name
   ]) assert.notEqual(deriveGuard(s).language, 'other', s);
 });
 
+test('a decision mixing languages: the English sentences are read, the others skipped and said so (crash sweep)', async () => {
+  const mixed = 'No usaremos Redis para nada. We will not add MongoDB.';
+  const g = deriveGuard(mixed);
+  assert.equal(describeGuard(g), 'Avoid: MongoDB');
+  assert.equal(g.otherLanguage, 1);
+  assert.equal(deriveGuard('We will not use Redis. Usaremos Postgres para todos los bloqueos.').otherLanguage, 1);
+  assert.equal(deriveGuard('We will not use Redis.').otherLanguage, undefined);
+  const { tryOwn } = await import('../src/lib/tryit.js');
+  assert.equal(tryOwn({ decisions: mixed, work: 'Store events in MongoDB' }).interpreted[0].guardrail, 'Avoid: MongoDB (1 sentence not in English was not read)');
+});
+
 test('with nothing flagged, a register no bigger than the list shows every decision (mock judge 5, ISR)', async () => {
   const { tryOwn } = await import('../src/lib/tryit.js');
   const r = tryOwn({ decisions: 'No floating-point math in interrupt service routines.', work: 'Compute the PID output using doubles inside the timer ISR.' });

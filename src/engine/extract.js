@@ -7,7 +7,7 @@
 // explicitly (ADR "Guardrail" section, the register UI, or an AI agent calling
 // tenet-update-guardrail), so the AI does the understanding once and Tenet enforces it.
 
-import { contentTokens, sentences, uniq, verbKey, verbStem, isNotEnglish } from './text.js';
+import { contentTokens, sentences, uniq, verbKey, verbStem, isNotEnglish, isForeignSentence } from './text.js';
 import { findWindow, findDates } from './dates.js';
 import { alternativesFor } from './families.js';
 import { classFor, classWithin, membersFor, expandWithin } from './classes.js';
@@ -652,7 +652,14 @@ export function deriveGuard(statement, opts = {}) {
   let standard = false;
   let expires = null;
   const exceptions = [];
+  let otherLanguage = 0;
   for (const rawClause of sentences(text)) {
+    // A sentence in another language inside an English decision is not read ("No usaremos Redis para
+    // nada" is not "no usaremos Redis"); it is counted, so the reading can say so.
+    if (isForeignSentence(rawClause)) {
+      otherLanguage += 1;
+      continue;
+    }
     // A clause is read up to MAX_CLAUSE characters: the sentence-shape patterns ("X is A, not B") are
     // quadratic on a pasted 200 KB "sentence", and real decision sentences are a few hundred characters.
     let clause = rawClause
@@ -1075,6 +1082,7 @@ export function deriveGuard(statement, opts = {}) {
     recurring,
     residency,
     altSubject: altSubject.length ? altSubject : undefined,
+    otherLanguage: otherLanguage || undefined,
     // The same exception said twice is one.
     exceptions: exceptions.length ? uniqBy(exceptions, (e) => e.label.toLowerCase()).slice(0, MAX_EXCEPTIONS) : undefined,
     reviewBy,

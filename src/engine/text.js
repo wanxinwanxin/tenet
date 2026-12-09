@@ -225,7 +225,8 @@ const FOREIGN_FUNCTION_WORDS = new Set(
 );
 // "no" is a function word in English and in Spanish, Portuguese and Italian alike.
 const SHARED_FUNCTION_WORDS = new Set(['no']);
-export function isNotEnglish(text) {
+// The strong signals only (another script, another language's function words): safe on one sentence.
+export function isForeignSentence(text) {
   const str = String(text || '');
   const letters = str.match(/\p{L}/gu) || [];
   const latinLetters = str.match(/\p{Script=Latin}/gu) || [];
@@ -237,7 +238,13 @@ export function isNotEnglish(text) {
   const lower = words.map((w) => w.toLowerCase());
   const english = lower.filter((w) => STOPWORDS.has(w) && !SHARED_FUNCTION_WORDS.has(w)).length;
   const foreign = lower.filter((w) => FOREIGN_FUNCTION_WORDS.has(w)).length;
-  if ((foreign >= 2 && foreign > english) || (foreign >= 1 && english === 0)) return true;
+  return (foreign >= 2 && foreign > english) || (foreign >= 1 && english === 0);
+}
+
+export function isNotEnglish(text) {
+  const str = String(text || '');
+  if (isForeignSentence(str)) return true;
+  if ((str.match(/\p{L}+(?:[-'’]\p{L}+)*/gu) || []).length < 4) return false;
   // Share of English function words, counting inside hyphenated words ("push-to-card").
   const parts = str.match(/\p{L}+/gu) || [];
   const fn = parts.filter((w) => STOPWORDS.has(w.toLowerCase())).length / parts.length;
