@@ -823,6 +823,23 @@ test('non-English decisions get no rule from their wording, and the tokenizer ke
   assert.equal(tryOwn({ decisions: 'No usamos Unreal Blueprints para la lógica de juego.', work: 'x' }).interpreted[0].guardrail, 'No rule recognised (Tenet reads English decisions).');
 });
 
+test('non-English decisions without accents, and mixed with English product names, read as non-English (mock judge 6)', () => {
+  for (const s of [
+    'Usaremos Snowflake para todos los informes nuevos; no se permiten hojas de cálculo.',
+    'No usaremos Jenkins para desplegar; preferimos GitHub Actions.',
+    'Nous n\'utilisons pas Kafka pour les nouveaux services.',
+    'Wir nutzen Terraform für alle neuen Konten.',
+    '新しい pipeline は Dagster を使い、Airflow DAG は追加しない。',
+  ]) assert.equal(deriveGuard(s).language, 'other', s);
+  // English stays English: hyphenated words, place names, a borrowed word.
+  for (const s of [
+    'PHI must be de-identified before it leaves the clinical warehouse.',
+    'Data for Los Angeles stores stays in us-west-2.',
+    'No new Redis clusters, per the platform review.',
+    'Non-production databases never hold real card numbers.',
+  ]) assert.notEqual(deriveGuard(s).language, 'other', s);
+});
+
 test('with nothing flagged, a register no bigger than the list shows every decision (mock judge 5, ISR)', async () => {
   const { tryOwn } = await import('../src/lib/tryit.js');
   const r = tryOwn({ decisions: 'No floating-point math in interrupt service routines.', work: 'Compute the PID output using doubles inside the timer ISR.' });

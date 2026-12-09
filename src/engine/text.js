@@ -203,19 +203,46 @@ export function contentTokens(text) {
   return tokenize(text).filter((t) => !STOPWORDS.has(t) && t.length > 1);
 }
 
-// Is this text in a language other than English? Tenet's rules read English only. Not English: mostly
-// words outside the Latin script ("日本語の決定"), or Latin-script text with few English function words
-// and accented letters ("No usamos Unreal Blueprints para la lógica"), or long text with almost none.
-// Terse English ("Postgres advisory locks replace Redis clusters") has no accents and stays English.
+// Is this text in a language other than English? Tenet's rules read English only. Not English:
+// - a fair share of letters outside the Latin script ("新しい pipeline は Dagster を使う"), even with
+//   English product names in it;
+// - Latin-script text with function words of another language and few English ones ("Usaremos
+//   Snowflake para todos los informes", "Nous n'utilisons pas Kafka pour les nouveaux services");
+// - or with accented letters and few English function words ("No usamos Blueprints para la lógica");
+// - or long text with almost no English function words.
+// Terse English ("Postgres advisory locks replace Redis clusters") has none of these and stays English.
+// The function words below are common in Spanish, French, German, Portuguese, Italian and Dutch and
+// not English words (so not "die", "per", "con", "des", "mit", "pour", "com", "dos", "la", "de").
+const FOREIGN_FUNCTION_WORDS = new Set(
+  (
+    'los las para por que nunca todos todas nuestro nuestra nuestros nuestras una ningún ninguna ninguno debe deben ' +
+    'les nous avec dans sont jamais aucun aucune une cette ces pas ' +
+    'der und nicht kein keine keinen für wir ist sind werden wird niemals eine einen ' +
+    'não nós devem uma ' +
+    'gli sono della delle nel mai nessun nessuna non ' +
+    'het een niet geen voor wij nooit worden'
+  ).split(' ')
+);
+// "no" is a function word in English and in Spanish, Portuguese and Italian alike.
+const SHARED_FUNCTION_WORDS = new Set(['no']);
 export function isNotEnglish(text) {
-  const letters = String(text || '').match(/\p{L}/gu) || [];
-  const latinLetters = String(text || '').match(/\p{Script=Latin}/gu) || [];
-  if (letters.length >= 6 && latinLetters.length / letters.length < 0.5) return true;
-  const words = String(text || '').match(/\p{L}+/gu) || [];
+  const str = String(text || '');
+  const letters = str.match(/\p{L}/gu) || [];
+  const latinLetters = str.match(/\p{Script=Latin}/gu) || [];
+  const other = letters.length - latinLetters.length;
+  if (other >= 6 && other / letters.length >= 0.25) return true;
+  // Words keep their hyphens and apostrophes: "de-identified" is one English word, not "de".
+  const words = str.match(/\p{L}+(?:[-'’]\p{L}+)*/gu) || [];
   if (words.length < 4) return false;
-  const fn = words.filter((w) => STOPWORDS.has(w.toLowerCase())).length / words.length;
-  const accented = words.some((w) => /[^a-z]/i.test(w));
-  return (words.length >= 6 && fn < 0.15 && accented) || (words.length >= 12 && fn < 0.08);
+  const lower = words.map((w) => w.toLowerCase());
+  const english = lower.filter((w) => STOPWORDS.has(w) && !SHARED_FUNCTION_WORDS.has(w)).length;
+  const foreign = lower.filter((w) => FOREIGN_FUNCTION_WORDS.has(w)).length;
+  if ((foreign >= 2 && foreign > english) || (foreign >= 1 && english === 0)) return true;
+  // Share of English function words, counting inside hyphenated words ("push-to-card").
+  const parts = str.match(/\p{L}+/gu) || [];
+  const fn = parts.filter((w) => STOPWORDS.has(w.toLowerCase())).length / parts.length;
+  const accented = parts.some((w) => /[^a-z]/i.test(w));
+  return (parts.length >= 6 && fn < 0.15 && accented) || (parts.length >= 12 && fn < 0.08);
 }
 
 export function isStopword(token) {
