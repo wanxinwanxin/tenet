@@ -485,6 +485,8 @@ function requirementFrom(subjectRaw, verb, objectRaw) {
  * @param {object} [opts.explicit] { avoid: string[], prefer: string[], requires: {when, must}, window, taught: string[] }
  */
 export function deriveGuard(statement, opts = {}) {
+  // depth: a clause read again to find where a leading exception ends (see below).
+  const depth = opts.depth || 0;
   // The rules read English: a decision in another language gets no rule from its wording ("No
   // usamos …" is not "no X"). An explicit Guardrail section or a rule from Rovo's reading still applies.
   if (isNotEnglish(statement)) return { ...deriveGuard('', opts), language: 'other' };
@@ -671,6 +673,18 @@ export function deriveGuard(statement, opts = {}) {
       if (e) {
         exceptions.push(...exceptionItems(tail.slice(e[0].length)));
         clause = clause.slice(0, mid.index).trim();
+      }
+    }
+    // "Except for the session store, no new Redis clusters": the exception first, then the rule. The
+    // rule starts after the last comma that still leaves one ("…, no new Redis, Memcached or Hazelcast").
+    // Such an exception is short: only the first 8 commas in the first 300 characters are tried.
+    const lead = depth < 2 ? EXCEPT_LEAD.exec(clause) : null;
+    if (lead) {
+      const commas = [...clause.matchAll(/,\s*/g)].filter((m) => m.index <= 300).slice(0, 8).reverse();
+      const at = commas.find((m) => deriveGuard(clause.slice(m.index + m[0].length), { refDate: opts.refDate, depth: depth + 1 }).kind !== 'note');
+      if (at) {
+        exceptions.push(...exceptionItems(clause.slice(lead[0].length, at.index)));
+        clause = clause.slice(at.index + at[0].length);
       }
     }
     const exc = EXCEPTION_CLAUSE.exec(clause);

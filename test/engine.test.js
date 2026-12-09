@@ -505,6 +505,20 @@ test('exception tails: empty, negated, several in a row or bracketed (crash swee
   assert.deepEqual(deriveGuard('No Kafka topics other than other than the audit stream.').exceptions.map((e) => e.label), ['audit stream']);
 });
 
+test('an exception before the rule: "Except for X, no Y" (crash sweep)', () => {
+  const redis = 'Except for the session store, no new Redis clusters.';
+  assert.equal(describeGuard(deriveGuard(redis)), 'Avoid: Redis clusters · Exception: session store');
+  assert.equal(verdictOn(redis, 'Add a Redis cluster for rate limits'), 'conflict');
+  assert.equal(verdictOn(redis, 'Add a Redis cluster for the session store'), 'aligned');
+  // A list in the exception, and commas in the rule, each stay on their side.
+  assert.deepEqual(deriveGuard('Except for the session store, the rate limiter and the job queue, no new Redis clusters.').exceptions.map((e) => e.label), ['session store', 'rate limiter', 'job queue']);
+  const list = deriveGuard('Apart from the session store, we will not add Redis, Memcached or Hazelcast.');
+  assert.deepEqual(list.exceptions.map((e) => e.label), ['session store']);
+  assert.deepEqual(list.avoid.map((t) => t.label), ['Redis', 'Memcached', 'Hazelcast']);
+  // With no rule after it, it is still only an exception.
+  assert.equal(describeGuard(deriveGuard('Never log card numbers. Except for receipts.')), 'Avoid: card numbers · Exception: receipts');
+});
+
 test('a condition after a passive rule is the condition, not the place (mock judge 6)', () => {
   const rec = 'Patient records must never be exported to the research cluster unless they have been de-identified.';
   const t = deriveGuard(rec).avoid[0];
