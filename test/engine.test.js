@@ -485,6 +485,26 @@ test('exceptions: "except", "other than" and "apart from" are an allow-list; wor
   assert.equal(deriveGuard('No new microservices except with a platform review.').exceptions, undefined);
 });
 
+test('exception tails: empty, negated, several in a row or bracketed (crash sweep)', () => {
+  // An empty exception is no exception, and it never becomes the rule's place.
+  const mongo = 'We will not use MongoDB, with the exception of.';
+  assert.equal(describeGuard(deriveGuard(mongo)), 'Avoid: MongoDB');
+  assert.equal(verdictOn(mongo, 'Store events in MongoDB'), 'conflict');
+  assert.equal(describeGuard(deriveGuard('No Redis clusters, except for.')), 'Avoid: Redis clusters');
+  // "except not the MRN" allows nothing.
+  const mrn = 'No PHI in logs, except not the MRN.';
+  assert.equal(deriveGuard(mrn).exceptions, undefined);
+  assert.equal(verdictOn(mrn, 'Write the MRN to the application logs'), 'conflict');
+  assert.equal(deriveGuard('No PHI in logs except when not hashed.').exceptions, undefined);
+  // Several exceptions in a row are kept apart.
+  const several = 'No PHI in logs, except hashed MRNs, other than the audit log, apart from test fixtures.';
+  assert.deepEqual(deriveGuard(several).exceptions.map((e) => e.label), ['hashed MRNs', 'audit log', 'test fixtures']);
+  assert.equal(verdictOn(several, 'Write the patient date of birth to the logs'), 'conflict');
+  // Brackets and a doubled exception word are not part of it.
+  assert.deepEqual(deriveGuard('No PHI in logs, except (other than (apart from hashed MRNs)).').exceptions.map((e) => e.label), ['hashed MRNs']);
+  assert.deepEqual(deriveGuard('No Kafka topics other than other than the audit stream.').exceptions.map((e) => e.label), ['audit stream']);
+});
+
 test('a condition after a passive rule is the condition, not the place (mock judge 6)', () => {
   const rec = 'Patient records must never be exported to the research cluster unless they have been de-identified.';
   const t = deriveGuard(rec).avoid[0];

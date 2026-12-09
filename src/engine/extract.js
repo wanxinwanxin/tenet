@@ -77,8 +77,11 @@ const EXCEPTION_CLAUSE =
 // Words that open an exception after the rule: "…, except for X", "… other than X", "… apart from X".
 // ("except with/after/via" is a condition, "allowed only with": see CONDITION.)
 const EXCEPT_WORDS = String.raw`except(?:ion)?\s+(?:for|when|where|if)|with\s+the\s+exception\s+of|except(?!\s+(?:with|after|via)\b)|other\s+than|apart\s+from|aside\s+from`;
-const EXCEPT_TAIL = new RegExp(String.raw`(?:\s*[,;–—]|\s+-)?\s+(?=(?:${EXCEPT_WORDS})\s)`, 'i');
-const EXCEPT_LEAD = new RegExp(String.raw`^(?:${EXCEPT_WORDS})\s+`, 'i');
+// The words may end the clause ("…, with the exception of."): an empty exception, cut all the same.
+const EXCEPT_TAIL = new RegExp(String.raw`(?:\s*[,;–—]|\s+-)?\s+(?=(?:${EXCEPT_WORDS})(?:\s|[.!?,;:]*$))`, 'i');
+const EXCEPT_LEAD = new RegExp(String.raw`^(?:${EXCEPT_WORDS})(?:\s+|[.!?,;:]*$)`, 'i');
+// Another exception word inside the exception starts another one ("hashed MRNs, other than the audit log").
+const EXCEPT_SPLIT = new RegExp(String.raw`[,;–—]?\s*\b(?:${EXCEPT_WORDS})\b`, 'gi');
 
 const FILLER =
   /\b(?:anywhere(?:\s+else)?|at\s+all|ever|whatsoever|in\s+any\s+(?:form|way|shape(?:\s+or\s+form)?)|of\s+any\s+kind|under\s+any\s+circumstances?|for\s+any\s+reason|in\s+any\s+case|whatever)\b/gi;
@@ -137,11 +140,19 @@ function splitList(raw) {
 // An exception runs to the end of its clause: "de-identified extracts approved by the privacy board"
 // keeps who approves them. A list of short names ("Go and Kotlin") is one exception each.
 const EXCEPT_STOP = new RegExp(PHRASE_STOP.source.replace('|by|', '|'), 'i');
+// Brackets are not part of it ("(other than (apart from hashed MRNs))"), and a negated one ("except not
+// the MRN") allows nothing.
 function exceptionItems(raw) {
-  const whole = cleanPhrase(String(raw || '').replace(/\.$/, ''), EXCEPT_STOP);
-  const parts = whole.split(LIST_SPLIT).map((p) => cleanPhrase(p, EXCEPT_STOP)).filter(Boolean);
-  const names = parts.length > 1 && parts.every((p) => p.split(/\s+/).length <= 2);
-  return (names ? parts : [whole])
+  const out = [];
+  for (const piece of String(raw || '').replace(/[()[\]{}]/g, ' ').split(EXCEPT_SPLIT)) {
+    if (/^\s*(?:not|no|never|none|nothing)\b/i.test(piece)) continue;
+    const whole = cleanPhrase(piece.trim().replace(/\.$/, ''), EXCEPT_STOP);
+    if (!whole) continue;
+    const parts = whole.split(LIST_SPLIT).map((p) => cleanPhrase(p, EXCEPT_STOP)).filter(Boolean);
+    const names = parts.length > 1 && parts.every((p) => p.split(/\s+/).length <= 2);
+    out.push(...(names ? parts : [whole]));
+  }
+  return out
     .filter((label) => label.length <= MAX_PHRASE)
     .map((label) => ({ label, anchors: anchorTokens(label).filter((t) => !GENERIC.has(t)) }))
     .filter((e) => e.anchors.length);
@@ -652,9 +663,8 @@ export function deriveGuard(statement, opts = {}) {
     if (mid && mid.index > 0) {
       const tail = clause.slice(mid.index + mid[0].length);
       const e = EXCEPT_LEAD.exec(tail);
-      const items = e ? exceptionItems(tail.slice(e[0].length)) : [];
-      if (items.length) {
-        exceptions.push(...items);
+      if (e) {
+        exceptions.push(...exceptionItems(tail.slice(e[0].length)));
         clause = clause.slice(0, mid.index).trim();
       }
     }
