@@ -116,18 +116,24 @@ const AFTER_CUES = new Set(
   'masked redacted removed dropped stripped scrubbed hashed encrypted tokenised tokenized omitted excluded filtered truncated obfuscated anonymised anonymized'.split(' ')
 );
 
+// The sentence-wide patterns below read this far around the hit: a pasted 200 KB plan is one
+// "sentence", and on it they are quadratic. Real sentences fit well inside.
+const AROUND = 400;
+
 function isRemoval(sent, idx, prefer = [], term = null) {
+  const from = Math.max(0, sent.toks[idx].start - AROUND);
+  const near = sent.sentence.slice(from, sent.toks[idx].end + AROUND);
   // "Move the access token from localStorage to an httpOnly cookie": leaving the forbidden place.
-  const mv = /\b(?:mov|migrat|switch|port|shift)\w*\b.*?\bfrom\b(.*?)\b(?:to|into|onto)\b/i.exec(sent.sentence);
+  const mv = /\b(?:mov|migrat|switch|port|shift)\w*\b.*?\bfrom\b(.*?)\b(?:to|into|onto)\b/i.exec(near);
   if (mv) {
-    const a = mv.index + mv[0].length - mv[1].length - 3;
+    const a = from + mv.index + mv[0].length - mv[1].length - 3;
     const b = a + mv[1].length + 3;
     const inSpan = (t) => t.start >= a && t.end <= b;
     const watch = new Set([...(term?.anchors || []), ...(term?.context || [])]);
     if (sent.toks.some((t) => inSpan(t) && watch.has(t.token))) return true;
   }
   // "Move the PIN out of application.properties into Vault", "get card numbers out of the logs".
-  if (/\b(?:mov\w*|tak\w*|pull\w*|get\w*|keep\w*|rip\w*)\b[^.]*\bout\s+of\b/i.test(sent.sentence)) return true;
+  if (/\b(?:mov\w*|tak\w*|pull\w*|get\w*|keep\w*|rip\w*)\b[^.]*\bout\s+of\b/i.test(near)) return true;
   // "Do not delete audit logs": deleting them is the act ruled out, not a move away from them.
   const ownAct = (raw) => term?.verbs?.length > 0 && term.verbs.includes(verbKey(raw));
   for (let i = Math.max(0, idx - 6); i < idx; i++) {

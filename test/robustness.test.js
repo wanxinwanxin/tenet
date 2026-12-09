@@ -181,6 +181,18 @@ test('200 KB clauses with sentence shapes repeated thousands of times are read i
   assert.equal(verdictFor({ summary: 'Write the patient name to the logs' }, [D('DEC-1', `PHI must never be written to logs ${big('unless it is ')}`)]), 'conflict');
 });
 
+test('a 200 KB pasted plan, one long sentence repeating a decision\'s words, is checked in under a second (crash sweep, mock judge 7)', () => {
+  const big = (unit) => unit.repeat(Math.ceil(200_000 / unit.length)).slice(0, 200_000);
+  const prefer = D('DEC-1', 'We prefer to keep customer data in the EU.');
+  for (const unit of ['prefer to keep ', 'move keep take get ', 'migrate from x ']) {
+    const decisions = [D('DEC-9', big(unit)), prefer];
+    const [, t] = ms(() => evaluate({ summary: 'Share data', description: big(unit) }, decisions, { today }));
+    assert.ok(t < 1000, `evaluate took ${Math.round(t)} ms on "${unit}"`);
+  }
+  // A real sentence still reads as moving away.
+  assert.equal(verdictFor({ summary: 'Move the PIN out of application.properties into Vault' }, [D('DEC-2', 'Never keep the PIN in application.properties.')], 'DEC-2'), 'aligned');
+});
+
 test('a 200 KB decision keeps a small rule and can be recorded, checked and gated (crash sweep)', async () => {
   const big = (unit) => unit.repeat(Math.ceil(200_000 / unit.length)).slice(0, 200_000);
   const repeated = big('No PHI in logs, except hashed MRNs. ');
