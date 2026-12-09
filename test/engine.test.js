@@ -1051,3 +1051,26 @@ test('a guardrail needs a real word: regex-like junk is no rule, and setting it 
   assert.equal(guardrailProblem('card numbers'), null);
   assert.equal(guardrailProblem('Postgres advisory locks', 'prefer'), null);
 });
+
+test('a day and month with no year, near a freeze: never "no due date"; a date that has passed says so (mock judge 7)', () => {
+  const freeze = 'No WMS releases from 14 December to 4 January (peak freeze).';
+  const on = (summary, today) => {
+    const d = { id: 'D-1', statement: freeze, status: 'active', guard: deriveGuard(freeze, { refDate: '2026-12-01' }) };
+    const v = evaluate({ summary, description: '' }, [d], { today, relatedLimit: 0 }).verdicts.find((x) => x.verdict !== 'related');
+    return v ? [v.verdict, v.reasons.join(' ')] : ['none', ''];
+  };
+  // Before the date: the usual answers.
+  assert.equal(on('Deploy the WMS slotting change on 5 December', '2026-12-01')[0], 'none');
+  assert.equal(on('Deploy the WMS slotting change on 18 December', '2026-12-09')[0], 'conflict');
+  assert.equal(on('Release the WMS fix on 2 Jan', '2026-12-09')[0], 'conflict');
+  assert.equal(on('Release the WMS fix on 5 January', '2026-12-09')[0], 'none');
+  // The day has passed and the work is not done: a check that names the date, not "no due date".
+  const [verdict, reasons] = on('Deploy the WMS slotting change on 5 December', '2026-12-09');
+  assert.equal(verdict, 'check');
+  assert.match(reasons, /Planned for Dec 5 \(in its text\), a date that has passed/);
+  assert.doesNotMatch(reasons, /no due date/);
+  // A passed day inside the freeze, with the work not done, is inside it.
+  assert.equal(on('Deploy the WMS slotting change on 15 December', '2026-12-20')[0], 'conflict');
+  // A date that is not a plan ("approved 5 Dec") is not when the work ships.
+  assert.doesNotMatch(on('Deploy the WMS slotting change (CAB approved 5 Dec)', '2026-12-09')[1], /Planned for/);
+});

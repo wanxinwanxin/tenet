@@ -262,9 +262,15 @@ export function dueDay(v) {
 
 // With no due date, a date written where the work names its release ("… on 18 December 2026"):
 // the earliest one from today on. Past dates say what happened, not when the work ships.
+// The day the work's text plans it for: the first one still ahead, else the last one that has passed
+// and is written as a plan ("deploy on 5 December", not done on the 9th; not "CAB approved 28 Jan").
+const PLAN_BEFORE_DATE = /\b(?:on|by|for|before|until|till)\s+(?:the\s+)?$/i;
 function plannedDay(hitSents, today) {
-  const days = hitSents.flatMap((x) => findDates(x.sentence, today).map((d) => d.value)).filter((v) => v >= today).sort();
-  return days[0] || null;
+  const found = hitSents.flatMap((x) => findDates(x.sentence, today).map((d) => ({ ...d, planned: PLAN_BEFORE_DATE.test(x.sentence.slice(0, d.index)) })));
+  const ahead = found.map((d) => d.value).filter((v) => v >= today).sort()[0];
+  if (ahead) return { day: ahead, passed: false };
+  const passed = found.filter((d) => d.planned).map((d) => d.value).sort();
+  return passed.length ? { day: passed[passed.length - 1], passed: true } : null;
 }
 
 // "the old Airflow DAG stays untouched", "leave the Jenkins pipeline as is": named, not acted on.
@@ -778,12 +784,19 @@ export function evaluate(item, decisions, opts = {}) {
         const dueSents = sents.filter((x) => DUE_IN_TEXT.test(x.sentence)).map((x) => ({ sent: x }));
         const named = field ? [] : g.window.scope?.length || g.window.acts?.length ? [...hits, ...dueSents] : [...hits, ...(releaseTerm ? findMentions(sents, releaseTerm) : []), ...storeMentions(sents), ...findMentions(sents, prodTerm), ...dueSents];
         const evTerm = g.window.scope?.length ? { label: g.window.scopeLabel, anchors: g.window.scope.flat() } : releaseTerm;
-        const due = field || plannedDay(uniq(named.map((h) => h.sent)), today);
+        const planned = field ? null : plannedDay(uniq(named.map((h) => h.sent)), today);
+        const due = field || planned?.day || null;
+        const near = (!g.window.until || g.window.until >= today) && (!g.window.from || addDays(g.window.from, -21) <= today);
         if (due && inWindow(due, g.window)) {
           verdict = 'conflict';
           base.reasons.push(`${field ? 'Due' : 'Planned for'} ${fmtDay(due)}${field ? '' : ' (in its text)'}, inside the ${g.window.name || 'freeze'}${g.window.scopeLabel ? ` on ${g.window.scopeLabel}` : ''} (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}).`);
           base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, evTerm));
-        } else if (!due && releaseWork && (!g.window.until || g.window.until >= today) && (!g.window.from || addDays(g.window.from, -21) <= today)) {
+        } else if (planned?.passed && releaseWork && near) {
+          // "Deploy on 5 December", not done on the 9th: it will ship later, perhaps inside the freeze.
+          verdict = 'check';
+          base.reasons.push(`Planned for ${fmtDay(due)} (in its text), a date that has passed, while ${g.window.name ? `the ${g.window.name}` : 'a freeze'} is near (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}). Set a new date outside it.`);
+          base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, evTerm));
+        } else if (!due && releaseWork && near) {
           verdict = 'check';
           base.reasons.push(`${g.window.scopeLabel ? `Work on ${g.window.scopeLabel}` : g.window.acts ? 'Work' : 'Release work'} with no due date while ${g.window.name ? `the ${g.window.name}` : 'a freeze'} is near (${fmtDay(g.window.from)} – ${fmtDay(g.window.until)}). Set a date outside it.`);
           base.evidence.push(hitEvidence(hits[0].sent, hits[0].idx, evTerm));
