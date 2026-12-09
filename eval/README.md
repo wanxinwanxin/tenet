@@ -9,11 +9,13 @@ engine's numbers for every set are in [Every set, current engine](#every-set-cur
 
 *Blind sets* are written by AI agents that never saw Tenet's rules. The two large sets (reworded tickets, payments
 wording) are split in half by decision; the rules were tuned on one half and never on the other, *held-out*, half.
-*Flagged* means a Conflict or Check verdict. Rules only at `7cd3259`, unless a row says otherwise.
+*Flagged* means a Conflict or Check verdict. Rules only at `8fc914a` (the same held-out numbers as `7cd3259`),
+unless a row says otherwise.
 
 | Figure | Scope | Result | Source |
 |---|---|---|---|
 | Conflict verdicts that are right (precision) | Held-out halves: reworded tickets · payments wording | 72% · 64% | [Every set, current engine](#every-set-current-engine-2026-12-08) |
+| Same, counting Check verdicts too | Same two halves | 64% (14 of 22) · 42% (10 of 24) | same (*Flagged P*) |
 | Real conflicts given a Conflict verdict (recall) | Same two halves | 30% · 21% | same |
 | Real conflicts flagged, or shown among the 3 closest decisions | Same two halves (3 picked at random: 46% · 49%) | 84% · 85% | same |
 | False alarms: tickets with nothing to flag that are flagged | Same two halves | 4 of 58 · 7 of 60 | same |
@@ -26,7 +28,7 @@ wording) are split in half by decision; the rules were tuned on one half and nev
   of 60 ([Which decisions are sent](#which-decisions-are-sent-small-registers-and-try-your-own-2026-12-02)). Measured
   at `54d1c7a` and re-scored from the cache with the current engine on 2026-12-08 (`node eval/ai-reading.mjs
   eval/blind-payments.json --split=test --dry`: 56 of the 57 qualifying work items cached, same numbers).
-- The video's numbers card uses the first three rows.
+- The video's numbers card uses the Conflict precision, recall and surfaced rows.
 
 ### Outside sets at a glance
 
@@ -512,9 +514,16 @@ number moved, and no control was newly flagged in any set. Outside sets 1 and 5 
 | Outside set 4 (product/support pairs) | 100% / 50% | 100% / 75% | 100% (100%) | 0 of 4 | 0 of 8 |
 | Outside set 5 (games/firmware pairs) | 100% / 25% → 100% / 38% | 100% / 25% → 100% / 38% | 75% (100%) → 100% (100%) | 0 of 4 | 0 of 8 |
 
+- **Since `7cd3259`: mock judge 6 fixes** (`8b6fea2`…`8fc914a`, 2026-12-08: exception and condition clauses,
+  taught words with any verb, a class's other names, non-English detection, "stays untouched"). Every set above was
+  re-run after each fix, pooled and scoped rows included. One row changed: **Set 1, both teams** is now 81% / 45%
+  conflict, 64% / 47% flagged, 10 of 123 no-conflict items flagged (MH-T62, "Calypso is untouched", is no longer a
+  conflict; it is in the tuned Meridian half). No held-out number, outside set or AI-reading figure moved.
 - **Precision differs by set.** On the held-out halves the rules are right 72% of the time on reworded tickets, 64%
   on payments, 92% on the Arclight half and 46% on Set 3, so "about two times in three" holds for the reworded and
-  payments halves only.
+  payments halves only. Counting Check verdicts as flagged, precision is lower: 64% (14 of 22) on reworded tickets
+  and 42% (10 of 24) on payments. All 10 wrong Checks there are a requirement the work does not mention yet, 8 of
+  them from one decision (HP-6, idempotency keys on calls that move money).
 - **Real conflicts read as aligned, held out: 1 of 163** (RP-T29 in Set 3), and **surfaced 84–97%** (random 44–50%),
   both unchanged since `dbb2251`.
 

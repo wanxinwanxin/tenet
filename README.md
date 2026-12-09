@@ -34,6 +34,7 @@ says otherwise.
 | Figure | Scope | Result |
 |---|---|---|
 | Conflict verdicts that are right (precision) | Held-out halves: reworded tickets · payments wording | 72% · 64% |
+| Same, counting Check verdicts too | Same two halves | 64% (14 of 22) · 42% (10 of 24) |
 | Real conflicts given a Conflict verdict (recall) | Same two halves | 30% · 21% |
 | Real conflicts flagged, or shown among the 3 closest decisions | Same two halves (3 picked at random: 46% · 49%) | 84% · 85% |
 | False alarms: tickets with nothing to flag that are flagged | Same two halves | 4 of 58 · 7 of 60 |
