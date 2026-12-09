@@ -268,6 +268,15 @@ function condLabel(raw) {
 }
 const condKindOf = (raw) => (STATE_COND.test(cleanPhrase(raw)) ? 'state' : 'process');
 
+// The reason for a rule is never its place: "… rather than air freight to cut emissions", "… in order
+// to lower costs", "… so that rates stay predictable". A bare "to" is a purpose only before a verb of
+// aim (a destination is a place: "to staging"), and not after a verb it completes ("prefer to keep").
+const GOAL_VERBS = String.raw`cut|reduce|lower|lessen|decrease|minimi[sz]e|limit|curb|avoid|prevent|keep|stay|save|meet|comply|protect|ensure|improve|simplify|speed|free|help|maintain|preserve|satisfy|increase|maximi[sz]e|boost|shorten|contain`;
+const PURPOSE = new RegExp(
+  String.raw`(?:,\s*|\s+)(?:in\s+order\s+(?:not\s+)?(?:to|that)|so\s+as\s+(?:not\s+)?to|so\s+that|with\s+the\s+(?:aim|goal|intent(?:ion)?)\s+of|with\s+a\s+view\s+to)\s.*$|(?<!\b(?:prefer\w*|want\w*|need\w*|ha(?:ve|s|d)|decid\w*|agree\w*|cho(?:o)?se\w*|chosen|plan\w*|continu\w*|going|used|tend\w*|aim\w*|try|tries|tried|able|allowed|permitted|required|expected|meant|supposed|is|are|was|were|be|been|not|never|always|only|also|ought|wish\w*|like\w*|refus\w*|declin\w*))(?:,\s*|\s+)to\s+(?:${GOAL_VERBS})\b.*$`,
+  'i'
+);
+
 // The limit in a clause: its label, and the words work must name to stay within it (the limit word
 // itself when it names nothing: "beyond what is strictly necessary").
 function limitOf(text) {
@@ -721,6 +730,8 @@ export function deriveGuard(statement, opts = {}) {
       exceptions.push(...exceptionItems(clause.slice(exc[0].length)));
       continue;
     }
+    const purpose = PURPOSE.exec(clause);
+    if (purpose && purpose.index > 0) clause = clause.slice(0, purpose.index).trim();
     clauseLimit = limitOf(clause);
     if (clauseLimit) clause = clause.slice(0, clauseLimit.index).trim();
     clause = clause.replace(/^(?:going\s+forward|from\s+now\s+on|effective\s+immediately|as\s+of\s+today|moving\s+forward|in\s+future|in\s+the\s+future|decision|decided|agreed)\s*[,:]?\s*/i, '');

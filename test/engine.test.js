@@ -976,3 +976,18 @@ test('"beyond / more than / other than what is required" is a limit kept with th
   // An exception that is not a limit stays an exception.
   assert.deepEqual(deriveGuard('No PII in exports other than what the regulator requires.').exceptions.map((e) => e.label), ['what the regulator requires']);
 });
+
+test('a purpose clause ("to cut …", "in order to", "so that") is never the rule\'s place (mock judge 7)', () => {
+  const sea = 'We use sea freight rather than air freight to cut emissions and cost.';
+  assert.equal(describeGuard(deriveGuard(sea)), 'Avoid: air freight · Prefer: sea freight');
+  assert.equal(verdictOn(sea, 'Ship the spare parts by air freight'), 'conflict');
+  assert.equal(describeGuard(deriveGuard('We prefer sea freight over air freight in order to lower shipping costs.')), 'Avoid: air freight · Prefer: sea freight');
+  assert.equal(describeGuard(deriveGuard('We will not use spot-market carriers so as to keep rates predictable.')), 'Avoid: spot-market carriers');
+  const hub = 'Do not route parcels through the Leipzig hub to avoid weekend delays.';
+  assert.ok(!deriveGuard(hub).avoid[0].context.some((t) => ['avoid', 'weekend', 'delay'].includes(t)));
+  assert.equal(verdictOn(hub, 'Route the Berlin parcels through the Leipzig hub'), 'conflict');
+  assert.equal(describeGuard(deriveGuard('We prefer rail over road haulage for inland legs to reduce carbon output.')), 'Avoid: road haulage · Prefer: rail');
+  // A destination stays the place, and "prefer to keep" is the preference.
+  assert.equal(describeGuard(deriveGuard('Do not copy production data to staging.')), 'Avoid: production data in staging');
+  assert.equal(describeGuard(deriveGuard('We prefer to keep customer data in the EU.')), 'Prefer: customer data in the EU');
+});
