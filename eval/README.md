@@ -9,8 +9,8 @@ engine's numbers for every set are in [Every set, current engine](#every-set-cur
 
 *Blind sets* are written by AI agents that never saw Tenet's rules. The two large sets (reworded tickets, payments
 wording) are split in half by decision; the rules were tuned on one half and never on the other, *held-out*, half.
-*Flagged* means a Conflict or Check verdict. Rules only at `8fc914a` (the same held-out numbers as `7cd3259`),
-unless a row says otherwise.
+*Flagged* means a Conflict or Check verdict. Rules only at `321dda6` (the same numbers as `8fc914a`; the same
+held-out numbers as `7cd3259`), unless a row says otherwise.
 
 | Figure | Scope | Result | Source |
 |---|---|---|---|
@@ -519,6 +519,13 @@ number moved, and no control was newly flagged in any set. Outside sets 1 and 5 
   re-run after each fix, pooled and scoped rows included. One row changed: **Set 1, both teams** is now 81% / 45%
   conflict, 64% / 47% flagged, 10 of 123 no-conflict items flagged (MH-T62, "Calypso is untouched", is no longer a
   conflict; it is in the tuned Meridian half). No held-out number, outside set or AI-reading figure moved.
+- **Since `8fc914a`: mock judge 7 fixes** (`6781141`…`321dda6`, 2026-12-09: a rule against deleting something,
+  exceptions the work says do not hold, "beyond what is required" limits, purpose clauses, "decided against",
+  rules with no real word, passed dates near a freeze, long pasted plans). Every set above was re-run after each
+  fix, pooled and scoped rows and the cached AI-reading re-score included: no number moved, and no eval decision's
+  rule text changed. Two fixes briefly moved a held-out item and were corrected before their commits (payments
+  TL-3's "Posts without a key are rejected" read as a decision against posts; FA-W39's "CAB approved 28 Jan" read
+  as a plan date).
 - **Precision differs by set.** On the held-out halves the rules are right 72% of the time on reworded tickets, 64%
   on payments, 92% on the Arclight half and 46% on Set 3, so "about two times in three" holds for the reworded and
   payments halves only. Counting Check verdicts as flagged, precision is lower: 64% (14 of 22) on reworded tickets
