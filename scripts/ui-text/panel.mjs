@@ -1,5 +1,5 @@
 // Issue panel as plain text, on a fake site: an empty site, then every sample work item.
-//   node --import ./scripts/ui-text/register.mjs scripts/ui-text/panel.mjs [empty] [ack] [KPAY-1 ...]
+//   node --import ./scripts/ui-text/register.mjs scripts/ui-text/panel.mjs [empty] [ack] [KPAY-1 ...] [--labels]
 // "ack" logs an exception on KPAY-1 first. No Forge, no network: see scripts/ui-text/README.md.
 import { site, resetSite } from '@forge/api';
 import { store as kv } from '@forge/kvs';
@@ -23,7 +23,7 @@ async function show(key, label) {
   return r;
 }
 resetSite(); kv.clear(); storeMod.invalidate();
-const want = process.argv.slice(2);
+const want = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 // 1. Before the sample team: a project with one work item and no decisions anywhere.
 site.projects.set?.('KPAY', { key: 'KPAY', id: '10000', name: 'Kestrel Payments' });
 try {

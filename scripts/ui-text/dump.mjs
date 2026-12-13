@@ -3,6 +3,9 @@ import TR from '../../node_modules/react-test-renderer/index.js';
 import React from '../../node_modules/react/index.js';
 export const { act } = TR;
 const INLINE = new Set(['Text', 'Strong', 'Em', 'Link', 'Lozenge', 'Code', 'User', 'Badge']);
+// --labels: what a person reads on screen. Lozenges show their label only (‹CONFLICT›, not [CONFLICT:removed]),
+// links their text, buttons their label in brackets. Without it, the dump keeps appearances and targets for checks.
+const LABELS = process.argv.includes('--labels');
 function inl(n) {
   if (n == null) return '';
   if (typeof n === 'string') return n;
@@ -11,8 +14,8 @@ function inl(n) {
   switch (n.type) {
     case 'Strong': return '**' + k + '**';
     case 'Em': return '_' + k + '_';
-    case 'Link': return '[' + k + '](' + (n.props.href || '') + ')';
-    case 'Lozenge': return '[' + k.toUpperCase() + (n.props.appearance ? ':' + n.props.appearance : '') + ']';
+    case 'Link': return LABELS ? k + ' ↗' : '[' + k + '](' + (n.props.href || '') + ')';
+    case 'Lozenge': return LABELS ? '‹' + k.toUpperCase() + '›' : '[' + k.toUpperCase() + (n.props.appearance ? ':' + n.props.appearance : '') + ']';
     case 'User': return '@' + (n.props.accountId || '?');
     case 'Button': return ' (' + k + (n.props.isDisabled ? ', disabled' : '') + ') ';
     default: return k;
@@ -30,10 +33,10 @@ export function text(node, ind = '') {
       case 'Heading': out.push(ind + '#'.repeat(Number(String(p.as || p.size || 'h3').replace(/\D/g, '')) || 3) + ' ' + inl(kids)); return;
       case 'Text': out.push(ind + (p.size === 'small' ? '· ' : '') + inl(kids)); return;
       case 'Lozenge': case 'Strong': case 'Link': case 'User': out.push(ind + inl(n)); return;
-      case 'Button': out.push(ind + '(Button: ' + inl(kids) + (p.appearance ? ' / ' + p.appearance : '') + (p.isDisabled ? ', disabled' : '') + ')'); return;
+      case 'Button': out.push(ind + (LABELS ? '[ ' + inl(kids) + ' ]' : '(Button: ' + inl(kids) + (p.appearance ? ' / ' + p.appearance : '') + (p.isDisabled ? ', disabled' : '') + ')')); return;
       case 'Inline': {
         const allInline = kids.every((c) => typeof c === 'string' || INLINE.has(c.type) || c.type === 'Button');
-        if (allInline) { out.push(ind + kids.map((c) => (c.type === 'Button' ? '(Button: ' + inl(c.children) + ')' : inl(c))).join('  ')); return; }
+        if (allInline) { out.push(ind + kids.map((c) => (c.type === 'Button' ? (LABELS ? '[ ' + inl(c.children) + ' ]' : '(Button: ' + inl(c.children) + ')') : inl(c))).join('  ')); return; }
         return walk(kids, ind);
       }
       case 'SectionMessage': out.push(ind + '┌─ SectionMessage[' + (p.appearance || 'information') + ']' + (p.title ? ' ' + p.title : '')); walk(kids, ind + '│ '); out.push(ind + '└─'); return;
