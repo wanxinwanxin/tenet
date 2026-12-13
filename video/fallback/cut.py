@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 VIDEO = HERE.parent
 BUILD = VIDEO / "build" / "fallback"
 sys.path.insert(0, str(VIDEO))
+sys.dont_write_bytecode = True  # no __pycache__ beside the full cut's scripts
 import assemble as A  # noqa: E402
 import narrate as N  # noqa: E402
 
