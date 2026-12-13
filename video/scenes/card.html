@@ -61,11 +61,11 @@
 <section id="numbers" class="card">
   <h2>Measured on tickets it never saw</h2>
   <table>
-    <tr><th>Held-out halves · rules only</th><th>Precision</th><th>Recall</th><th class="nw">Flagged, or among<br>the 3 closest</th></tr>
+    <tr><th>Held-out halves · rules only</th><th>Conflict verdicts<br>that are right<br>(precision)</th><th>Real conflicts given<br>a Conflict verdict<br>(recall)</th><th>Real conflicts flagged,<br>or among the<br>3 closest</th></tr>
     <tr><td>Reworded tickets<br><span class="sub">26 decisions, 110 tickets; 170 other teams'<br>decisions in the register, scoped to their teams</span></td><td class="n">72%</td><td class="n">30%</td><td class="n">84%</td></tr>
     <tr><td>Payments wording<br><span class="sub">20 decisions, 102 tickets</span></td><td class="n">64%</td><td class="n">21%</td><td class="n">85%</td></tr>
   </table>
-  <div class="fine">Precision: flagged conflicts that are real. Recall: real conflicts flagged. Blind sets written by agents that never saw the rules; the rules were never tuned on these halves. Method, every number and every error: eval/ in the repository.</div>
+  <div class="fine">Flagged: a Conflict or Check verdict. Counting Check verdicts too, precision is 64% and 42%. Blind sets written by agents that never saw the rules; the rules were never tuned on these halves. Method, every number and every error: eval/ in the repository.</div>
 </section>
 
 <section id="end" class="card">
