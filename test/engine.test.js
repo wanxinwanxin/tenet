@@ -1082,3 +1082,19 @@ test('a day and month with no year, near a freeze: never "no due date"; a date t
   // A date that is not a plan ("approved 5 Dec") is not when the work ships.
   assert.doesNotMatch(on('Deploy the WMS slotting change (CAB approved 5 Dec)', '2026-12-09')[1], /Planned for/);
 });
+
+test('a role after "as" keeps its first letters: "as attachments" is not "ttachments" (mock judge 8)', () => {
+  const st = 'Never email payslips as attachments.';
+  const d = { id: 'D-1', statement: st, status: 'active', guard: deriveGuard(st, { refDate: '2026-12-01' }) };
+  const top = (summary) => evaluate({ summary, description: '' }, [d], { today: '2026-12-01', relatedLimit: 0 }).verdicts.find((v) => v.verdict !== 'related')?.verdict || 'none';
+  assert.equal(top('Email payslips to staff as attachments'), 'conflict');
+  assert.equal(top('Email payslips as PDF attachments every month'), 'conflict');
+  // The role narrows the rule: payslips sent another way are not this decision.
+  assert.equal(top('Email staff a link to their payslips in the portal'), 'none');
+  // Articles still come off: "as a queue" is the role "queue".
+  const q = 'We will not use Redis as a queue.';
+  const dq = { id: 'D-2', statement: q, status: 'active', guard: deriveGuard(q, { refDate: '2026-12-01' }) };
+  const topQ = (summary) => evaluate({ summary, description: '' }, [dq], { today: '2026-12-01', relatedLimit: 0 }).verdicts.find((v) => v.verdict !== 'related')?.verdict || 'none';
+  assert.equal(topQ('Use Redis as the job queue for exports'), 'conflict');
+  assert.equal(topQ('Use Redis as a cache for FX rates'), 'none');
+});

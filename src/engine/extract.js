@@ -594,7 +594,7 @@ export function deriveGuard(statement, opts = {}) {
     for (const item of items) {
       const { phrase, context } = mode === 'item' ? splitContext(item) : { phrase: item, context: [] };
       // "no Redis as a queue": the role narrows the thing (Redis as a cache is fine).
-      const asRole = /\bas\s+(?:a|an|the|our)?\s*([\w-]+)/i.exec(rawLabelFor.get(item) || '');
+      const asRole = /\bas\s+(?:(?:a|an|the|our)\s+)?([\w-]+)/i.exec(rawLabelFor.get(item) || '');
       const roleCtx = asRole ? anchorTokens(asRole[1]) : [];
       const allCtx = [...ctx, ...tailCtx, ...context, ...extraContext, ...roleCtx];
       const term = makeTerm(phrase, v, allCtx, unless && unless.length ? unless : null, unlessLabel);
