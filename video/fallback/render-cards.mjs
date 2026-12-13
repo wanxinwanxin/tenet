@@ -1,6 +1,6 @@
 // Stills for the no-login fallback cut, into video/build/fallback/cards/:
-//   title.png, numbers.png, end.png and every caption-<scene>-<n>.png from video/scenes/card.html (read only);
-//   how.png, notshown.png and a slate-<scene>.png per terminal scene from video/fallback/cards.html.
+//   title.png, end.png and every caption-<scene>-<n>.png from video/scenes/card.html (read only);
+//   how.png, notshown.png, numbers.png and a slate-<scene>.png per terminal scene from video/fallback/cards.html.
 //   node video/fallback/render-cards.mjs
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -24,8 +24,8 @@ async function render(base, name, params, transparent = false) {
   await page.screenshot({ path: path.join(OUT, `${name}.png`), omitBackground: transparent });
   count += 1;
 }
-for (const card of ['title', 'numbers', 'end']) await render(shared, card, { card });
-for (const card of ['how', 'notshown']) await render(own, card, { card });
+for (const card of ['title', 'end']) await render(shared, card, { card });
+for (const card of ['how', 'notshown', 'numbers']) await render(own, card, { card });
 for (const sc of scenes) {
   if (sc.kind === 'terminal') await render(own, `slate-${sc.id}`, { card: 'slate', title: sc.id });
   for (const [i, line] of sc.lines.entries()) await render(shared, `caption-${sc.id}-${i + 1}`, { card: 'caption', text: line.text }, true);

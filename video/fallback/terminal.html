@@ -24,6 +24,10 @@
   .line { white-space: pre-wrap; word-break: break-word; margin: 0; }
   .cmd { color: var(--fg); margin-top: 8px; }
   .cmd::before { content: "$ "; color: var(--green); }
+  .cmd.comment { color: #9aa3ad; font-style: italic; }
+  .loz { display: inline-block; font: 700 13px/1.5 "Liberation Sans", sans-serif; letter-spacing: .4px; padding: 0 6px; border-radius: 3px; color: #fff; background: #626f86; }
+  .loz.red { background: #c9372c; } .loz.green { background: #1f845a; } .loz.yellow { background: #f5cd47; color: #172b4d; }
+  .btn { display: inline-block; font: 600 14px/1.5 "Liberation Sans", sans-serif; padding: 0 8px; border-radius: 3px; background: #2c333a; color: #c7d1db; border: 1px solid #454f59; }
   .out { color: #c3c8cf; }
   .red { color: var(--red); font-weight: 700; } .yellow { color: var(--yellow); font-weight: 700; } .green { color: var(--green); font-weight: 700; }
   .q { color: #fff; background: rgba(248,113,104,.22); border-radius: 3px; padding: 0 2px; }
@@ -60,16 +64,23 @@
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   const el = (cls, html) => { const d = document.createElement('div'); d.className = `line ${cls}`; d.innerHTML = html; body.appendChild(d); return d; };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  // Colour a captured output line; the words themselves are never changed.
+  // Colour a captured output line; the words themselves are never changed. ‹LABEL› is a lozenge and [ X ] a button
+  // in the panel harness's --labels output: they are drawn as the panel draws them.
+  const LOZ = { CONFLICT: 'red', 'NO CONFLICTS': 'green', 'EXCEPTION LOGGED': 'yellow', CHECK: 'yellow', ALIGNED: 'green' };
   const paint = (l) => {
+    const kept = [];
+    const keep = (html) => `\u0000${kept.push(html) - 1}\u0000`;
     let h = esc(l)
+      .replace(/‹([^›]+)›/g, (m, t) => keep(`<span class="loz ${LOZ[t] || ''}">${t}</span>`))
+      .replace(/\[ ([^\]]+) \]/g, (m, t) => keep(`<span class="btn">${t}</span>`))
       .replace(/«([^»]*)»/g, '«<span class="q">$1</span>»')
       .replace(/\*\*([^*]+)\*\*/g, '<span class="q">$1</span>')
       .replace(/\b(CONFLICT|REFUSED)\b/g, '<span class="red">$1</span>')
       .replace(/\b(CHECK)\b/g, '<span class="yellow">$1</span>')
       .replace(/\b(ALIGNED|NO CONFLICTS)\b/g, '<span class="green">$1</span>')
       .replace(/\b(EXCEPTION LOGGED)\b/g, '<span class="yellow">$1</span>')
-      .replace(/(Not flagged\.)/g, '<span class="yellow">$1</span>');
+      .replace(/(Not flagged\.)/g, '<span class="yellow">$1</span>')
+      .replace(/\u0000(\d+)\u0000/g, (m, i) => kept[Number(i)]);
     if (/^(=+ .* =+|## .*|KPAY-\d+ {2}.*)$/.test(l)) h = `<span class="head">${h}</span>`;
     if (/^--$/.test(l)) h = '<span class="dimmed">--</span>';
     return h || '&nbsp;';
@@ -84,7 +95,7 @@
     const until = async (at) => { const wait = at * 1000 - (performance.now() - t0); if (wait > 0) await sleep(wait); };
     for (const e of S.events) {
       await until(e.at);
-      if (e.kind === 'cmd') await type(el('cmd', ''), '', e.text, e.cps || 60);
+      if (e.kind === 'cmd') await type(el(e.text.startsWith('#') ? 'cmd comment' : 'cmd', ''), '', e.text, e.cps || 60);
       if (e.kind === 'out') for (const l of e.lines) { el('out', paint(l)); await sleep(18); }
       if (e.kind === 'prompt') await type(el('prompt', ''), '<b>&gt;</b> ', e.text, 45);
       if (e.kind === 'say') {

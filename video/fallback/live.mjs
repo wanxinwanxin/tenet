@@ -25,12 +25,13 @@ async function evaluate(key) {
     if (from || owner) out(`${' '.repeat(18)}${[from && `from: ${from}`, owner && `owner: ${owner}`].filter(Boolean).join(' · ')}`);
   }
   if (!shown.length) out('  nothing flagged');
-  out(`  checked against ${r.decisionCount} decisions${r.counts.related ? ` · ${r.counts.related} related` : ''}`);
+  out(`  checked against the ${r.decisionCount} active decisions${r.counts.related ? ` · ${r.counts.related} related` : ''}`);
 }
 
+// The validator's handler, called directly with the move Jira would send it; no workflow transition happens.
 async function gate(key) {
   const r = noUrls((await call({ step: 'gate', key })).out);
-  out(`Move ${key} to Done: ${r.result === false ? 'REFUSED' : r.result === true ? 'allowed' : JSON.stringify(r)}`);
+  out(`Review-gate handler, ${key} → Done: ${r.result === false ? 'REFUSED' : r.result === true ? 'allowed' : JSON.stringify(r)}`);
   if (r.errorMessage) out(`  ${r.errorMessage}`);
 }
 
@@ -39,6 +40,8 @@ if (cmd === 'evaluate' && keys.length) {
     if (i) out();
     await evaluate(k);
   }
+  // Ids run past the active count: superseded and retired decisions keep theirs (ADR-007 was added later here).
+  out('  (decision ids also count superseded and retired decisions)');
 } else if (cmd === 'gate' && keys.length === 1) {
   await gate(keys[0]);
 } else {

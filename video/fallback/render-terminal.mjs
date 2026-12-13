@@ -29,7 +29,8 @@ function shellEvents(sc, at) {
     const start = Math.max(t, at[e.line - 1] + (e.delay || 0));
     events.push({ at: start, kind: 'cmd', text: e.cmd, cps: CMD_CPS });
     const out = start + e.cmd.length / CMD_CPS + 0.5;
-    events.push({ at: out, kind: 'out', lines: lines(e.capture) });
+    const printed = lines(e.capture);
+    if (printed.some((l) => l.trim())) events.push({ at: out, kind: 'out', lines: printed }); // a "# …" comment prints nothing
     t = out + 0.4;
   }
   return { events, end: t };

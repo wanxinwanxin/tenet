@@ -40,8 +40,8 @@
     ]
    },
    "lines": [
-    { "text": "At review time, the same check runs as a Jira workflow validator. Here its handler is asked to move KPAY-2, a new Redis cache, to Done." },
-    { "text": "The move is refused, and the message names the decision and what to do next." }
+    { "text": "At review time, the same check runs as a Jira workflow validator. Here we call the validator's handler directly, with the move Jira would send for KPAY-2, a new Redis cache." },
+    { "text": "The handler refuses the move to Done, and its message names the decision and what to do next." }
    ]
   },
   {
@@ -49,7 +49,8 @@
    "terminal": {
     "title": "bash · tenet", "badge": "local", "label": "Tenet's panel and resolver code on test copies of Jira and Confluence",
     "events": [
-     { "line": 1, "delay": 0.3, "cmd": "node --import ./scripts/ui-text/register.mjs scripts/ui-text/panel.mjs ack KPAY-1", "capture": "f05-panel" },
+     { "line": 1, "delay": 0.3, "cmd": "# A fresh test copy of the sample team. Ids follow load order: Never log cardholder data is DEC-8 here, DEC-7 on our demo site.", "capture": "f05-note" },
+     { "line": 1, "delay": 3.2, "cmd": "node --import ./scripts/ui-text/register.mjs scripts/ui-text/panel.mjs ack KPAY-1 --labels", "capture": "f05-panel" },
      { "line": 3, "delay": 0.0, "cmd": "node --import ./scripts/ui-text/register.mjs scripts/ui-text/writes.mjs pages | grep -A3 -E '^## (Summary|Exceptions|Review gate)'", "capture": "f05-evidence" }
     ]
    },
@@ -78,7 +79,7 @@
   {
    "id": "f07-numbers", "kind": "card", "card": "numbers",
    "lines": [
-    { "text": "On the reworded and payments tickets it never saw, a conflict flagged by the rules is right about two times in three, and the rules catch 21 to 30 percent of their conflicts." },
+    { "text": "On reworded and payments tickets it never saw, a Conflict verdict from the rules is right about two times in three, and 21 to 30 percent of real conflicts get one." },
     { "text": "More than four in five real conflicts are flagged, or shown among the closest decisions." }
    ]
   },
