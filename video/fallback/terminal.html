@@ -56,7 +56,7 @@
   document.getElementById('title').textContent = S.title || 'bash';
   document.getElementById('badge').classList.add(S.badge || 'local');
   document.getElementById('badge-kind').textContent = S.badge || '';
-  document.getElementById('badge-text').textContent = (S.label || '').replace(/^[^·]*·\s*/, '');
+  document.getElementById('badge-text').textContent = S.label || '';
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   const el = (cls, html) => { const d = document.createElement('div'); d.className = `line ${cls}`; d.innerHTML = html; body.appendChild(d); return d; };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

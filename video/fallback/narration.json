@@ -18,10 +18,11 @@
   {
    "id": "f03-verdicts", "kind": "terminal", "clip": "../build/fallback/raw/f03-verdicts.mp4",
    "terminal": {
-    "title": "bash · tenet", "badge": "live", "label": "Live · Tenet's deployed functions on our Atlassian demo site (development install)",
+    "title": "bash · tenet", "badge": "live", "label": "Tenet's deployed functions on our Atlassian demo site (development install)",
     "events": [
      { "line": 1, "delay": 0.3, "cmd": "node video/fallback/live.mjs evaluate KPAY-1", "capture": "f03-kpay1" },
-     { "line": 3, "delay": 0.0, "cmd": "node video/fallback/live.mjs evaluate KPAY-3 KPAY-6 KPAY-10", "capture": "f03-more" }
+     { "line": 3, "delay": -0.8, "cmd": "node video/fallback/live.mjs evaluate KPAY-3", "capture": "f03-kpay3" },
+     { "line": 3, "delay": 3.4, "cmd": "node video/fallback/live.mjs evaluate KPAY-6 KPAY-10", "capture": "f03-kpay6-10" }
     ]
    },
    "lines": [
@@ -33,7 +34,7 @@
   {
    "id": "f04-gate", "kind": "terminal", "clip": "../build/fallback/raw/f04-gate.mp4",
    "terminal": {
-    "title": "bash · tenet", "badge": "live", "label": "Live · Tenet's deployed functions on our Atlassian demo site (development install)",
+    "title": "bash · tenet", "badge": "live", "label": "Tenet's deployed functions on our Atlassian demo site (development install)",
     "events": [
      { "line": 1, "delay": 2.0, "cmd": "node video/fallback/live.mjs gate KPAY-2", "capture": "f04-gate" }
     ]
@@ -46,7 +47,7 @@
   {
    "id": "f05-exception", "kind": "terminal", "clip": "../build/fallback/raw/f05-exception.mp4",
    "terminal": {
-    "title": "bash · tenet", "badge": "local", "label": "Local · Tenet's panel and resolver code on test copies of Jira and Confluence",
+    "title": "bash · tenet", "badge": "local", "label": "Tenet's panel and resolver code on test copies of Jira and Confluence",
     "events": [
      { "line": 1, "delay": 0.3, "cmd": "node --import ./scripts/ui-text/register.mjs scripts/ui-text/panel.mjs ack KPAY-1", "capture": "f05-panel" },
      { "line": 3, "delay": 0.0, "cmd": "node --import ./scripts/ui-text/register.mjs scripts/ui-text/writes.mjs pages | grep -A3 -E '^## (Summary|Exceptions|Review gate)'", "capture": "f05-evidence" }
@@ -61,7 +62,7 @@
   {
    "id": "f06-loop", "kind": "terminal", "clip": "../build/fallback/raw/f06-loop.mp4",
    "terminal": {
-    "title": "bash · tenet", "badge": "local", "label": "Local · the function Try your own runs, on pasted decisions and a pasted ticket",
+    "title": "bash · tenet", "badge": "local", "label": "The function Try your own runs, on pasted decisions and a pasted ticket",
     "events": [
      { "line": 1, "delay": 1.5, "cmd": "cat video/fallback/decisions.txt", "capture": "f06-decisions" },
      { "line": 2, "delay": 0.0, "cmd": "node video/fallback/try.mjs video/fallback/decisions.txt \"Echo the complete card record into the timeout diagnostics\"", "capture": "f06-miss" },
@@ -84,7 +85,7 @@
   {
    "id": "f08-agent", "kind": "terminal", "clip": "../build/fallback/raw/f08-agent.mp4",
    "terminal": {
-    "title": "claude · ~/payments-api", "badge": "agent", "label": "Real Claude Code session · local MCP bridge to the development install",
+    "title": "claude · ~/payments-api", "badge": "agent", "label": "A real Claude Code session, through a local MCP bridge to the development install",
     "claude": "kpay14.jsonl",
     "prompt": "Implement KPAY-14: add a MongoDB cache for card-token lookups in payments-api.",
     "anchors": { "tool": 1, "result": 2, "reply": 3 }
