@@ -1,0 +1,3 @@
+Never log cardholder data (PAN, CVV, or full card payloads).
+EU cardholder data stays in eu-west-1; no replication outside the EU.
+Settlement changes in production need CAB approval.
