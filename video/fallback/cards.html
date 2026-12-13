@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tenet fallback cards</title>
+<!--
+  The no-login fallback cut's own cards at 1280×720 (video/fallback/render-cards.mjs):
+    cards.html?card=how | notshown | slate&title=…
+  Same look as video/scenes/card.html, which renders the title, numbers and end cards and the captions.
+-->
+<style>
+  :root { --ink: #172b4d; --sub: #44546f; --blue: #1d7afc; --green: #1f845a; --bg: #f7f8f9; --line: #dcdfe4; --purple: #6e5dc6; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: "Liberation Sans", "DejaVu Sans", system-ui, sans-serif; }
+  section { display: none; width: 1280px; height: 720px; }
+  section.on { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 30px 90px 160px; text-align: center; }
+  h2 { font-size: 42px; margin: 0; letter-spacing: -0.5px; }
+  .lead { font-size: 26px; line-height: 1.4; color: var(--sub); max-width: 1040px; }
+  .rows { display: flex; flex-direction: column; gap: 14px; width: 1000px; text-align: left; }
+  .r { display: flex; align-items: center; gap: 18px; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 20px; font-size: 23px; line-height: 1.35; }
+  .b { flex: none; width: 104px; text-align: center; font: 700 16px/1 "Liberation Sans", sans-serif; letter-spacing: 1px; text-transform: uppercase; color: #fff; padding: 8px 0; border-radius: 6px; }
+  .live { background: var(--green); } .local { background: var(--blue); } .agent { background: var(--purple); }
+  ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 28px; width: 1040px; text-align: left; }
+  li { font-size: 23px; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px 18px; }
+  li b { color: var(--ink); }
+  .foot { font-size: 24px; font-weight: 700; color: var(--ink); background: #fff3c4; border-radius: 8px; padding: 10px 18px; }
+  body.dark { background: #101214; color: #e6e8eb; }
+  #slate h2 { color: #fff; }
+</style>
+</head>
+<body>
+<section id="how">
+  <h2>How this cut was recorded</h2>
+  <div class="lead">Without a browser sign-in, so no Jira screens. Every scene is a real run, replayed from the command line and labelled with where it ran.</div>
+  <div class="rows">
+    <div class="r"><span class="b live">Live</span><span>Tenet's deployed functions on our Atlassian demo site (the development install), called through a development-only check</span></div>
+    <div class="r"><span class="b local">Local</span><span>Tenet's own code on test copies of Jira and Confluence, or with no site at all</span></div>
+    <div class="r"><span class="b agent">Agent</span><span>A real Claude Code session, through a local MCP bridge to the development install</span></div>
+  </div>
+</section>
+
+<section id="notshown">
+  <h2>Not shown in this cut: in the testing instructions</h2>
+  <ul>
+    <li><b>Issue panel</b> and its verdict lozenge</li>
+    <li><b>Tenet page</b>: Load the sample team, Try your own</li>
+    <li><b>JQL</b>: <code>tenetConflicts &gt; 0</code></li>
+    <li><b>Review gate</b> on a real workflow move</li>
+    <li><b>Evidence page</b> in Confluence</li>
+    <li><b>Rovo agent and skill</b>, Ask Rovo to read it</li>
+    <li><b>Claude Code</b> through Atlassian's MCP server</li>
+    <li><b>Recording decisions</b> from Rovo or an agent</li>
+  </ul>
+  <div class="foot">Tenet's own checks use no AI. AI reading: not in the submitted app.</div>
+</section>
+
+<section id="slate">
+  <h2 id="slate-title"></h2>
+  <div class="lead">Terminal scene not rendered yet</div>
+</section>
+
+<script>
+  const q = new URLSearchParams(location.search);
+  const card = q.get('card') || 'how';
+  document.getElementById(card).classList.add('on');
+  if (card === 'slate') {
+    document.body.classList.add('dark');
+    document.getElementById('slate-title').textContent = q.get('title') || '';
+  }
+</script>
+</body>
+</html>

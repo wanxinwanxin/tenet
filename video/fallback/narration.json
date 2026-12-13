@@ -1,0 +1,113 @@
+{
+ "about": "No-login fallback cut (video/fallback.mp4): real command-line runs and cards, each scene labelled with where it ran. Built by video/fallback/build.sh; the full cut (video/narration.json, video/demo.mp4) is untouched. Terminal events: 'line' is the narration line they follow (1-based), 'delay' seconds after that line starts. A 'cmd' is typed, then its captured output (video/build/fallback/captures) is printed.",
+ "scenes": [
+  {
+   "id": "f01-title", "kind": "card", "card": "title",
+   "lines": [
+    { "text": "Tenet checks every Jira work item, and the plans coding agents send it, against your team's own decisions." },
+    { "text": "It is built for regulated payments teams: PCI DSS scope, SOX change control, data residency." }
+   ]
+  },
+  {
+   "id": "f02-how", "kind": "card", "card": "how",
+   "lines": [
+    { "text": "This cut was recorded without a browser sign-in, so it shows Tenet from the command line, not Jira's screens." },
+    { "text": "Every run is real, and each scene says where it ran: live on our demo site, or locally on test copies of Jira and Confluence." }
+   ]
+  },
+  {
+   "id": "f03-verdicts", "kind": "terminal", "clip": "../build/fallback/raw/f03-verdicts.mp4",
+   "terminal": {
+    "title": "bash · tenet", "badge": "live", "label": "Live · Tenet's deployed functions on our Atlassian demo site (development install)",
+    "events": [
+     { "line": 1, "delay": 0.3, "cmd": "node video/fallback/live.mjs evaluate KPAY-1", "capture": "f03-kpay1" },
+     { "line": 3, "delay": 0.0, "cmd": "node video/fallback/live.mjs evaluate KPAY-3 KPAY-6 KPAY-10", "capture": "f03-more" }
+    ]
+   },
+   "lines": [
+    { "text": "This is the deployed app, on our demo site's sample team: Kestrel Payments, a fictional card processor with fourteen Jira work items." },
+    { "text": "KPAY-1 logs the full card payload on gateway timeouts. Tenet flags a conflict with a decision from the meeting notes, and quotes the words that triggered it." },
+    { "text": "KPAY-3 breaks a data-residency decision. KPAY-6 is a check: a settlement change needs change-board approval, a SOX control. KPAY-10 is aligned with the decision to stop adding Redis." }
+   ]
+  },
+  {
+   "id": "f04-gate", "kind": "terminal", "clip": "../build/fallback/raw/f04-gate.mp4",
+   "terminal": {
+    "title": "bash · tenet", "badge": "live", "label": "Live · Tenet's deployed functions on our Atlassian demo site (development install)",
+    "events": [
+     { "line": 1, "delay": 2.0, "cmd": "node video/fallback/live.mjs gate KPAY-2", "capture": "f04-gate" }
+    ]
+   },
+   "lines": [
+    { "text": "At review time, the same check runs as a Jira workflow validator. Here its handler is asked to move KPAY-2, a new Redis cache, to Done." },
+    { "text": "The move is refused, and the message names the decision and what to do next." }
+   ]
+  },
+  {
+   "id": "f05-exception", "kind": "terminal", "clip": "../build/fallback/raw/f05-exception.mp4",
+   "terminal": {
+    "title": "bash · tenet", "badge": "local", "label": "Local · Tenet's panel and resolver code on test copies of Jira and Confluence",
+    "events": [
+     { "line": 1, "delay": 0.3, "cmd": "node --import ./scripts/ui-text/register.mjs scripts/ui-text/panel.mjs ack KPAY-1", "capture": "f05-panel" },
+     { "line": 3, "delay": 0.0, "cmd": "node --import ./scripts/ui-text/register.mjs scripts/ui-text/writes.mjs pages | grep -A3 -E '^## (Summary|Exceptions|Review gate)'", "capture": "f05-evidence" }
+    ]
+   },
+   "lines": [
+    { "text": "When there is a good reason, a person logs an exception in the work item's panel. This is the panel's text, rendered from its own code on a test copy of Jira." },
+    { "text": "The conflict stays visible, with the exception and its reason: a short debug window that security approved." },
+    { "text": "Exceptions, gate blocks and agent checks go into change-control evidence, written to Confluence. Tenet collects evidence. It does not make anyone compliant." }
+   ]
+  },
+  {
+   "id": "f06-loop", "kind": "terminal", "clip": "../build/fallback/raw/f06-loop.mp4",
+   "terminal": {
+    "title": "bash · tenet", "badge": "local", "label": "Local · the function Try your own runs, on pasted decisions and a pasted ticket",
+    "events": [
+     { "line": 1, "delay": 1.5, "cmd": "cat video/fallback/decisions.txt", "capture": "f06-decisions" },
+     { "line": 2, "delay": 0.0, "cmd": "node video/fallback/try.mjs video/fallback/decisions.txt \"Echo the complete card record into the timeout diagnostics\"", "capture": "f06-miss" },
+     { "line": 3, "delay": 0.0, "cmd": "node video/fallback/try.mjs video/fallback/decisions.txt \"Echo the complete card record into the timeout diagnostics\" --teach T-1 \"card record\"", "capture": "f06-taught" }
+    ]
+   },
+   "lines": [
+    { "text": "The rules miss most rewordings they were not written for. Try your own runs this function on pasted decisions and a pasted ticket." },
+    { "text": "This ticket echoes the complete card record into diagnostics. It is not flagged, but Tenet shows the closest decision, and the word they share." },
+    { "text": "This should conflict teaches Tenet the team's words. The re-check flags the conflict." }
+   ]
+  },
+  {
+   "id": "f07-numbers", "kind": "card", "card": "numbers",
+   "lines": [
+    { "text": "On the reworded and payments tickets it never saw, a conflict flagged by the rules is right about two times in three, and the rules catch 21 to 30 percent of their conflicts." },
+    { "text": "More than four in five real conflicts are flagged, or shown among the closest decisions." }
+   ]
+  },
+  {
+   "id": "f08-agent", "kind": "terminal", "clip": "../build/fallback/raw/f08-agent.mp4",
+   "terminal": {
+    "title": "claude · ~/payments-api", "badge": "agent", "label": "Real Claude Code session · local MCP bridge to the development install",
+    "claude": "kpay14.jsonl",
+    "prompt": "Implement KPAY-14: add a MongoDB cache for card-token lookups in payments-api.",
+    "anchors": { "tool": 1, "result": 2, "reply": 3 }
+   },
+   "lines": [
+    { "text": "Coding agents get the same rules over MCP. Asked to implement KPAY-14, Claude Code first asks Tenet for the work item's brief." },
+    { "text": "A MongoDB cache conflicts with a PCI decision: Postgres is the only datastore in the cardholder data environment." },
+    { "text": "So it stops before writing code, and asks a person to choose. Judges connect through Atlassian's MCP server instead of this local bridge." }
+   ]
+  },
+  {
+   "id": "f09-notshown", "kind": "card", "card": "notshown",
+   "lines": [
+    { "text": "The screens are in the testing instructions: the issue panel, the Tenet page, JQL search, the Rovo agent and skill, and Atlassian's MCP server." },
+    { "text": "Tenet's own checks use no AI. An AI reading was measured offline, and is not in the submitted app." }
+   ]
+  },
+  {
+   "id": "f10-end", "kind": "card", "card": "end",
+   "lines": [
+    { "text": "Tenet: your team's decisions, checked before code exists." },
+    { "text": "Built by Xin Wan, with Claude from Anthropic as an AI teammate." }
+   ]
+  }
+ ]
+}
