@@ -43,7 +43,7 @@ says otherwise.
 | Real conflicts flagged, or shown among the 3 closest decisions | Same two halves (3 picked at random: 46% · 49%) | 84% · 85% |
 | False alarms: tickets with nothing to flag that are flagged | Same two halves | 4 of 58 · 7 of 60 |
 | Real conflicts given a Conflict verdict, first contact | 5 outside sets in reviewers' own wording | 8 of 41 |
-| Same, with the AI reading (measured offline; off in the app) | Same 5 sets; no false alarms either way (0 of 15) | 33 of 41 |
+| Same, with the AI reading (measured offline; not in the submitted app) | Same 5 sets; no false alarms either way (0 of 15) | 33 of 41 |
 
 **Limits**
 
@@ -51,7 +51,7 @@ says otherwise.
   shows the closest decisions, **This should conflict** teaches it the team's word, and Rovo gives a second opinion.
 - **Precision varies by set**: 92% and 46% on two more held-out sets. 1 of 163 held-out real conflicts reads as
   *Aligned*.
-- **The AI reading is off**, because it makes paid Forge LLM calls. On the payments half it took precision / recall
+- **An AI reading is not in the submitted app**: it would make paid Forge LLM calls. On the payments half it took precision / recall
   from 64% / 21% to 79% / 67%, with 12 false alarms in 60 instead of 7.
 - **Evidence, not compliance**: Tenet collects change-control evidence; it does not make anyone compliant.
 
@@ -144,8 +144,7 @@ Rovo chat (also opened by **Ask Tenet in Rovo**), **Ask Rovo to read it** and **
 else works without Rovo: the issue panel, JQL search, the review gate, change-control evidence, **Try your own** and
 the MCP tools for Claude Code. Tenet makes no Forge LLM calls.
 
-1. Install Tenet from the installation link onto the site. (On a Jira-only site Tenet still works: the sample team's
-   decisions are then kept in Tenet instead of Confluence.)
+1. Install Tenet from the installation link onto the site (as a site admin).
 2. Open **Apps → Tenet** in Jira and click **Load the sample team**. It creates *Kestrel Payments*, a fictional card
    processor: a Confluence space with ADR pages and meeting notes containing ◇ decisions (PCI DSS, SOX, EU data
    residency, architecture), and a Jira project `KPAY` with 14 work items, then checks every one.
@@ -163,7 +162,7 @@ the MCP tools for Claude Code. Tenet makes no Forge LLM calls.
    Confluence.
 7. Optional, MCP: a site admin enables the tools (admin.atlassian.com → Apps → Sites → your site → Connected apps →
    Tenet → Tools). Then in Claude Code:
-   `claude mcp add --transport http tenet https://mcp.atlassian.com/forge/<app id>` and `/mcp` to sign in.
+   `claude mcp add --transport http tenet https://mcp.atlassian.com/forge/b8557af8-cd8c-455c-85f2-1c3156915811` and `/mcp` to sign in.
    The exact URL is on the *Connect agents* tab.
 
 ## Atlassian platform features used
@@ -190,8 +189,8 @@ dev-only diagnostics web trigger (`src/selftest.js`, which returns 404 in any ot
 manifest afterwards.
 
 Code map: `src/engine/` (pure logic: ADF parsing, guardrail extraction, matching), `src/lib/` (Forge storage, Jira
-and Confluence clients, sync, service, sample data; `src/lib/ai.js` is the optional AI reading, designed and measured
-offline by `eval/ai-reading.mjs` but not called by the app, and off until the app owner chooses to pay for Forge LLM
+and Confluence clients, sync, service, sample data; `src/lib/ai.js` is an AI reading, designed and measured
+offline by `eval/ai-reading.mjs`; the submitted app never calls it, because it would make paid Forge LLM
 calls), `src/actions.js` (Rovo/MCP tools), `src/resolvers.js` (UI
 backend), `src/triggers.js`, `src/frontend/` (UI Kit), `prompts/` (agent prompt), `skills/` (Rovo skill),
 `agent-skills/` (open-source skill for third-party agents), `video/` (demo recording).

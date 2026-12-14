@@ -42,4 +42,4 @@ is missing). `node video/check-ui.mjs` is a read-only check that the app's pages
 
 Scene 7b (assign a work item to Tenet) is off in `narration.json` until its live UI check passes.
 Numbers in the narration and on the numbers card are rules-only held-out results from `eval/README.md`; the AI
-reading is off in the app and is not narrated.
+reading is not in the submitted app and is not narrated.

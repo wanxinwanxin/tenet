@@ -20,7 +20,7 @@ held-out numbers as `7cd3259`), unless a row says otherwise.
 | Real conflicts flagged, or shown among the 3 closest decisions | Same two halves (3 picked at random: 46% · 49%) | 84% · 85% | same |
 | False alarms: tickets with nothing to flag that are flagged | Same two halves | 4 of 58 · 7 of 60 | same |
 | Real conflicts given a Conflict verdict, first contact | Outside sets 1–5 in reviewers' own wording | 8 of 41 | [Outside sets at a glance](#outside-sets-at-a-glance) |
-| Same, with the AI reading (measured offline; off in the app) | Same 5 sets; no false alarms either way (0 of 15) | 33 of 41 | same |
+| Same, with the AI reading (measured offline; not in the submitted app) | Same 5 sets; no false alarms either way (0 of 15) | 33 of 41 | same |
 
 - **Limits stated with it:** precision is 92% on the Arclight half and 46% on Set 3, the two other held-out sets; 1
   of 163 real conflicts across the four held-out sets reads as *Aligned* (RP-T29, Set 3).
